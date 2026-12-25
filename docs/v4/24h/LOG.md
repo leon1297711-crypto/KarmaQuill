@@ -24,5 +24,6 @@
   - `[verify_v4] RESULT: OK`
 - 截图：无（R0 为基线轮）。
 - git：`git init`（main），基线提交 `1f5aef9`，tag `v3.1-baseline`；`.gitignore` 排除 `.godot/ .cache/ assets/ ref/ build/ backup/ docs/screenshots/ *.log`。
+- 定时任务：2026-12-25 22:57 创建成功（本地电脑 LAPTOP-ENUAE7KJ，状态 Active；RRULE `DTSTART:20261226T000700` + `FREQ=HOURLY;COUNT=24`；首次触发 2026-12-26 00:07，之后每小时第 7 分钟，共 24 轮；时区 Asia/Shanghai）。
 - 下一步：R01 油画后处理基础（`shaders/painterly.gdshader` + `scripts/Painterly.gd` + `Scene3D` 参数接口 + 2 张对照截图）。
 - 阻塞：无。
