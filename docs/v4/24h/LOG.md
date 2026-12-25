@@ -23,5 +23,6 @@
   - `[e2e] DONE failures=0 passes=50`
   - `[verify_v4] RESULT: OK`
 - 截图：无（R0 为基线轮）。
+- git：`git init`（main），基线提交 `1f5aef9`，tag `v3.1-baseline`；`.gitignore` 排除 `.godot/ .cache/ assets/ ref/ build/ backup/ docs/screenshots/ *.log`。
 - 下一步：R01 油画后处理基础（`shaders/painterly.gdshader` + `scripts/Painterly.gd` + `Scene3D` 参数接口 + 2 张对照截图）。
 - 阻塞：无。
