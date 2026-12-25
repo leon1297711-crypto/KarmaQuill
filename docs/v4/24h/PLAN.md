@@ -21,7 +21,7 @@
 | 轮次 | 目标 | 主要产出 | 验收 |
 | --- | --- | --- | --- |
 | R01 P0 ✅ done 2026-12-26 | 油画后处理基础 | `shaders/painterly.gdshader`、`scripts/Painterly.gd`；`Scene3D` 增加 `set_painterly_params/get_painterly_params`；只作用 3D 场景层，不糊 UI；低画质自动关 | verify PASS；截图 `v4_round-01_launch.png`、`v4_round-01_adventure.png`；记录开关对比 |
-| R02 P0 | UI 主题与组件库 v4 | `tools/gen_ui_art_v4.py` → `assets/ui_v4/`（旧纸九宫格、墨线、按钮、印章、暗角）；新建/扩展 `UiKitV4.gd`（颜色、PaperPanel、InkButton、InkTabs、XPBar、SkillRow、PortraitFrame、VoiceColumn、DieRoll）；旧 UiKit API 保持兼容 | verify PASS；`v4_round-02_components.png`；不破坏旧调用 |
+| R02 P0 ✅ done 2026-12-26 | UI 主题与组件库 v4 | `tools/gen_ui_art_v4.py` → `assets/ui_v4/`（旧纸九宫格、墨线、按钮、印章、暗角）；新建/扩展 `UiKitV4.gd`（颜色、PaperPanel、InkButton、InkTabs、XPBar、SkillRow、PortraitFrame、VoiceColumn、DieRoll）；旧 UiKit API 保持兼容 | verify PASS；`v4_round-02_components.png`；不破坏旧调用 |
 | R03 P0 | 全页面换皮（不删功能） | Game.gd 切到 v4 主题：顶栏、启动页、启动台、闯关、冒险 HUD、档案室、原帖库、写作台、弹窗；全部旧入口/按钮保留 | `verify_v4.ps1 -Full` PASS；截图 launch/home/campaign/studio/archive/real（round-03） |
 | R04 P0 | Blender 油画书桌岛 | `tools/blender_painted_common.py`（笔触贴图/三阶色/导出工具）+ `tools/blender_study_painted.py` → `assets/models/study_island_painted.glb`；Blender 预览渲染；不覆盖旧 GLB | GLB 存在且 ≤90MB；`godot --headless --import` 无错；`v4_round-04_study_blender.png` |
 | R05 P0 | Blender 油画五门镇 | `tools/blender_town_painted.py` → `assets/models/five_gates_town.glb`：半径 8 石板广场、5 门地标（钟楼/议事厅/法院/学堂/旧戏院）、歪屋、煤气灯、码头、书堆；预览渲染 | GLB ≤140MB、20万–40万 tris；import 无错；`v4_round-05_town_blender.png` |

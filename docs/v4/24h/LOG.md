@@ -53,3 +53,32 @@
   - 观感：Kuwahara 把小细节合并成笔触块面，墨线压暗轮廓，低饱和+墨绿暗部/旧纸亮部偏色，暗角加强；3D 世界内的 Label3D 名牌也会被滤镜轻微柔化（R07–R09 接入新镇/肖像/对话 HUD 时改由 UI 浮层承担）。
 - 下一步：R02 UI 主题与组件库 v4（`tools/gen_ui_art_v4.py` → `assets/ui_v4/`；`UiKitV4.gd` 颜色/旧纸面板/墨线按钮/页签/XP 条/技能行/肖像框/内心声音列/骰子；旧 UiKit API 保持兼容）。
 - 阻塞：无。
+
+## R02 — 2026-12-26 02:16–02:39 +08:00（UI 主题与组件库 v4）
+
+- 任务：R02 UI 主题与组件库 v4（旧纸/墨线/赭金/铁锈红/雾蓝调色板、九宫格旧纸面板、墨线按钮、页签、XP 条、技能行、肖像框、6 内心声音列、2d6 骰子；生成 UI 美术；旧 `UiKit.gd` 兼容不改）。
+- 改动文件（R02 代码提交 `b11da52`）：
+  - 新增 `tools/gen_ui_art_v4.py`：PIL/numpy 程序化生成，SEED=20261226 可复现；只读加载 `C:/Windows/Fonts` 的 simkai/simhei/msyh 渲染“已结案/已掌握”印章字样；输出 28 个 PNG + `manifest.json` 到 `assets/ui_v4/`（共约 1.06 MB）。
+    - 清单：`paper_panel.png`(192²/slice36)、`paper_sheet.png`(256²/28)、`paper_dark.png`(192²/36)、`divider_ink.png`、`divider_ochre.png`、`tab_underline.png`、`btn_{primary,secondary,danger,ghost}_{normal,hover,pressed}.png`(128×56/20,18)、`stamp_seal.png`、`stamp_closed.png`、`stamp_mastered.png`、`vignette.png`、`paper_grain.png`、`portrait_frame.png`、`portrait_bg.png`、`xp_track.png`、`xp_fill.png`、`die_face.png`。
+    - 因 `.gitignore` 忽略 `assets/`，本次用 `git add -f` 把 `assets/ui_v4/*.png` 与 `manifest.json` 纳入 git（`.png.import` 由导入生成不入库）。
+  - 新增 `scripts/UiKitV4.gd`（`class_name KQUiV4`）：v4 调色板（C_NIGHT `#1d2a26` / C_DEEP `#101815` / C_PAPER `#e6d8b8` / C_OCHRE `#b78445` / C_RUST `#9e3b2f` / C_MIST `#6f8f9a` / C_LAMP `#ffb45a` / C_INK `#1a1714` / C_BONE `#f2ead8` 等）、6 内心声音顺序与颜色（考据/逻辑/修辞/共情/辩才/淡定）、4 属性与 `skill_defs()`、素材加载 `load_tex/has_tex/check_art`、组件工厂 `paper_panel/dark_panel/ink_button/ink_tabs/xp_bar/skill_row/portrait_frame/voice_column/die_roll/label/hsep/pill/vignette_overlay/grain_overlay/stamp` 等。
+  - 新增 `scripts/ui_v4/` 8 个组件（只依赖旧 `KQUi` 字体，不反向引用 `KQUiV4`，旧 `scripts/UiKit.gd` 一字节未改）：
+    - `KQPaperPanel.gd`（paper/sheet/dark 三态 StyleBoxTexture 九宫格）、`KQInkButton.gd`（primary/secondary/danger/ghost，normal/hover/pressed，small，禁用态复用 normal 纹理 alpha 0.4）、`KQInkTabs.gd`（tab_changed、赭金下划线）、`KQXPBar.gd`（Lv 徽章 + 墨槽 + 赭金填充 + 25/50/75% 刻度 + “x / y XP”）、`KQSkillRow.gd`（菱形点 + `+` 按钮，`plus_pressed`）、`KQPortraitFrame.gd`（272×240 肖像槽 + 占位“喵” + 叠框 + 状态 pill，预留 `set_portrait_control` 给 R08 实时肖像）、`KQVoiceColumn.gd`（6 声音竖列，`voice_pressed/speak/activate/silence/reset`，未触发 55% 透明显示“……”）、`KQDieRoll.gd`（2d6，0.6s 滚动动画，6/6 金框、1/1 锈红框，`roll_finished`，即时模式供测试）。
+  - 新增 `tools/ui_v4_probe.gd`：真实窗口 1440×860 组件画廊（旧纸卷宗/墨绿 HUD/声列/肖像/骰子），自动断言 + 截图。
+  - 修改 `tools/e2e_crpg.gd`：`_move_mouse()` / `_click_canvas()` 在 `push_input` 合成鼠标事件前先 `Input.warp_mouse(_canvas_to_window(pos))` 并等 1 帧；其余 50 项断言一字未改。
+- 遇到的问题与处理：
+  - 首轮 probe 65 项中 1 项 FAIL + 截图自查 2 处观感问题：① 没有 disabled 贴图导致 `btn_*_disabled` 走 StyleBoxFlat 回退 → 改为复用 `btn_<kind>_normal.png` + modulate alpha 0.4；② 铁锈红 danger 按钮配墨黑字对比不足 → primary/ghost 用墨黑字、secondary/danger 用骨白字；③ 肖像状态 pill 在旧纸上看不清 → 改为墨绿深底(alpha 0.90)+状态色描边+提亮字。返工后 probe 65/65 PASS，截图复查通过。
+  - `verify_v4.ps1 -Full` 首跑与 e2e 单跑均 47/50，3 项 hover 失败（tooltip 文本已正确生成但 `crpg_tooltip.visible=false`）。定位：R01 `painterly_probe.gd` 把真实 OS 光标停在左上角 (4,4)，位于顶栏 `PanelContainer@16`(0,0,1440,64) 内；`Viewport.gui_get_hovered_control()` 跟随 OS 光标，于是 `CrpgWorld._update_hover()` 每帧判定“鼠标在 UI 上”→ `_clear_hover()` 清掉 hover；e2e 的 `push_input` 不会移动 OS 光标，故 3 项 hover 必挂。属测试合成输入与 OS 光标脱节（R01/R02 未改 Game/CrpgWorld 逻辑），修 e2e 辅助函数同步 warp 光标后 50/50。
+- 验证结果：
+  - `godot --headless --path D:\KarmaQuill-godot --import`：exit=0，新 9 个全局类注册成功、无 parse error（日志 `D:\Downloads\tmp\import_r02.log`）。
+  - `tools/ui_v4_probe.gd`（日志 `D:\Downloads\tmp\ui_v4_probe.log`）：`[ui_v4] DONE passes=65 failures=0 total=65`；verify 标签：
+    - `[data] OK: game_data sha=ee5b0fdf2579 posts=20 campaign=5 q=20 badges=12 | real=20274 (Reddit 174 / Bluesky 20100) | crpg npcs=5 pickups=5`
+    - `[smoke] DONE failures=0 passes=79 karma=41 badges=["first_reply", "historian"] cards=2`
+    - `[e2e] DONE failures=0 passes=50`
+    - `[verify_v4] RESULT: OK`（日志 `D:\Downloads\tmp\verify_v4_r02_final.log`；e2e 修复后单跑日志 `D:\Downloads\tmp\e2e_r02_retry2.log`）
+- 截图（`docs/screenshots/`）：
+  - `v4_round-02_components.png`（1440×860，最终版）：旧纸卷宗面板、墨绿 HUD 面板、4 类墨线按钮（含禁用态）、页签、XP 条、技能行、肖像框（“可交谈”状态 + “喵”占位）、6 内心声音列（已触发/未触发）、2d6 骰子（普通/大成功/大失败）、印章；已 Read 自查两轮，无文字截断、无重叠、无《极乐迪斯科》原资产。
+- 说明 / 兼容性：旧 `scripts/UiKit.gd`（KQUi，`C_ORANGE #ff6a2a` 等）零改动，probe 断言旧调色板/字体/控件工厂仍可用；Game.gd 尚未切换到 v4 主题（R03 做全页面换皮）。
+- 数据与只读约束：`data/game_data.json`、`data/real_data.json`、`data/data_manifest.json`、`build/KarmaQuill_save.json` 均未改；C 盘只读参考未碰；仅读取系统字体渲染文字。
+- 下一步：R03 全页面换皮（不删功能）——`Game.gd` 切到 v4 主题：顶栏、启动页、启动台、闯关、冒险 HUD、档案室、原帖库、写作台、弹窗；全部旧入口/按钮保留；验收 `verify_v4.ps1 -Full` PASS；截图 launch/home/campaign/studio/archive/real（round-03）。
+- 阻塞：无。

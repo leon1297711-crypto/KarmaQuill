@@ -1,14 +1,14 @@
 # STATE — Karma & Quill v4.0「油画五门镇」24 小时轮次状态
 
 - project: `D:\KarmaQuill-godot`
-- round: 1
-- status: `ready_for_round_2`
-- next_round: 2
-- next_task: `R02 UI 主题与组件库 v4（tools/gen_ui_art_v4.py → assets/ui_v4/ + UiKitV4.gd）`
+- round: 2
+- status: `ready_for_round_3`
+- next_round: 3
+- next_task: `R03 全页面换皮（不删功能）：Game.gd 切到 v4 主题（顶栏/启动页/启动台/闯关/冒险 HUD/档案室/原帖库/写作台/弹窗），全部旧入口保留`
 - carry_over: []
 - blockers: []
-- last_verified: 2026-12-26 00:24 +08:00（R01：data PASS / smoke 79 PASS；painterly_probe 12 checks PASS）
-- last_green_commit: `6d581cf`（R01 油画后处理基础，verify PASS + painterly probe 12/12）
+- last_verified: 2026-12-26 02:34 +08:00（R02：verify_v4.ps1 -Full PASS：data PASS / smoke 79 PASS / e2e 50 PASS；ui_v4_probe 65/65 PASS）
+- last_green_commit: `b11da52`（R02 UI 组件库 v4 + 28 件 UI 美术 + probe；verify -Full PASS）
 - lock: none
 - backup_v31: `backup/v3.1_before_v4/`（build：KarmaQuill.exe + KarmaQuill.pck + 使用说明 + 用户存档副本；project：scripts/scenes/data/tools/docs + 配置）
 - data_baseline: `docs/v4/24h/data_baseline.json`（game_data.json / real_data.json / data_manifest.json 哈希锁定；data/crpg_data.json 可扩展但 5 NPC / 5 书页不得删）
@@ -23,7 +23,7 @@
 | --- | --- | --- |
 | R0 | done | 备份 v3.1、基线数据/校验脚本、ART_BIBLE/GAME_DESIGN/PLAN/MASTER_PROMPT、基线验证 PASS |
 | R01 | done | 油画后处理基础：`shaders/painterly.gdshader`（Kuwahara+Sobel 墨线+色板+颗粒+暗角）+ `scripts/Painterly.gd`（CanvasLayer 0，UI 之上不糊）+ Scene3D 参数接口/画质映射（低关/中2/高3/极致4）；verify PASS；截图与开关对比已存 `docs/screenshots/v4_round-01_*` |
-| R02 | pending | UI 主题与组件库 v4 |
+| R02 | done | UI 主题与组件库 v4：`tools/gen_ui_art_v4.py` → `assets/ui_v4/` 28 件 PNG + manifest；`UiKitV4.gd`（KQUiV4）+ `scripts/ui_v4/` 8 组件（PaperPanel/InkButton/InkTabs/XPBar/SkillRow/PortraitFrame/VoiceColumn/DieRoll）；旧 `UiKit.gd` 未改；e2e 合成鼠标改为先 `Input.warp_mouse` 同步 OS 光标；verify -Full PASS（79 smoke + 50 e2e）、ui_v4_probe 65/65；截图 `v4_round-02_components.png` |
 | R03 | pending | 全页面换皮 |
 | R04 | pending | Blender 油画书桌岛 |
 | R05 | pending | Blender 油画五门镇 |
