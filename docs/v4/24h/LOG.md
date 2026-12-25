@@ -149,3 +149,31 @@
 - 已知限制 / 留给后续轮：新 GLB 尚未接入 `Scene3D.gd`（R07）；`study_island_painted.glb` 当前 1,016 个 mesh 对象、1,077 个选中节点（含 `CatRoot`/`CatHead`/`QuillPivot`/`EaselRoot`/`BookshelfRoot`/`FloorLampRoot` 等空节点），Godot 导入有转换耗时，R07 接入时可按需合并降节点数；`painted_tex/` 源贴图未强制入库（脚本可 15–45 s 重建）。
 - 下一步：R05 Blender 油画五门镇——`tools/blender_town_painted.py`（复用 `blender_painted_common.py`）→ `assets/models/five_gates_town.glb`：半径 8 石板广场、5 门地标（钟楼/议事厅/法院/学堂/旧戏院）、歪屋、煤气灯、码头、书堆；预览渲染；验收 GLB ≤140MB、20万–40万 tris、`godot --headless --import` 无错、`v4_round-05_town_blender.png`。
 - 阻塞：无。
+## R05 — 2026-12-26 06:22–06:40 +08:00（Blender 油画五门镇）
+
+- 任务：按 PLAN R05 制作五门镇 3D 油画场景（复用 `tools/blender_painted_common.py`）→ `assets/models/five_gates_town.glb` + 预览渲染 + 导入 + verify + 写回。
+- 新增/修改文件：
+  - 新增 `tools/blender_town_painted.py`（约 1,360 行）：原创海港学镇悬浮岛，半径 ~8 m，全程序化几何 + 三阶笔触贴图。
+    - 地形与广场：悬浮岛地形 + 分层崖壁/悬岩 + 3 万草叶（底模 134,693 tris → 补草至 254,693 tris）；不规则石板广场 + 罗盘马赛克 + 五向路标灯柱 + 6 盏铜制煤气灯（半径 4.16 / 高度 2.39 m）+ 长椅/花箱/水洼/书报亭条纹棚推车 `BookstallRoot` + 公告栏。
+    - 五门地标（全部原创、各自主题色小面积发光点缀）：`GateAskHistorians`（钟楼/档案塔/鸽舍/鸽群/钟+钟绳+旗）；`GateNeutralPolitics`（议事厅/台阶/辩论讲台 `DebatePodium`/双旗杆双旗/投票箱/旗帜）；`GateAmITheAsshole`（法院门廊/台阶/天平浮雕 `scales_relief`/证人席 `WitnessStand`/石柱/铜顶）；`GateExplainLikeImFive`（学堂/山墙黑板钟架/粉笔黑板架 `ChalkboardStand`/巨型六棱黄铅笔 `GiantPencil`/ABC 积木/背面朝外黑板 `SchBackBlackboard`+黄三角旗）；`GateHistoryMemes`（旧戏院/山墙海报板+重叠戏单/红毯/门厅灯泡檐篷/左右双面具招牌+新增屋顶背面朝外双面具招牌 `MemBackRoofSign`/歪斜海报翼墙 `MemPosterWall`/戏单画架 `PlaybillEasel`）。
+    - 民居与港口：6 栋歪斜木屋（`crooked_house`，不同灰泥/屋顶/主题窗、歪烟囱、栈桥阳台、窗台书堆、花箱）+ 海港小棚 `HarbourShed`；6 条石板路；7 棵松树、灌木、花丛、蘑菇；码头 `HarbourPierRoot`（木栈桥/吊机/系船桩/木桶/渔网/雾灯）+ 水面 + 小船 `HarbourBoatRoot` + 浮标 + 倒影闪光 + 港区暖/冷光；全岛漂浮光球与纸页。
+  - 新增 `assets/models/painted_tex/tw_*.png` 55 张 512px 程序化笔触贴图（共 25.59 MB，未强制入库，脚本可重建）；GLB 内嵌贴图由 Godot 自动解包为 `assets/models/five_gates_town_tw_*.png`（54 张 + .import，未强制入库）。
+  - 新增 `assets/models/five_gates_town.glb`（47,812,072 B = 47.81 MB，sha256 前 16 位 `F5832F70356D882A`；319,110 tris / 374,262 verts / 1,931 meshes / 2,041 selected nodes / 57 materials）。
+  - 新增 `docs/screenshots/v4_round-05_town_blender.png`（1440×860，1,716,863 B；sha256 前 16 位 `5B742972BC01BBCB`）。
+  - 未改动：`data/game_data.json`、`data/real_data.json`、`data/data_manifest.json`、`build/KarmaQuill_save.json`、旧 `study_island.glb` / `portal_islands.glb` / `archive_orbit.glb`（mtime 仍为 2026-12-25）、`study_island_painted.glb`（R04 产物）与所有 GDScript（新 GLB 待 R07 接入）。
+- 遇到的问题与处理（预览自查 3 轮，定稿）：
+  - 首轮：`lathe(..., parent=None)` 不支持 parent 参数、部分房屋窗贴墙面略偏 → 修正参数与窗户 y 后首轮跑通；首轮预览整体油画气质成立但①相机偏近，钟楼尖顶与右下码头/小船被裁，左侧房屋被切；②右前旧戏院巨大亮橙屋顶（`roof_rust` 三阶偏亮）挡住法院下半部，且面具招牌/海报墙朝广场背面不可见；③学堂主体被书摊遮挡、巨型铅笔颜色偏灰难辨；④广场灯罩 emission 3.0 过白、整体偏暖橙。
+  - 第二轮：相机后拉至 `(1.9,-24.8,13.4)`、look `(0.95,-0.55,2.05)`、背景板放大；旧戏院屋顶改 `slate_dark`、`roof_rust` 色阶压暗（`#301a17/#542d25/#7a4638`）、灯罩 emission 2.2/柔光 1.35、广场灯半径 4.16+缩放 0.84、小木屋 `HouseLamp` 移至 `(2.28,-5.82)` 缩放 0.70、铅笔改专用非自发光 `pencil_yellow` 材质；预览全岛收进但发现背景板底边在画面中露出水平切线（相机俯角 24° 看到背景板下沿）且整体偏暗。
+  - 第三轮（最终）：背景板 `loc (1.0,17.0,-1.6)` + `scale (2.2,1.0,2.7)` 填满背景无切线；相机 `(1.7,-22.7,12.35)` / look `(0.85,-0.50,1.95)`；灯光加 `PvFrontSoft` 950 并提亮 key 2950 / fill 760 / rim 1750；给学堂加背面朝外黑板 `SchBackBlackboard`+黄旗 `SchBackPennant`，给旧戏院加背面朝外双面具屋顶招牌 `MemBackRoofSign`+红吊旗——从主视角五门均可辨（钟楼、双旗议事厅、绿顶法院、黄铅笔+黑板学堂、双面具旧戏院）；海港码头吊机/小船/雾灯/水面完整入画。最终自查通过：1) 旧纸/墨绿/赭金油画世界成立；2) 无文字截断问题；3) 主焦点清楚（钟楼—广场罗盘灯柱—五门环绕）；4) 五门地标与码头均可辨；5) 全原创，无《极乐迪斯科》原资产；6) 旧页面/旧功能未改。注：钟楼尖顶贴画面上沿极近（未明显缺主形），按协议自查返工 2 次上限不再重渲。
+- 验证结果（日志 `D:\Downloads\tmp\r05_blender1.log`、`r05_blender2.log`、`r05_blender3.log`、`import_r05.log`、`verify_v4_r05.log`）：
+  - `blender --background --factory-startup --python tools/blender_town_painted.py`：exit=0，单次约 50 s；输出 `[town] FINAL MODEL: objects=1931 verts=374262 tris=319110 materials=57`；`[painted-export] ... five_gates_town.glb selected=2041 objects=1931 verts=374262 tris=319110 materials=57 bytes=47812072 (47.81 MB)`；`[town] exported_bytes=47812072 tris=319110 (budget 200000-400000, <=140MB: OK)`；`[painted-preview] engine=BLENDER_EEVEE samples=48 res=(1440, 860)`。
+  - `godot --headless --path D:\KarmaQuill-godot --import`：exit=0，54.4 s；`reimport | five_gates_town.glb`，无 ERROR/SCRIPT ERROR/Parse Error（仅既有的 `backup/v3.1_before_v4/project.godot` 被忽略 WARNING）；生成 `five_gates_town.glb.import`（uid `uid://cf03hb0mxvfk1`）。
+  - `pwsh -NoProfile -File D:\KarmaQuill-godot\tools\verify_v4.ps1`（Blender/资源轮，不加 -Full）：
+    - `[data] OK: game_data sha=ee5b0fdf2579 posts=20 campaign=5 q=20 badges=12 | real=20274 (Reddit 174 / Bluesky 20100) | crpg npcs=5 pickups=5`
+    - `[smoke] DONE failures=0 passes=79 karma=41 badges=["first_reply", "historian"] cards=2`
+    - `[verify_v4] RESULT: OK`
+- 截图（`docs/screenshots/`，均已 Read 自查）：`v4_round-05_town_blender.png`（1440×860 最终预览）。
+- 数据与只读约束：data 三文件与用户真实存档哈希核对一致未改；旧 GLB mtime 仍为 2026-12-25；`C:\Users\12977\Doubao\chats\2026-12-22\new-chat-1\` 只读原版/原工程未碰；全部写入仅落 `D:\KarmaQuill-godot\`。
+- 已知限制 / 留给后续轮：1,931 meshes / 2,041 节点（比 R04 的 1,016 多）使首次导入约 54 s；R07 接入五门镇 `Scene3D`/`CrpgWorld` 时按需合并静态小件或按 `visible` 分块，并实测帧率与像素超界；R07 将用 `.glb.import` 的 `uid://cf03hb0mxvfk1` 或 `preload` 接入，不替换旧 `study_island.glb` 等资产。
+- 下一步：R06 档案馆 + 6 角色模型；导出——`tools/blender_archive_painted.py` → `archive_hall.glb`（12–24 万 tris / ≤100MB）、`tools/blender_scholars_painted.py` → `scholars_painted.glb`（橘猫写手 + 5 位学者猫，各带道具；合计 ≤12 万 tris / ≤40MB）；预览 `v4_round-06_models.png`；verify PASS；导出 build 并临时目录实跑 `--screen=home --quit-after 120` exit 0。
+- 阻塞：无。
