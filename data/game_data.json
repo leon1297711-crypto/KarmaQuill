@@ -1,0 +1,3728 @@
+{
+ "meta": {
+  "version": "1.5.0",
+  "source_html_sha256": "9499b8fdf65bb455d5244670089a7f13f544258364805432c152544c82e81338",
+  "extracted_at": "2026-12-25T10:18:34.873Z",
+  "game_threads": 20,
+  "real_items": 20274,
+  "reddit": 174,
+  "bluesky": 20100,
+  "stages": 5,
+  "task_pool": 17,
+  "badges": 12,
+  "authors": 40
+ },
+ "config": {
+  "VERSION": "1.5.0",
+  "SAVE_KEY": "karma_quill_save_v1",
+  "UNLOCK": {
+   "explainlikeimfive": 120,
+   "historymemes": 420
+  },
+  "LEVELS": [
+   0,
+   80,
+   220,
+   450,
+   800,
+   1300,
+   2000,
+   2900,
+   4000,
+   5400,
+   7000
+  ],
+  "LEVEL_TITLES": [
+   "Lurker",
+   "First Commenter",
+   "Thread Starter",
+   "Karma Climber",
+   "Subreddit Regular",
+   "Rising Voice",
+   "Community Columnist",
+   "Debate Steward",
+   "Front-Page Sage",
+   "Karma & Quill Legend",
+   "Living Legend"
+  ],
+  "DAILY_BONUS": {
+   "karma": 25,
+   "coins": 12,
+   "xp": 30
+  },
+  "API_TIMEOUT": 22000,
+  "DEFAULT_USER": "u/quill_novice",
+  "USER_AVATAR": "assets/avatars/user_op.png",
+  "NAME_SEEDS": [
+   "quill_novice",
+   "ink_and_ember",
+   "thread_weaver",
+   "marginalia_42",
+   "red_pen_poet",
+   "karma_scribe",
+   "coffee_and_clauses",
+   "paperback_owl"
+  ]
+ },
+ "assets": {
+  "avatars": {
+   "user_op": "assets/avatars/user_op.png",
+   "npc_historian": "assets/avatars/npc_historian.png",
+   "npc_mod": "assets/avatars/npc_mod.png",
+   "npc_everyday": "assets/avatars/npc_everyday.png",
+   "npc_teacher": "assets/avatars/npc_teacher.png",
+   "npc_memeuser": "assets/avatars/npc_memeuser.png"
+  },
+  "icons": {
+   "upvote": "assets/kenney/icons/upvote.png",
+   "downvote": "assets/kenney/icons/downvote.png",
+   "comment": "assets/kenney/icons/comment.png",
+   "search": "assets/kenney/icons/search.png",
+   "save": "assets/kenney/icons/save.png",
+   "award": "assets/kenney/icons/award.png",
+   "shield": "assets/kenney/icons/shield.png",
+   "settings": "assets/kenney/icons/settings.png",
+   "lock": "assets/kenney/icons/lock.png",
+   "trophy": "assets/kenney/icons/trophy.png",
+   "bell": "assets/kenney/icons/bell.png"
+  },
+  "ui": {
+   "panel": "assets/kenney/ui/panel.png",
+   "button": "assets/kenney/ui/button.png",
+   "button_hover": "assets/kenney/ui/button_hover.png",
+   "input": "assets/kenney/ui/input.png",
+   "tab": "assets/kenney/ui/tab.png"
+  },
+  "audio": {
+   "click": "assets/kenney/audio/click.wav",
+   "notify": "assets/kenney/audio/notify.wav",
+   "success": "assets/kenney/audio/success.wav",
+   "error": "assets/kenney/audio/error.wav"
+  }
+ },
+ "authors": {
+  "curious": {
+   "name": "CuriousHistorian88",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "History Enthusiast"
+  },
+  "asker": {
+   "name": "AskingHistorian",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "History Enthusiast"
+  },
+  "ankara": {
+   "name": "AnkaraBookworm",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Reader"
+  },
+  "marco": {
+   "name": "MarcoDoesntKnow",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Asking Historian"
+  },
+  "toga": {
+   "name": "TogaEnjoyer",
+   "avatar": "assets/avatars/npc_memeuser.png",
+   "flair": "Roman Memes"
+  },
+  "quiet": {
+   "name": "QuietChronicler",
+   "avatar": "assets/avatars/npc_historian.png",
+   "flair": "Early Modern Europe"
+  },
+  "porte": {
+   "name": "PorteWatcher",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": "Ottoman History"
+  },
+  "tang": {
+   "name": "DrTangTales",
+   "avatar": "assets/avatars/npc_historian.png",
+   "flair": "Silk Roads & Trade"
+  },
+  "forum": {
+   "name": "ForumTimekeeper",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": "Roman Daily Life"
+  },
+  "mason": {
+   "name": "MedievalMason",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Urban History"
+  },
+  "sourcehawk": {
+   "name": "SourceHawk",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": ""
+  },
+  "byz": {
+   "name": "ByzantineBird",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": "Byzantine Empire"
+  },
+  "archivist": {
+   "name": "ArchivistOfAnon",
+   "avatar": "assets/avatars/npc_historian.png",
+   "flair": "Urban History"
+  },
+  "ahmod": {
+   "name": "AH_ModTeam",
+   "avatar": "assets/avatars/npc_mod.png",
+   "flair": "Moderator"
+  },
+  "civic": {
+   "name": "CivicNerd88",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Urban Policy"
+  },
+  "data": {
+   "name": "DataBeforeDrama",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": "Policy Analysis"
+  },
+  "steel": {
+   "name": "QuietSteelman",
+   "avatar": "assets/avatars/npc_historian.png",
+   "flair": "Steelman Enthusiast"
+  },
+  "common": {
+   "name": "CommonGrounder",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Finding the Middle"
+  },
+  "npmod": {
+   "name": "NP_ModTeam",
+   "avatar": "assets/avatars/npc_mod.png",
+   "flair": "Moderator"
+  },
+  "datadrama": {
+   "name": "DataBeforeDrama",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": "Policy Analysis"
+  },
+  "owner": {
+   "name": "SmallShopOwner",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Small Business"
+  },
+  "reactor": {
+   "name": "ReactorYesNo",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": "Energy Policy"
+  },
+  "throw1": {
+   "name": "ThrowRA_parrot",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Not the Asshole"
+  },
+  "throw2": {
+   "name": "ThrowRA_fixit",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": ""
+  },
+  "throw3": {
+   "name": "ThrowRA_layoff",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": ""
+  },
+  "throw4": {
+   "name": "ThrowRA_giftwrap",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": ""
+  },
+  "aita3": {
+   "name": "AmITheReader",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": "Reader"
+  },
+  "aita2": {
+   "name": "JudgeJudyJr",
+   "avatar": "assets/avatars/npc_memeuser.png",
+   "flair": "Asshole Enthusiast"
+  },
+  "aita4": {
+   "name": "VerdictCollector",
+   "avatar": "assets/avatars/npc_historian.png",
+   "flair": "Verdict Collector"
+  },
+  "flying": {
+   "name": "NervousFlyer",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": ""
+  },
+  "beach": {
+   "name": "BeachPhilosopher",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": ""
+  },
+  "runner": {
+   "name": "MapRunner",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": ""
+  },
+  "eli1": {
+   "name": "TinyExplainer",
+   "avatar": "assets/avatars/npc_teacher.png",
+   "flair": "ELI5 Regular"
+  },
+  "eli2": {
+   "name": "CuriousKiddo",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Curious"
+  },
+  "eli3": {
+   "name": "AnalogyBandit",
+   "avatar": "assets/avatars/npc_memeuser.png",
+   "flair": "Analogy Bandit"
+  },
+  "mem1": {
+   "name": "MemeArchivist",
+   "avatar": "assets/avatars/npc_memeuser.png",
+   "flair": "History Meme Curator"
+  },
+  "mem2": {
+   "name": "CaesarSalad",
+   "avatar": "assets/avatars/npc_everyday.png",
+   "flair": "Roman Memes"
+  },
+  "mem3": {
+   "name": "1066andAllThat",
+   "avatar": "assets/avatars/npc_historian.png",
+   "flair": "Norman Conquest"
+  },
+  "napoleon": {
+   "name": "HundredDaysEnjoyer",
+   "avatar": "assets/avatars/npc_memeuser.png",
+   "flair": "Waterloo Was Fine"
+  },
+  "hmmod": {
+   "name": "HM_ModTeam",
+   "avatar": "assets/avatars/npc_mod.png",
+   "flair": "Moderator"
+  }
+ },
+ "sub_glyphs": {
+  "askhistorians": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h16M5 9h14M6 9v8M10 9v8M14 9v8M18 9v8M4 6l8-3 8 3v2H4z\"/></svg>",
+  "neutralpolitics": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4v16M7.5 20h9M5 7h14M5 7l-2.5 6.5a3 3 0 006 0L5 7zm14 0l-2.5 6.5a3 3 0 006 0L19 7z\"/></svg>",
+  "amitheasshole": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13.5 4.5l6 6M10 8l6 6M4 20l8.5-8.5M12.5 5.5l6 6M11 8.5l4.5-4.5M17.5 14l2.5 2.5M5.5 14L19 20H8l-2.5-6z\" opacity=\".0\"/><path d=\"M14 5l5 5M9.5 9.5l5 5M4 20l7.5-7.5M13 6l5 5M11.5 8l5-5M17 13l4 4M17 13l-4 4\"/></svg>",
+  "explainlikeimfive": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 00-3.8 10.6c.8.7 1.3 1.6 1.5 2.4h4.6c.2-.8.7-1.7 1.5-2.4A6 6 0 0012 3z\"/></svg>",
+  "historymemes": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 5h16v6c0 5-3.6 8-8 9-4.4-1-8-4-8-9V5z\"/><path d=\"M8.5 9v2M15.5 9v2M9 14.5c2 1.5 4 1.5 6 0\"/></svg>"
+ },
+ "subs": {
+  "askhistorians": {
+   "id": "askhistorians",
+   "name": "r/AskHistorians",
+   "short": "AskHistorians",
+   "order": 1,
+   "color": "#C48A35",
+   "gradient": "linear-gradient(145deg,#E0AC5A,#8E5B1C)",
+   "accent": "#F2BE70",
+   "glyph": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h16M5 9h14M6 9v8M10 9v8M14 9v8M18 9v8M4 6l8-3 8 3v2H4z\"/></svg>",
+   "tagline": "Where history gets the long, careful answer it deserves.",
+   "desc": "A place for serious, in-depth questions about the past — answered with dates, context, evidence and sources. One-liners belong in other subs.",
+   "members": "1.8M",
+   "online": "3.4K",
+   "rubric": "history",
+   "modes": [
+    "History Answer",
+    "Correction",
+    "Summary"
+   ],
+   "defaultMode": "History Answer",
+   "rules": [
+    "Answers must be in-depth and cite sources where possible — \"Source?\" is a fair reply.",
+    "No presentism: judge people of the past by the information and values of their own time.",
+    "Questions must be clear, specific and historical — no \"what if\" speculation.",
+    "Be civil. Low-effort jokes and guesses get removed.",
+    "Use the title to state the question clearly; add what you already know in the body."
+   ],
+   "ruleSummary": [
+    "In-depth answers, sourced where possible",
+    "No presentism — use period context",
+    "Questions clear, specific, historical"
+   ],
+   "focus": [
+    "dates & period terms",
+    "causal links (because / as a result)",
+    "passive voice for historical actors",
+    "source-style ending",
+    "no presentism"
+   ],
+   "avoid": [
+    "nowadays",
+    "today's society",
+    "back in the day",
+    "everyone knows",
+    "obviously"
+   ],
+   "phrases": [
+    {
+     "phrase": "was largely driven by",
+     "meaning": "Name the main cause without overclaiming.",
+     "example": "The reform was largely driven by fears of a rival army."
+    },
+    {
+     "phrase": "in the aftermath of",
+     "meaning": "Place an event right after another one.",
+     "example": "In the aftermath of the Black Death, wages rose sharply."
+    },
+    {
+     "phrase": "contemporary chroniclers recorded",
+     "meaning": "Introduce what a primary source says.",
+     "example": "Contemporary chroniclers recorded that the walls fell after eight weeks."
+    },
+    {
+     "phrase": "by the mid-fifteenth century",
+     "meaning": "Signal a period without naming an exact year.",
+     "example": "By the mid-fifteenth century, court rolls regularly fined residents."
+    },
+    {
+     "phrase": "is best understood as",
+     "meaning": "Offer an interpretation, not a bare opinion.",
+     "example": "The uprising is best understood as a tax protest."
+    },
+    {
+     "phrase": "This mattered because",
+     "meaning": "Link an example to its consequence.",
+     "example": "This mattered because it shifted the cost of war onto towns."
+    }
+   ],
+   "scaffold": [
+    {
+     "label": "Claim",
+     "zh": "先给结论",
+     "hint": "Answer the question in one clear sentence before any detail.",
+     "ex": "The short answer is that medieval towns managed waste through local courts…",
+     "insert": "The short answer is that "
+    },
+    {
+     "label": "Context / Year",
+     "zh": "地点与年代",
+     "hint": "Anchor the answer in a specific place and period.",
+     "ex": "In Norwich in the 1460s, …",
+     "insert": "In [year], in [place], "
+    },
+    {
+     "label": "Evidence",
+     "zh": "证据",
+     "hint": "Bring in a record, chronicle, excavation or named historian.",
+     "ex": "Court rolls from Norwich record fines for…",
+     "insert": "According to [source], "
+    },
+    {
+     "label": "Explanation",
+     "zh": "解释原因",
+     "hint": "Explain why it mattered and link cause to effect.",
+     "ex": "This mattered because…",
+     "insert": "This mattered because "
+    },
+    {
+     "label": "Sources-like ending",
+     "zh": "来源式收尾",
+     "hint": "Close with a source-style line (real or properly hedged).",
+     "ex": "Further reading: Riley, Memorials of London (1868).",
+     "insert": "Further reading: [author, title, year]."
+    }
+   ],
+   "tips": [
+    "Answer the question in the first sentence — don't bury the lede.",
+    "Vague period words (\"long ago\", \"medieval times\") are weaker than a year or a century.",
+    "A hedged claim (\"was largely driven by\") reads more scholarly than \"proves\".",
+    "Your closing line can name the kind of source you'd expect to see — even if you only know it broadly."
+   ]
+  },
+  "neutralpolitics": {
+   "id": "neutralpolitics",
+   "name": "r/NeutralPolitics",
+   "short": "NeutralPolitics",
+   "order": 2,
+   "color": "#5E86C4",
+   "gradient": "linear-gradient(145deg,#7BA6E8,#35589A)",
+   "accent": "#93C2FF",
+   "glyph": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4v16M7.5 20h9M5 7h14M5 7l-2.5 6.5a3 3 0 006 0L5 7zm14 0l-2.5 6.5a3 3 0 006 0L19 7z\"/></svg>",
+   "tagline": "Civil, evidence-based discussion across the political spectrum.",
+   "desc": "A good-faith forum for political questions. Bring evidence, steelman the other side, and leave insults at the door. Neutrality means fair process, not having no opinion.",
+   "members": "2.3M",
+   "online": "5.1K",
+   "rubric": "politics",
+   "modes": [
+    "Political Comment",
+    "Compare Policies",
+    "Steelman Debate"
+   ],
+   "defaultMode": "Political Comment",
+   "rules": [
+    "Be civil. Attack arguments and evidence, never the person.",
+    "Cite sources or give concrete evidence for factual claims.",
+    "Steelman opposing views before you critique them — no strawmen.",
+    "No partisan shouting, sloganeering or inflammatory language.",
+    "Acknowledge uncertainty and trade-offs; \"it depends\" is allowed if you explain what it depends on."
+   ],
+   "ruleSummary": [
+    "Be civil — no personal attacks",
+    "Cite sources / concrete evidence",
+    "Steelman opposing views first"
+   ],
+   "focus": [
+    "concession language (admittedly / however / on the other hand)",
+    "evidence for both sides",
+    "conditionals (if / unless / were)",
+    "balanced wording",
+    "no insults or inflammatory language"
+   ],
+   "avoid": [
+    "idiots",
+    "morons",
+    "shut up",
+    "traitors",
+    "destroy",
+    "burn it down",
+    "you people"
+   ],
+   "phrases": [
+    {
+     "phrase": "Admittedly, …",
+     "meaning": "Concede a fair point before you answer it.",
+     "example": "Admittedly, critics raise fair concerns about the upfront cost."
+    },
+    {
+     "phrase": "However, the evidence suggests",
+     "meaning": "Pivot from the concession back to your claim.",
+     "example": "However, the evidence suggests that the savings appear within five years."
+    },
+    {
+     "phrase": "On the other hand",
+     "meaning": "Introduce the strongest opposing case.",
+     "example": "On the other hand, residents are right that the curb is a shared resource."
+    },
+    {
+     "phrase": "The strongest argument for … is that",
+     "meaning": "Steelman before you critique.",
+     "example": "The strongest argument for the ban is that it protects children's attention."
+    },
+    {
+     "phrase": "If … were implemented, …",
+     "meaning": "Test a policy with a conditional.",
+     "example": "If the tax were implemented gradually, households would have time to adjust."
+    },
+    {
+     "phrase": "On balance",
+     "meaning": "Signal your final, weighed conclusion.",
+     "example": "On balance, the benefits outweigh the risks — with one caveat."
+    }
+   ],
+   "scaffold": [
+    {
+     "label": "Claim",
+     "zh": "亮明立场",
+     "hint": "State your position in one sentence — clearly, before any hedging.",
+     "ex": "I argue that cities should price the curb rather than require parking.",
+     "insert": "I argue that "
+    },
+    {
+     "label": "Evidence",
+     "zh": "证据",
+     "hint": "Give a fact, number or real-world example.",
+     "ex": "The evidence for this is…",
+     "insert": "The evidence for this is "
+    },
+    {
+     "label": "Steelman opposite",
+     "zh": "反方最强论点",
+     "hint": "State the strongest version of the other side.",
+     "ex": "A strong opposing view is that…",
+     "insert": "A strong opposing view is that "
+    },
+    {
+     "label": "Concession",
+     "zh": "让步",
+     "hint": "Admit one fair point with admittedly / while / granted.",
+     "ex": "Admittedly, …",
+     "insert": "Admittedly, "
+    },
+    {
+     "label": "Synthesis",
+     "zh": "综合结论",
+     "hint": "Weigh both sides and land on a qualified conclusion.",
+     "ex": "On balance, …",
+     "insert": "On balance, "
+    }
+   ],
+   "tips": [
+    "Concede first, then counter: \"Admittedly… however…\" reads as confident, not weak.",
+    "A conditional (\"if the policy were tested…\") makes a claim testable instead of heated.",
+    "\"Critics argue\" + \"supporters counter\" shows the reader both sides before your verdict.",
+    "Insults get an instant Mod Warning here — describe the argument, not the person."
+   ]
+  },
+  "amitheasshole": {
+   "id": "amitheasshole",
+   "name": "r/AmITheAsshole",
+   "short": "AmITheAsshole",
+   "order": 3,
+   "color": "#D4574E",
+   "gradient": "linear-gradient(145deg,#F07A6E,#9C2D26)",
+   "accent": "#FF9F96",
+   "glyph": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13.5 4.5l6 6M10 8l6 6M4 20l8.5-8.5M12.5 5.5l6 6M11 8.5l4.5-4.5M17.5 14l2.5 2.5M5.5 14L19 20H8l-2.5-6z\" opacity=\".0\"/><path d=\"M14 5l5 5M9.5 9.5l5 5M4 20l7.5-7.5M13 6l5 5M11.5 8l5-5M17 13l4 4M17 13l-4 4\"/></svg>",
+   "tagline": "Judgment, delivered with empathy (mostly).",
+   "desc": "Post a conflict you were actually part of. The community delivers a verdict — NTA, YTA, ESH or NAH — and usually a little life advice you didn't ask for.",
+   "members": "5.6M",
+   "online": "8.9K",
+   "rubric": "aita",
+   "modes": [
+    "AITA Verdict",
+    "Story"
+   ],
+   "defaultMode": "AITA Verdict",
+   "rules": [
+    "Only ask about a conflict you were actually part of.",
+    "Do not downvote verdicts you disagree with — explain them instead.",
+    "Write your post fairly; you can be the asshole and still ask.",
+    "Top comments must name a verdict: NTA / YTA / ESH / NAH — and say why.",
+    "Keep it civil and avoid identifying details about other people."
+   ],
+   "ruleSummary": [
+    "Verdict required: NTA / YTA / ESH / NAH",
+    "Explain your judgment like a human",
+    "You can be the asshole — that's allowed"
+   ],
+   "focus": [
+    "past tense storytelling",
+    "time connectives (then / later / that night)",
+    "clear verdict (NTA / YTA / ESH / NAH)",
+    "colloquial naturalness",
+    "empathy and boundaries"
+   ],
+   "avoid": [
+    "as aforementioned",
+    "pursuant to",
+    "in conclusion, I am not the asshole"
+   ],
+   "phrases": [
+    {
+     "phrase": "So I told her…",
+     "meaning": "Report your own action in a natural, spoken way.",
+     "example": "So I told her the parrot couldn't stay because of my lease."
+    },
+    {
+     "phrase": "A few hours later",
+     "meaning": "Move the timeline forward.",
+     "example": "A few hours later, she texted that I was being stingy."
+    },
+    {
+     "phrase": "That's when things escalated",
+     "meaning": "Mark the turning point of the story.",
+     "example": "That's when things escalated — my mom got involved."
+    },
+    {
+     "phrase": "To be fair",
+     "meaning": "Acknowledge the other side's reasonable point.",
+     "example": "To be fair, she had no idea a lease could ban pets."
+    },
+    {
+     "phrase": "I understand why … was upset, but",
+     "meaning": "Empathy plus a boundary — the AITA sweet spot.",
+     "example": "I understand why she was upset, but I can't break my lease."
+    },
+    {
+     "phrase": "Verdict: NTA",
+     "meaning": "Reddit expects a clear verdict — put it first.",
+     "example": "Verdict: NTA. You didn't create the rule; you just followed it."
+    }
+   ],
+   "scaffold": [
+    {
+     "label": "Timeline",
+     "zh": "时间线",
+     "hint": "Set the scene with when and where.",
+     "ex": "Last Saturday, …",
+     "insert": "Last [day], "
+    },
+    {
+     "label": "Conflict",
+     "zh": "冲突",
+     "hint": "What happened, and what did each person want?",
+     "ex": "The conflict started when…",
+     "insert": "The conflict started when "
+    },
+    {
+     "label": "My action",
+     "zh": "我的做法",
+     "hint": "Say exactly what you did — and what you were thinking.",
+     "ex": "I decided to…",
+     "insert": "I decided to "
+    },
+    {
+     "label": "Verdict",
+     "zh": "判词",
+     "hint": "Pick one: NTA / YTA / ESH / NAH — then say why in a sentence or two.",
+     "ex": "Verdict: NTA — she asked for a fair thing in an unfair way.",
+     "insert": "Verdict: NTA — "
+    }
+   ],
+   "tips": [
+    "Pick your verdict from the cast: NTA / YTA / ESH (everyone sucks here) / NAH (no assholes here).",
+    "Time connectives — \"then\", \"the next morning\", \"a week later\" — make a messy story easy to judge.",
+    "Say what you were feeling and what you wish you'd done differently; self-awareness lands well here.",
+    "You can defend a boundary and still be kind. \"I understand why… but\" is the magic formula."
+   ]
+  },
+  "explainlikeimfive": {
+   "id": "explainlikeimfive",
+   "name": "r/ExplainLikeImFive",
+   "short": "ExplainLikeImFive",
+   "order": 4,
+   "color": "#2BAA9A",
+   "gradient": "linear-gradient(145deg,#4FD6C4,#137A6D)",
+   "accent": "#6EE6D6",
+   "glyph": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 00-3.8 10.6c.8.7 1.3 1.6 1.5 2.4h4.6c.2-.8.7-1.7 1.5-2.4A6 6 0 0012 3z\"/></svg>",
+   "tagline": "Complex things, explained like you're five.",
+   "desc": "Locks: unlock at 120 Karma. Friendly, jargon-free explanations of how stuff works — using analogies a kid could picture, and short sentences anyone can follow.",
+   "members": "23.1M",
+   "online": "12.7K",
+   "rubric": "eli5",
+   "modes": [
+    "ELI5 Explain"
+   ],
+   "defaultMode": "ELI5 Explain",
+   "unlock": 120,
+   "rules": [
+    "Explanations should be simple, friendly and jargon-free.",
+    "Use analogies — that's the whole point of the sub.",
+    "No condescension and no \"just google it\".",
+    "Three short steps beat one giant paragraph.",
+    "End with a one-line recap whenever you can."
+   ],
+   "ruleSummary": [
+    "Simple, friendly, jargon-free",
+    "Use a real-world analogy",
+    "End with a one-line recap"
+   ],
+   "focus": [
+    "short sentences",
+    "everyday analogy (imagine / like / think of)",
+    "low jargon",
+    "first / next / finally order",
+    "one-line recap"
+   ],
+   "avoid": [
+    "utilize",
+    "methodology",
+    "paradigm",
+    "subsequently",
+    "notwithstanding",
+    "leverage"
+   ],
+   "phrases": [
+    {
+     "phrase": "Imagine …",
+     "meaning": "Put the reader inside the example.",
+     "example": "Imagine a long hallway of people passing a ball."
+    },
+    {
+     "phrase": "Think of it like …",
+     "meaning": "Compare it to something familiar.",
+     "example": "Think of it like a lunchbox with three small boxes inside."
+    },
+    {
+     "phrase": "First, … Next, … Finally, …",
+     "meaning": "Three short steps make a process easy to picture.",
+     "example": "First, the light hits the water. Next, the red part is absorbed. Finally, only blue bounces back."
+    },
+    {
+     "phrase": "So in short, …",
+     "meaning": "A one-line recap makes the explanation stick.",
+     "example": "So in short, the ocean is blue because water swallows the red light."
+    },
+    {
+     "phrase": "That's why",
+     "meaning": "A short cause-and-effect bridge for five-year-olds.",
+     "example": "That's why the moon looks like a slice of peach some nights."
+    },
+    {
+     "phrase": "Not magic — just …",
+     "meaning": "Demystify the trick in four words.",
+     "example": "Not magic — just sunlight bouncing off tiny bits in the air."
+    }
+   ],
+   "scaffold": [
+    {
+     "label": "Simple definition",
+     "zh": "一句话定义",
+     "hint": "One plain sentence, no jargon.",
+     "ex": "Simple version: a bear market is when prices fall for a long time.",
+     "insert": "Simple version: "
+    },
+    {
+     "label": "Everyday analogy",
+     "zh": "生活类比",
+     "hint": "Compare it to something a kid already knows.",
+     "ex": "Imagine a giant bottle of soda and a tiny straw…",
+     "insert": "Imagine "
+    },
+    {
+     "label": "Three short steps",
+     "zh": "三步说清",
+     "hint": "First… Next… Finally…",
+     "ex": "First, … Next, … Finally, …",
+     "insert": "First, ... Next, ... Finally, ..."
+    },
+    {
+     "label": "One-line recap",
+     "zh": "一句话总结",
+     "hint": "Wrap it up in one sentence.",
+     "ex": "So in short, …",
+     "insert": "So in short, "
+    }
+   ],
+   "tips": [
+    "If a sentence is longer than a breath, cut it in two.",
+    "Explain it to a five-year-old, not a colleague: replace \"utilize\" with \"use\".",
+    "One strong analogy beats three weak ones. Spaghetti? Plumbing? A lunchbox? Pick one and stay with it.",
+    "End by repeating the whole idea in a single sentence starting \"So in short…\"."
+   ]
+  },
+  "historymemes": {
+   "id": "historymemes",
+   "name": "r/HistoryMemes",
+   "short": "HistoryMemes",
+   "order": 5,
+   "color": "#C79A1E",
+   "gradient": "linear-gradient(145deg,#F0C24A,#8E6A0E)",
+   "accent": "#FFDF7E",
+   "glyph": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 5h16v6c0 5-3.6 8-8 9-4.4-1-8-4-8-9V5z\"/><path d=\"M8.5 9v2M15.5 9v2M9 14.5c2 1.5 4 1.5 6 0\"/></svg>",
+   "tagline": "History: the best material is already in the public domain.",
+   "desc": "Locks: unlock at 420 Karma. History jokes, captions and meme titles — short, punchy and grounded in a real event. Dark humour is welcome; cruelty is not.",
+   "members": "4.1M",
+   "online": "6.3K",
+   "rubric": "meme",
+   "modes": [
+    "Meme Title",
+    "Short Joke",
+    "Caption"
+   ],
+   "defaultMode": "Meme Title",
+   "unlock": 420,
+   "rules": [
+    "Memes must be about real historical events, people or sources.",
+    "No glorifying violence or hate — dark humour must stay tasteful.",
+    "Credit original images and sources when you can.",
+    "Titles should be short and punchy — under 90 characters.",
+    "Keep the history honest; a wrong date ruins the joke."
+   ],
+   "ruleSummary": [
+    "Real historical events only",
+    "Short, punchy, under 90 characters",
+    "Dark humour ok — cruelty isn't"
+   ],
+   "focus": [
+    "title under 90 characters",
+    "contrast or pun (when / POV / nobody / vs)",
+    "a real history hook",
+    "internet-natural tone",
+    "not offensive"
+   ],
+   "avoid": [
+    "hate",
+    "slur",
+    "idiots",
+    "cringe",
+    "kill",
+    "worthless"
+   ],
+   "phrases": [
+    {
+     "phrase": "POV: you are …",
+     "meaning": "Put the reader in the scene.",
+     "example": "POV: you are a Roman legionary at Hadrian's Wall."
+    },
+    {
+     "phrase": "When the …",
+     "meaning": "Set up a scene without over-explaining.",
+     "example": "When the \"temporary\" war tax turns 200."
+    },
+    {
+     "phrase": "Nobody: … / [event]: …",
+     "meaning": "A classic contrast template with a historical punchline.",
+     "example": "Nobody: … Napoleon, March 1815: \"Bonjour.\""
+    },
+    {
+     "phrase": "… has entered the chat",
+     "meaning": "A punchy internet idiom for an arrival.",
+     "example": "The printing press has entered the chat."
+    },
+    {
+     "phrase": "Tell me you're … without telling me",
+     "meaning": "An indirect joke style that rewards historical detail.",
+     "example": "Tell me you're a Norman without telling me: \"1066, obviously.\""
+    },
+    {
+     "phrase": "It's giving …",
+     "meaning": "Internet slang that pairs well with historical absurdity.",
+     "example": "It's giving \"the Holy Roman Empire is none of those three things\"."
+    }
+   ],
+   "scaffold": [
+    {
+     "label": "Title",
+     "zh": "标题",
+     "hint": "Short, punchy, under 90 characters. Try When / POV / Nobody: / vs.",
+     "ex": "When your \"temporary\" tax still asks for a form two centuries later",
+     "insert": "When the "
+    },
+    {
+     "label": "Caption / Context",
+     "zh": "配文/背景",
+     "hint": "Add the historical hook — one or two lines of real context.",
+     "ex": "Caption: The income tax began in 1799 as a temporary war measure…",
+     "insert": "Caption: "
+    }
+   ],
+   "tips": [
+    "A real date or name in the caption makes the joke land harder.",
+    "Keep titles lean — if it needs a comma-heavy setup, it's too long.",
+    "The best formula is a modern reaction + a genuinely true historical hinge.",
+    "Read it once aloud: if you have to explain the pun, swap it for contrast."
+   ]
+  }
+ },
+ "posts": [
+  {
+   "id": "h1",
+   "sub": "askhistorians",
+   "title": "How did medieval European towns actually deal with waste and sanitation?",
+   "author": "curious",
+   "flair": "Question",
+   "time": "5h",
+   "hours": 5,
+   "score": 428,
+   "keywords": [
+    "medieval",
+    "waste",
+    "sanitation",
+    "sewage",
+    "latrine",
+    "cesspit",
+    "gutter",
+    "Black Death",
+    "Norwich",
+    "London",
+    "town"
+   ],
+   "body": [
+    "I keep seeing the claim that medieval cities were “filthy rivers of sewage” where people simply emptied buckets into the street. But when I look at town records from fourteenth- and fifteenth-century England and Flanders, I find repeated ordinances about latrines, gutters, cesspits and paved streets.",
+    "So what did towns actually do? Was waste management really as chaotic as the memes suggest, and did anything change after the Black Death?"
+   ],
+   "comments": [
+    {
+     "author": "mason",
+     "votes": 214,
+     "text": "Court rolls are the place to start. In Norwich and London, constables repeatedly fined residents for blocking the common gutter or failing to clean the street in front of their house. The offence itself tells you there was an expectation — and a system, however imperfect.",
+     "replies": [
+      {
+       "author": "curious",
+       "votes": 46,
+       "op": true,
+       "text": "That makes sense — a fine implies a rule. Do we know whether these ordinances were enforced evenly across rich and poor households?",
+       "replies": [
+        {
+         "author": "mason",
+         "votes": 71,
+         "text": "Mostly not evenly. Wealthier households more often had private cesspits; poorer tenants relied on shared pits or, in some parishes, the street. Enforcement records skew toward people who could not pay a fine to make the problem disappear."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "author": "sourcehawk",
+     "votes": 167,
+     "text": "Source?",
+     "replies": [
+      {
+       "author": "archivist",
+       "votes": 88,
+       "text": "The Norwich Mayor’s Court rolls (1460s–1470s) for gutter nuisance cases; for London, Riley’s *Memorials of London* has translated ordinances on paving and cleansing from the 13th–14th centuries."
+      }
+     ]
+    },
+    {
+     "author": "byz",
+     "votes": 133,
+     "text": "Can you cite a year for the “everyone threw it out the window” claim? The famous Paris ordinance is usually dated to 1506 — after the period most people mean by “medieval”. That dating alone makes the meme collapse."
+    },
+    {
+     "author": "ahmod",
+     "votes": 55,
+     "mod": true,
+     "text": "[Mod note] A reminder that answers must be in-depth and grounded in sources. Please cite court rolls, chronicles or archaeological reports where you can."
+    }
+   ]
+  },
+  {
+   "id": "h2",
+   "sub": "askhistorians",
+   "title": "Why did the Ottoman Empire abolish the janissary corps in 1826?",
+   "author": "ankara",
+   "flair": "Question",
+   "time": "8h",
+   "hours": 8,
+   "score": 318,
+   "keywords": [
+    "Ottoman",
+    "janissary",
+    "1826",
+    "Mahmud II",
+    "Selim III",
+    "Nizam-i Cedid",
+    "Auspicious Incident",
+    "Vaka-i Hayriye",
+    "Istanbul",
+    "reform"
+   ],
+   "body": [
+    "In 1826 Sultan Mahmud II dissolved the janissaries, the elite infantry corps that had been the backbone of Ottoman armies for centuries. I understand the “Auspicious Incident” (Vaka-i Hayriye) involved artillery bombarding their barracks in Istanbul.",
+    "Why did the reform go that far? Was it just about military modernisation after losing wars, or was the corps also a political obstacle to the sultan?"
+   ],
+   "comments": [
+    {
+     "author": "porte",
+     "votes": 289,
+     "text": "Both, and the order matters. The janissaries had become a kingmaking force as early as 1622, when they deposed and murdered Osman II. By the eighteenth century they repeatedly blocked reform: when Selim III tried to raise a new European-style army (the Nizam-i Cedid) in the 1790s, the janissaries helped overthrow him in 1807. Mahmud II spent years quietly rebuilding loyal troops and allies before striking in June 1826.",
+     "replies": [
+      {
+       "author": "ankara",
+       "votes": 44,
+       "op": true,
+       "text": "So the 1826 action was the end of a long power struggle rather than a sudden decision?",
+       "replies": [
+        {
+         "author": "porte",
+         "votes": 96,
+         "text": "Exactly — 1826 is the culmination; the conflict is usually dated from Selim III’s reforms of the 1790s."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "author": "sourcehawk",
+     "votes": 61,
+     "text": "Can you cite a year for the “kingmaking” point — is 1622 the standard reference?",
+     "replies": [
+      {
+       "author": "porte",
+       "votes": 54,
+       "text": "Yes: Osman II was deposed in May 1622 and killed shortly after. For the 1807 deposition of Selim III, the standard narrative is the Edirne Incident and the subsequent uprising in Istanbul."
+      }
+     ]
+    },
+    {
+     "author": "ahmod",
+     "votes": 33,
+     "mod": true,
+     "text": "[Mod note] Keep answers anchored in dates and sources. Vague “decline” narratives will be removed."
+    }
+   ]
+  },
+  {
+   "id": "h3",
+   "sub": "askhistorians",
+   "title": "Was the Silk Road one road? How much silk actually travelled along it?",
+   "author": "marco",
+   "flair": "Question",
+   "time": "1d",
+   "hours": 26,
+   "score": 276,
+   "keywords": [
+    "Silk Road",
+    "silk",
+    "Richthofen",
+    "Sogdian",
+    "Central Asia",
+    "caravan",
+    "maritime",
+    "Pliny",
+    "trade",
+    "Panjikent",
+    "Mount Mugh"
+   ],
+   "body": [
+    "I grew up picturing the Silk Road as a single dusty highway from Xi’an to Rome, lined with camel caravans carrying bolts of silk. Lately I’ve read that the term itself is a nineteenth-century invention and that most goods moved hand-to-hand across many regional routes.",
+    "What did long-distance trade actually look like, and how much silk really reached the Mediterranean?"
+   ],
+   "comments": [
+    {
+     "author": "tang",
+     "votes": 255,
+     "text": "The term “Silk Road” was coined by the German geographer Ferdinand von Richthofen in 1877, which is a useful starting point: the concept is modern, the exchange is ancient. Beyond that, there was never one road. Goods typically passed through a chain of intermediaries — Sogdian merchants dominated Central Asian trade for centuries — rather than travelling end to end with one caravan.",
+     "replies": [
+      {
+       "author": "marco",
+       "votes": 39,
+       "op": true,
+       "text": "So when people say the Silk Road “declined” after the sea routes opened, is that also misleading?",
+       "replies": [
+        {
+         "author": "tang",
+         "votes": 66,
+         "text": "Partly. Overland routes did not vanish; they shifted and reoriented. The maritime routes grew cheaper for bulk goods from the fifteenth century, but caravan exchange continued for centuries, especially for high-value goods."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "author": "byz",
+     "votes": 82,
+     "text": "Worth adding: Roman writers such as Pliny the Elder complained about the drain of silver for eastern goods as early as the first century CE — though historians debate how literally to take the figure he gives."
+    },
+    {
+     "author": "sourcehawk",
+     "votes": 40,
+     "text": "What is your source for Sogdian dominance — letters, contracts?",
+     "replies": [
+      {
+       "author": "tang",
+       "votes": 51,
+       "text": "The Sogdian ancient letters (early 4th century) and the Mount Mugh documents are the classic evidence; the site at Panjikent also helps."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h4",
+   "sub": "askhistorians",
+   "title": "How did ordinary Romans tell time before mechanical clocks?",
+   "author": "toga",
+   "flair": "Question",
+   "time": "1d",
+   "hours": 30,
+   "score": 241,
+   "keywords": [
+    "Roman",
+    "Rome",
+    "time",
+    "sundial",
+    "water clock",
+    "horae",
+    "Pliny",
+    "Pompeii",
+    "midday",
+    "meridies",
+    "hours"
+   ],
+   "body": [
+    "We are told Romans used sundials and water clocks, but those sound expensive and finicky. For a baker or a shopkeeper in a town like Pompeii, how would they know when to open up, when midday was, or how long a meeting should run?",
+    "Did ordinary people think in hours at all?"
+   ],
+   "comments": [
+    {
+     "author": "forum",
+     "votes": 236,
+     "text": "The day was divided into twelve daylight hours (horae) of equal length, which meant an hour was shorter in winter than in summer. People without a sundial took cues from market openings, the position of shadows or temple rituals. Public sundials and water clocks (horologia) were common in the Forum — Pliny the Elder complains about them — but for most people time was reckoned seasonally and socially.",
+     "replies": [
+      {
+       "author": "toga",
+       "votes": 48,
+       "op": true,
+       "text": "Interesting that the hour changes length with the season. Did that create practical problems with contracts or court?",
+       "replies": [
+        {
+         "author": "forum",
+         "votes": 77,
+         "text": "It could; Roman literature jokes about the long afternoon hours and legal texts sometimes specify “by the fourth hour of the day”. But for everyday business the marketplace opening and closing, and midday (meridies), carried the real rhythm."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "author": "byz",
+     "votes": 64,
+     "text": "By the late Empire, church bells (from Latin campana) began giving monastic communities a shared schedule — arguably the seed of the town clock."
+    },
+    {
+     "author": "sourcehawk",
+     "votes": 30,
+     "text": "Can you cite a year or source for the Pliny complaint?",
+     "replies": [
+      {
+       "author": "forum",
+       "votes": 58,
+       "text": "Pliny, Natural History VII.60 (lamenting that people now trust clocks rather than the sun). Loeb editions translate it; chapter numbers vary by edition."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p1",
+   "sub": "neutralpolitics",
+   "title": "Should cities replace parking minimums with market-priced curb parking?",
+   "author": "civic",
+   "flair": "Discussion",
+   "time": "3h",
+   "hours": 3,
+   "score": 298,
+   "keywords": [
+    "parking",
+    "minimums",
+    "zoning",
+    "curb",
+    "permits",
+    "housing",
+    "transit",
+    "developers",
+    "neighborhood",
+    "rent",
+    "RAND"
+   ],
+   "body": [
+    "My city is revising its zoning code and the debate has split into two camps: developers want parking minimums abolished; neighborhood groups worry that new apartments will dump cars onto already full side streets.",
+    "The economic argument for ending minimums seems strong — parking is not free, it just gets bundled into rent. But I wonder whether switching directly to market-priced permits or meters is politically survivable, and what the evidence from places that tried it actually shows."
+   ],
+   "comments": [
+    {
+     "author": "data",
+     "votes": 156,
+     "text": "The research is fairly consistent on the first point: when the cost of required parking is hidden in development costs, housing gets more expensive and fewer homes get built. For the second, the evidence is local and uneven — good case studies include reforms in some U.S. cities in the 2010s–2020s, though outcomes vary by transit access.",
+     "replies": [
+      {
+       "author": "civic",
+       "votes": 22,
+       "op": true,
+       "text": "Do you have a specific city’s numbers for the second part?",
+       "replies": [
+        {
+         "author": "data",
+         "votes": 64,
+         "text": "I’d start with the RAND report on minimum parking requirements (2019) and 2020s evaluations from cities that coupled reforms with permit parking districts; treat single-city results cautiously."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "author": "steel",
+     "votes": 120,
+     "text": "Steelman of the neighborhood side: minimums are a crude tool, but abolishing them without a curb-management plan just shifts a private cost onto already scarce street space. Residents who say “not in my block” may be reacting to a genuine commons problem, not just being greedy.",
+     "replies": [
+      {
+       "author": "common",
+       "votes": 88,
+       "text": "Admittedly, that’s fair. However, the answer is not to force every new building to carry the parking burden — it is to price or permit the curb so that residents get a fair shot at their own block’s spaces."
+      }
+     ]
+    },
+    {
+     "author": "sourcehawk",
+     "votes": 41,
+     "text": "What is your source for “parking is bundled into rent”?",
+     "replies": [
+      {
+       "author": "data",
+       "votes": 29,
+       "text": "There’s a lot of work on bundled parking — see surveys of developers and the RAND report; I can dig up exact figures if you want them."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p2",
+   "sub": "neutralpolitics",
+   "title": "Does ranked-choice voting actually reduce polarization? What does the evidence say?",
+   "author": "datadrama",
+   "flair": "Question",
+   "time": "6h",
+   "hours": 6,
+   "score": 221,
+   "keywords": [
+    "ranked-choice",
+    "voting",
+    "RCV",
+    "polarization",
+    "elections",
+    "ballots",
+    "candidates",
+    "campaign",
+    "local elections",
+    "second-choice"
+   ],
+   "body": [
+    "Every few months someone pitches ranked-choice voting as a fix for polarized politics. The claim is that because candidates need second-choice support, they are pushed toward the center and run more civil campaigns.",
+    "But most of the evidence I have seen comes from local elections or other countries. What does the comparative research actually show?"
+   ],
+   "comments": [
+    {
+     "author": "steel",
+     "votes": 133,
+     "text": "The honest answer is “it depends on the design and the baseline”. For US local elections, studies find modest improvements in campaign tone but little effect on the ideological distance between winners and median voters.",
+     "replies": [
+      {
+       "author": "datadrama",
+       "votes": 21,
+       "op": true,
+       "text": "So the “centrist pull” claim is weaker than advertised?",
+       "replies": [
+        {
+         "author": "steel",
+         "votes": 54,
+         "text": "Admittedly, the effects are modest. However, in races with many candidates, RCV can change which candidates win — just not always toward the center."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "author": "common",
+     "votes": 77,
+     "text": "On the other hand, critics argue the burden of ranking multiple candidates falls hardest on lower-information voters, and exhausted ballots can lower participation in some cities’ elections.",
+     "replies": [
+      {
+       "author": "steel",
+       "votes": 43,
+       "text": "Fair criticism. While the evidence on exhausted ballots is mixed, it is a real design question; pairing RCV with ballot education matters more than advocates admit."
+      }
+     ]
+    },
+    {
+     "author": "npmod",
+     "votes": 18,
+     "mod": true,
+     "text": "[Mod note] Please keep discussion evidence-based. If you disagree, challenge the evidence rather than the commenter."
+    }
+   ]
+  },
+  {
+   "id": "p3",
+   "sub": "neutralpolitics",
+   "title": "Is a four-day workweek realistic for small businesses, or only large firms?",
+   "author": "owner",
+   "flair": "Discussion",
+   "time": "9h",
+   "hours": 9,
+   "score": 188,
+   "keywords": [
+    "four-day",
+    "workweek",
+    "small business",
+    "employees",
+    "pilot",
+    "overtime",
+    "costs",
+    "productivity",
+    "turnover",
+    "schedules"
+   ],
+   "body": [
+    "My print shop has eleven employees. I read about pilot programs where companies moved to four days without cutting pay, and everyone seems to love the results. But most of the headline trials I see are tech firms, nonprofits, or governments.",
+    "If you work with fixed opening hours and physical customers, can a four-day week actually work without higher costs — or is it a policy for firms that already have fat?"
+   ],
+   "comments": [
+    {
+     "author": "data",
+     "votes": 99,
+     "text": "The large pilot results often come from companies that opted in, so selection bias is real. For small businesses, evidence points to split shifts and staggered schedules rather than a single company-wide day off."
+    },
+    {
+     "author": "common",
+     "votes": 64,
+     "text": "Admittedly, the evidence base is thin. However, the cost argument cuts both ways: lower turnover and fewer sick days can offset paying for extra part-time cover, especially in tight labour markets."
+    },
+    {
+     "author": "steel",
+     "votes": 52,
+     "text": "Steelman the skeptical case: a shop cannot compress its opening hours if rivals are open seven days, and small firms face thinner margins than tech firms — public policy that ignores that is really a subsidy for the lucky."
+    }
+   ]
+  },
+  {
+   "id": "p4",
+   "sub": "neutralpolitics",
+   "title": "Is nuclear power the fastest path to decarbonization, or a distraction?",
+   "author": "reactor",
+   "flair": "Question",
+   "time": "12h",
+   "hours": 12,
+   "score": 342,
+   "keywords": [
+    "nuclear",
+    "SMR",
+    "decarbonization",
+    "solar",
+    "wind",
+    "storage",
+    "reactors",
+    "cost",
+    "waste",
+    "baseload",
+    "energy"
+   ],
+   "body": [
+    "Some argue that existing nuclear is the only emissions-free baseload that can scale quickly and that new small modular reactors (SMRs) could be deployed fast. Others say cost overruns and construction times make nuclear a distraction from solar, wind and storage, which are falling in price.",
+    "What would a fair comparison look like? How do we weigh safety, upfront capital and waste?"
+   ],
+   "comments": [
+    {
+     "author": "data",
+     "votes": 142,
+     "text": "On the cost side, data from reactors built in the US and Europe in the last two decades shows a median construction time and budget overrun far above initial plans.",
+     "replies": [
+      {
+       "author": "reactor",
+       "votes": 17,
+       "op": true,
+       "text": "Does the same hold for SMRs?",
+       "replies": [
+        {
+         "author": "data",
+         "votes": 58,
+         "text": "There’s a lot of optimism, but few commercial deployments; treat SMR cost estimates as projections, not evidence."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "author": "common",
+     "votes": 90,
+     "text": "On the other hand, the answer depends on the timescale: for near-term emissions cuts, extending the life of existing nuclear plants is often the cheapest zero-carbon electricity available, whatever you think of new builds."
+    },
+    {
+     "author": "steel",
+     "votes": 61,
+     "text": "Steelman: nuclear’s advantage is resource density and dispatchable output, not price. If you value resilience over levelized cost, you weight it differently — but that’s a trade-off to state explicitly."
+    }
+   ]
+  },
+  {
+   "id": "a1",
+   "sub": "amitheasshole",
+   "title": "AITA for refusing to let my sister's 'emotional support parrot' stay in my apartment during her wedding week?",
+   "author": "throw1",
+   "flair": "Asshole",
+   "time": "4h",
+   "hours": 4,
+   "score": 512,
+   "keywords": [
+    "sister",
+    "wedding",
+    "parrot",
+    "emotional support",
+    "apartment",
+    "lease",
+    "pets",
+    "landlord",
+    "family",
+    "boundary"
+   ],
+   "body": [
+    "Background: my sister (28F) is getting married next weekend. Her parrot, Caesar, is 19 years old and honestly attached to her. She calls him her emotional support animal (no formal paperwork). She asked if “the family” could stay at my apartment — me, our parents, and Caesar — because her flat is too small.",
+    "I said yes to my parents, but I told her Caesar can’t stay because my lease bans pets without a deposit, and my landlord is strict. She got upset and said I was prioritising rules over family and that she’d never ask me for anything again. My mom says I’m being unkind. Am I the asshole?"
+   ],
+   "comments": [
+    {
+     "author": "aita3",
+     "votes": 312,
+     "text": "NTA. You’re not saying she can’t have Caesar — you’re saying your landlord’s lease is legally binding. That’s a boundary you didn’t invent. You could offer to help find a parrot sitter, which would make you even more in the clear.",
+     "replies": [
+      {
+       "author": "throw1",
+       "votes": 88,
+       "op": true,
+       "text": "Thanks — I’ve started calling local bird boarders. I’ll offer to split the cost."
+      }
+     ]
+    },
+    {
+     "author": "aita2",
+     "votes": 104,
+     "text": "Info? Does your lease actually ban pets, or does it just require a fee? Because if it’s just a deposit, there’s room for negotiation.",
+     "replies": [
+      {
+       "author": "throw1",
+       "votes": 57,
+       "op": true,
+       "text": "It says no pets. The landlord told me she’d start eviction proceedings over any animal, so it’s not negotiable for me."
+      }
+     ]
+    },
+    {
+     "author": "aita4",
+     "votes": 67,
+     "text": "Your mom is out of line, but honestly ESH is a stretch. The only soft point is if your sister already paid a deposit. NTA."
+    }
+   ]
+  },
+  {
+   "id": "a2",
+   "sub": "amitheasshole",
+   "title": "AITA for telling my roommate I won't be their unpaid IT support anymore?",
+   "author": "throw2",
+   "flair": "Asshole",
+   "time": "7h",
+   "hours": 7,
+   "score": 356,
+   "keywords": [
+    "roommate",
+    "laptop",
+    "IT",
+    "support",
+    "wi-fi",
+    "boundary",
+    "essay",
+    "tech",
+    "pay",
+    "favour"
+   ],
+   "body": [
+    "I (22) live with two roommates in a three-bedroom flat. One of them, “Ben”, works in a call centre and claims he’s “bad with technology”. For the past year, I’ve set up his phone, fixed his Wi-Fi, removed viruses from his laptop, even dealt with his bank-app issues.",
+    "Last night he got home from a shift and said, “My laptop is doing that slow thing again — can you fix it before I sleep?” I was writing an essay due this morning. I said no, and that from now on I’d only help if he asked in advance and paid me or brought me dinner. He said I was being stingy and now won’t talk to me. Am I the asshole?"
+   ],
+   "comments": [
+    {
+     "author": "aita3",
+     "votes": 245,
+     "text": "NTA. You’re not their tech support. The key detail is that it’s been going on for a year, and the request was an expectation rather than a question. Boundaries are not stingy; they’re overdue."
+    },
+    {
+     "author": "aita4",
+     "votes": 79,
+     "text": "ESH — barely. He’s definitely taking you for granted, but springing “pay me or feed me” in the moment is a bit rough. Still more NTA than anything."
+    },
+    {
+     "author": "aita2",
+     "votes": 41,
+     "text": "YTA. It’s a two-minute fix for a friend you live with — helping someone you live with doesn’t have to be transactional.",
+     "replies": [
+      {
+       "author": "aita3",
+       "votes": 156,
+       "text": "It wasn’t a two-minute fix: setting up phones, fixing Wi-Fi, removing viruses, and dealing with bank apps is hours of work over a year. That’s a job."
+      },
+      {
+       "author": "aita2",
+       "votes": 38,
+       "text": "Fair point. I hadn’t counted the accumulation. I still think the boundary could have come earlier."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "a3",
+   "sub": "amitheasshole",
+   "title": "AITA for skipping my best friend's destination birthday after I got laid off?",
+   "author": "throw3",
+   "flair": "Asshole",
+   "time": "10h",
+   "hours": 10,
+   "score": 407,
+   "keywords": [
+    "best friend",
+    "birthday",
+    "trip",
+    "laid off",
+    "money",
+    "resort",
+    "dinner",
+    "Maya",
+    "30th",
+    "budget"
+   ],
+   "body": [
+    "My best friend Maya is turning 30 next month. She planned a four-day trip to a beach resort and made a group spreadsheet with costs: about $900 per person all in.",
+    "Last week I was laid off. My last paycheck barely covers rent, so I told Maya I can’t make the trip. She said I should “figure it out” because I’m her best friend and it’s her 30th. I offered to organise a dinner when she’s back, and she replied that it wasn’t the same. Some friends say I should’ve tried harder to go. AITA?"
+   ],
+   "comments": [
+    {
+     "author": "aita3",
+     "votes": 301,
+     "text": "NTA. Losing your job is not a choice. A best friend who expects you to find $900 you don’t have isn’t asking for support — she’s asking for money. You offered a dinner; that’s a real, loving compromise."
+    },
+    {
+     "author": "aita2",
+     "votes": 112,
+     "text": "NTA, but call her rather than texting. This reads like a money fight when it’s really about feeling unimportant."
+    },
+    {
+     "author": "aita4",
+     "votes": 77,
+     "text": "Info? Did she know about the layoff before she said “figure it out”?",
+     "replies": [
+      {
+       "author": "throw3",
+       "votes": 63,
+       "op": true,
+       "text": "Yes, I told her the day it happened. She offered a loan, and I declined because I couldn’t predict when I’d pay it back."
+      },
+      {
+       "author": "aita4",
+       "votes": 44,
+       "text": "Then definitely NTA. She’s not short on empathy — she’s short on accepting your boundary."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "a4",
+   "sub": "amitheasshole",
+   "title": "AITA for keeping my brother's birthday present after he called it 'cheap knock-off'?",
+   "author": "throw4",
+   "flair": "Asshole",
+   "time": "14h",
+   "hours": 14,
+   "score": 289,
+   "keywords": [
+    "brother",
+    "birthday",
+    "gift",
+    "earbuds",
+    "present",
+    "receipt",
+    "party",
+    "knock-off",
+    "parents",
+    "return"
+   ],
+   "body": [
+    "My little brother (19) has been wanting wireless earbuds for months. I (24) saved for weeks and bought him a decent mid-range pair — the model he sent me, actually. His birthday was Saturday.",
+    "When he opened it, he looked at the box and said, in front of everyone, “This is the knock-off version — did you get scammed or are you just cheap?” I kept the receipt, so I told him I’d return it. He called me petty. My parents said I should give it to him anyway because it’s his day. AITA for taking it back?"
+   ],
+   "comments": [
+    {
+     "author": "aita3",
+     "votes": 198,
+     "text": "NTA. He asked for that exact model. There’s nothing cheap about buying what someone asked for, and you’re allowed to withdraw a gift that was accepted with ridicule."
+    },
+    {
+     "author": "aita2",
+     "votes": 85,
+     "text": "ESH. He was rude, but taking back a birthday gift in the middle of the party turns his moment into a war."
+    },
+    {
+     "author": "aita4",
+     "votes": 62,
+     "text": "YTA. He’s 19 and probably embarrassed in front of his friends. You could’ve pulled him aside instead of making a scene.",
+     "replies": [
+      {
+       "author": "aita3",
+       "votes": 91,
+       "text": "That’s a lot of feeling management for the guy who just insulted his brother in front of everyone. NTA. Teenage embarrassment does not require you to pretend you were not insulted."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "e1",
+   "sub": "explainlikeimfive",
+   "title": "ELI5: Why do airplane windows have a tiny hole in them?",
+   "author": "flying",
+   "flair": "Physics",
+   "time": "2h",
+   "hours": 2,
+   "score": 388,
+   "keywords": [
+    "airplane",
+    "window",
+    "hole",
+    "pressure",
+    "layer",
+    "glass",
+    "cabin",
+    "air",
+    "fog",
+    "altitude"
+   ],
+   "body": [
+    "I flew for the first time last month and noticed a small hole near the bottom of the window pane. The flight attendant said it’s “normal”. Why is it there? Doesn’t it let air out?"
+   ],
+   "comments": [
+    {
+     "author": "eli1",
+     "votes": 264,
+     "text": "Imagine a layer cake for the window. The outer and inner layers hold the pressure. The middle layer is a spare, so the window can stretch a bit without breaking. The little hole keeps the middle layer from pushing on the inner one, and it slowly hides fog so you can see out. It’s a tiny breath, not a leak."
+    },
+    {
+     "author": "eli3",
+     "votes": 131,
+     "text": "Think of it like a double-insulated water bottle. The hole lets the hidden air gap equalise, so the inside pane doesn’t get crushed. If it’s blocked, fog builds up — that’s why it’s sometimes called a breather hole."
+    },
+    {
+     "author": "eli2",
+     "votes": 64,
+     "text": "Side question — if there are three layers, why don’t they just make one thick one? Too heavy?",
+     "replies": [
+      {
+       "author": "eli1",
+       "votes": 83,
+       "text": "Pretty much! A single thick pane would be much heavier, and the layered design bends a bit instead of going bang in the cold at high altitude."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "e2",
+   "sub": "explainlikeimfive",
+   "title": "ELI5: What is a 'bear market' and why do stocks move together?",
+   "author": "eli2",
+   "flair": "Economics",
+   "time": "5h",
+   "hours": 5,
+   "score": 256,
+   "keywords": [
+    "bear market",
+    "stocks",
+    "market",
+    "prices",
+    "investors",
+    "bull",
+    "recession",
+    "interest rates",
+    "shares",
+    "fall"
+   ],
+   "body": [
+    "I see headlines saying “bear market” and “a sea of red”. Why do people say bears? And why does one bad day make almost every company’s stock drop at once? I’m 19 and just starting to learn this stuff."
+   ],
+   "comments": [
+    {
+     "author": "eli1",
+     "votes": 152,
+     "text": "A bear market is simple: prices fall a lot for a long time. Usually it means about 20% down from the recent high. People use a bear — hibernating, growling — to picture a market that is down and grumpy. A bull pushes prices up; a bear drags them down. That’s the whole metaphor."
+    },
+    {
+     "author": "eli3",
+     "votes": 108,
+     "text": "Why do stocks fall together? Imagine a school cafeteria where one loud bell makes everyone jump. Big news — interest rates, fear of a recession — moves the whole market because investors grow afraid at the same time. Not because every company suddenly turned bad."
+    },
+    {
+     "author": "eli2",
+     "votes": 34,
+     "text": "So a bear market doesn’t mean every company is losing money?",
+     "replies": [
+      {
+       "author": "eli1",
+       "votes": 97,
+       "text": "Right! In short: the weather changed, not every seed."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "e3",
+   "sub": "explainlikeimfive",
+   "title": "ELI5: Why does the ocean look blue if water is clear?",
+   "author": "beach",
+   "flair": "Earth Science",
+   "time": "8h",
+   "hours": 8,
+   "score": 342,
+   "keywords": [
+    "ocean",
+    "blue",
+    "water",
+    "light",
+    "colour",
+    "absorb",
+    "reflection",
+    "sky",
+    "sea",
+    "wavelength"
+   ],
+   "body": [
+    "I scooped a glass of seawater and it was crystal clear. Yet the whole sea is blue. I know the sky is blue, but the ocean is blue even when it’s cloudy. Why?"
+   ],
+   "comments": [
+    {
+     "author": "eli1",
+     "votes": 201,
+     "text": "Imagine dye that is invisible in tiny drops. Water slowly gulps redder light and lets blue light bounce back. So a single glass looks clear, but when light travels through a lot of ocean, the red part gets eaten and only blue comes back to your eyes. The sky just adds a reflection on top."
+    },
+    {
+     "author": "eli3",
+     "votes": 96,
+     "text": "Think of a long hallway of people passing a ball. The red ball gets stuck under the floor every few steps; the blue one keeps going. After hundreds of steps, only blue arrives. That’s how deep water keeps more blue light."
+    },
+    {
+     "author": "eli2",
+     "votes": 41,
+     "text": "Then why are shallow pools not very blue?",
+     "replies": [
+      {
+       "author": "eli1",
+       "votes": 75,
+       "text": "Because the light doesn’t travel far enough for red to disappear. In short: the more water light crosses, the bluer it looks."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "e4",
+   "sub": "explainlikeimfive",
+   "title": "ELI5: How does GPS know where I am without me sending anything to the satellite?",
+   "author": "runner",
+   "flair": "Technology",
+   "time": "11h",
+   "hours": 11,
+   "score": 298,
+   "keywords": [
+    "GPS",
+    "satellite",
+    "phone",
+    "signal",
+    "location",
+    "time",
+    "distance",
+    "orbit",
+    "listen",
+    "clock"
+   ],
+   "body": [
+    "I get that satellites send signals to my phone. But people keep saying GPS is “one-way” — my phone only listens. How can listening determine location?"
+   ],
+   "comments": [
+    {
+     "author": "eli3",
+     "votes": 188,
+     "text": "Imagine hearing four friends clap at the same time from far away. You don’t call out to them. You hear each clap a little late, and by knowing how late, you can figure out how far away each friend is. GPS satellites constantly shout the time; your phone only listens and does the math."
+    },
+    {
+     "author": "eli1",
+     "votes": 157,
+     "text": "Each satellite tells your phone exactly what time it sent the message. Your phone marks when it arrived, so it learns the distance from each one. Three distances narrow your position to one point. A fourth corrects the tiny error in the phone’s clock. That’s all — pure listening."
+    },
+    {
+     "author": "eli2",
+     "votes": 45,
+     "text": "So if my phone has no signal (like in a tunnel), it can’t know where I am?",
+     "replies": [
+      {
+       "author": "eli1",
+       "votes": 89,
+       "text": "Not from GPS, right. The signals are weak and need open sky. It can still use Wi-Fi or cell towers as rough clues, but that’s a different trick."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m1",
+   "sub": "historymemes",
+   "title": "When your 'temporary' wartime tax is still asking for a form 226 years later",
+   "author": "mem1",
+   "flair": "Taxmemes",
+   "time": "1h",
+   "hours": 1,
+   "score": 1560,
+   "keywords": [
+    "income tax",
+    "Pitt",
+    "1799",
+    "British",
+    "Napoleonic",
+    "temporary",
+    "tax",
+    "1802",
+    "1803",
+    "Britain"
+   ],
+   "body": [
+    "Caption: The British income tax was introduced by William Pitt the Younger in 1799 as a temporary measure to pay for the Napoleonic Wars. It was repealed in 1802. Then it came back in 1803. Then it never left again. [source: UK government tax history]"
+   ],
+   "comments": [
+    {
+     "author": "mem2",
+     "votes": 421,
+     "text": "The “temporary” label doing more overtime than the British Army."
+    },
+    {
+     "author": "mem3",
+     "votes": 288,
+     "text": "Fun fact: it was only meant for incomes above £200 a year. Now look at us."
+    },
+    {
+     "author": "mem1",
+     "votes": 190,
+     "op": true,
+     "text": "1799 → 1802 → 1803 → forever. The most successful “temporary” in history."
+    },
+    {
+     "author": "hmmod",
+     "votes": 64,
+     "mod": true,
+     "text": "[Mod note] Rule 2 check: no hate, just tax trauma. Approved."
+    }
+   ]
+  },
+  {
+   "id": "m2",
+   "sub": "historymemes",
+   "title": "Roman border policy.exe has stopped working",
+   "author": "mem3",
+   "flair": "Roman Empire",
+   "time": "3h",
+   "hours": 3,
+   "score": 1224,
+   "keywords": [
+    "Roman",
+    "Rome",
+    "Hadrian",
+    "Antonine",
+    "wall",
+    "border",
+    "fort",
+    "117",
+    "142",
+    "frontier"
+   ],
+   "body": [
+    "Caption: Rome, AD 117: “That’s it, no more new forts beyond the frontier.” Rome, five minutes later: [looks at the Antonine Wall]. (Hadrian’s Wall was started on the orders of Hadrian around 122; the Antonine Wall was built around 142.)"
+   ],
+   "comments": [
+    {
+     "author": "mem2",
+     "votes": 265,
+     "text": "the borders were more of a subscription service than a wall"
+    },
+    {
+     "author": "mem1",
+     "votes": 198,
+     "text": "Hadrian: I built a wall. Antoninus Pius: hold my beer."
+    },
+    {
+     "author": "mem3",
+     "votes": 147,
+     "op": true,
+     "text": "Tbf the Antonine Wall only lasted about 20 years before they went back to Hadrian’s. It was a trial period."
+    }
+   ]
+  },
+  {
+   "id": "m3",
+   "sub": "historymemes",
+   "title": "Voltaire in 1756: 'Neither Holy, nor Roman, nor an Empire' — brutal",
+   "author": "mem2",
+   "flair": "Classical Memes",
+   "time": "6h",
+   "hours": 6,
+   "score": 1105,
+   "keywords": [
+    "Voltaire",
+    "Holy Roman Empire",
+    "1756",
+    "Francis II",
+    "1806",
+    "Empire",
+    "Rome",
+    "Essai",
+    "dissolved"
+   ],
+   "body": [
+    "Caption: The Holy Roman Empire was dissolved in 1806 after Francis II abdicated. It was never quite one state, one church, or one capital. Voltaire really said it first (Essai sur les mœurs, 1756)."
+   ],
+   "comments": [
+    {
+     "author": "mem3",
+     "votes": 210,
+     "text": "The real “Roman” part was doing a lot of unpaid labour in this meme."
+    },
+    {
+     "author": "mem1",
+     "votes": 130,
+     "text": "It was also not dissolved by war, but by the threat of Napoleon and a worried emperor. 1806!"
+    },
+    {
+     "author": "mem2",
+     "votes": 98,
+     "op": true,
+     "text": "Voltaire’s exact wording is “It is in no way holy, nor Roman, nor an empire” — close enough."
+    }
+   ]
+  },
+  {
+   "id": "m4",
+   "sub": "historymemes",
+   "title": "Nobody: ... Napoleon in March 1815: 'Bonjour.'",
+   "author": "napoleon",
+   "flair": "Hundred Days",
+   "time": "9h",
+   "hours": 9,
+   "score": 876,
+   "keywords": [
+    "Napoleon",
+    "1815",
+    "Hundred Days",
+    "Waterloo",
+    "Cannes",
+    "Paris",
+    "Elba",
+    "Congress of Vienna",
+    "June 18"
+   ],
+   "body": [
+    "Caption: The year is 1815. The Congress of Vienna has just finished rearranging Europe. Louis XVIII is on the French throne. And a certain ex-emperor lands near Cannes on March 1 with about 600 men and marches on Paris. By March 20 he’s back in the Tuileries. The “Hundred Days” begins. [source: standard accounts of the Hundred Days, March–June 1815]"
+   ],
+   "comments": [
+    {
+     "author": "mem1",
+     "votes": 332,
+     "text": "the King sent an army to stop him. the army saw him. the army joined him."
+    },
+    {
+     "author": "mem2",
+     "votes": 214,
+     "text": "The Bourbon restoration speedrun (any%)."
+    },
+    {
+     "author": "mem3",
+     "votes": 188,
+     "text": "Waterloo, June 18, 1815: “we’ll be fine, right?”"
+    }
+   ]
+  }
+ ],
+ "task_pool": [
+  {
+   "id": "ht1",
+   "sub": "askhistorians",
+   "mode": "History Answer",
+   "title": "The printing press and 16th-century politics",
+   "minWords": 110,
+   "brief": "Explain how the printing press changed European politics in the 16th century. Use at least two specific dates or events, and close with a source-style line.",
+   "keywords": [
+    "printing press",
+    "Gutenberg",
+    "Luther",
+    "Reformation",
+    "1500s",
+    "pamphlet",
+    "Wittenberg",
+    "1517"
+   ]
+  },
+  {
+   "id": "ht2",
+   "sub": "askhistorians",
+   "mode": "History Answer",
+   "title": "Why Constantinople fell in 1453",
+   "minWords": 110,
+   "brief": "What caused the fall of Constantinople in 1453? Focus on at least two factors — military, political or economic — and anchor them in dates.",
+   "keywords": [
+    "1453",
+    "Ottoman",
+    "Mehmed",
+    "Constantinople",
+    "Byzantine",
+    "cannon",
+    "walls",
+    "May"
+   ]
+  },
+  {
+   "id": "ht3",
+   "sub": "askhistorians",
+   "mode": "History Answer",
+   "title": "Meiji Restoration: revolution or reform?",
+   "minWords": 110,
+   "brief": "Was the Meiji Restoration of 1868 a revolution or a reform? Take a position, use two pieces of evidence, and end with a source-style line.",
+   "keywords": [
+    "Meiji",
+    "1868",
+    "Japan",
+    "samurai",
+    "emperor",
+    "industrial",
+    "Edo",
+    "Charter Oath"
+   ]
+  },
+  {
+   "id": "ht4",
+   "sub": "askhistorians",
+   "mode": "Correction",
+   "title": "Correct the claim: everyday Pompeii",
+   "minWords": 90,
+   "brief": "Correct the claim: “Pompeii was a quiet resort town with no working life.” Rewrite it with at least two pieces of evidence and dates.",
+   "keywords": [
+    "Pompeii",
+    "Vesuvius",
+    "79",
+    "Forum",
+    "bakeries",
+    "graffiti",
+    "thermopolium",
+    "CIL"
+   ]
+  },
+  {
+   "id": "pt1",
+   "sub": "neutralpolitics",
+   "mode": "Political Comment",
+   "title": "Free public transit — yes or no?",
+   "minWords": 100,
+   "brief": "Should cities make public transit free? Take a clear position, cite a real-world example, steelman the other side, concede one point, and land on a qualified conclusion.",
+   "keywords": [
+    "transit",
+    "fares",
+    "tax",
+    "riders",
+    "congestion",
+    "funding",
+    "free",
+    "budget"
+   ]
+  },
+  {
+   "id": "pt2",
+   "sub": "neutralpolitics",
+   "mode": "Political Comment",
+   "title": "A four-day week for small business?",
+   "minWords": 100,
+   "brief": "Is a four-day workweek a realistic policy for small businesses? Weigh both sides and use at least one conditional (if / unless).",
+   "keywords": [
+    "four-day",
+    "workweek",
+    "small business",
+    "costs",
+    "productivity",
+    "pilot",
+    "wages",
+    "staffing"
+   ]
+  },
+  {
+   "id": "pt3",
+   "sub": "neutralpolitics",
+   "mode": "Compare Policies",
+   "title": "Carbon tax vs. cap-and-trade",
+   "minWords": 110,
+   "brief": "Compare a carbon tax with cap-and-trade: how does each work, who bears the cost, and which would you choose? Steelman the option you reject.",
+   "keywords": [
+    "carbon tax",
+    "cap-and-trade",
+    "emissions",
+    "price",
+    "permit",
+    "revenue",
+    "polluter",
+    "market"
+   ]
+  },
+  {
+   "id": "pt4",
+   "sub": "neutralpolitics",
+   "mode": "Political Comment",
+   "title": "Ban smartphones in schools?",
+   "minWords": 100,
+   "brief": "Should schools ban smartphones during the school day? Take a stand, cite evidence or a real policy example, and concede one fair point.",
+   "keywords": [
+    "phone",
+    "school",
+    "ban",
+    "students",
+    "attention",
+    "classroom",
+    "policy",
+    "research"
+   ]
+  },
+  {
+   "id": "at1",
+   "sub": "amitheasshole",
+   "mode": "AITA Verdict",
+   "title": "The meal-prep thief roommate",
+   "minWords": 90,
+   "brief": "Your roommate ate three days of your meal-prepped lunches and left a note: “You cook too well to be petty.” They say you’re overreacting. Write your verdict with a short timeline and a clear NTA / YTA / ESH / NAH.",
+   "keywords": [
+    "roommate",
+    "lunch",
+    "meal",
+    "note",
+    "boundary",
+    "kitchen",
+    "fridge",
+    "rent"
+   ]
+  },
+  {
+   "id": "at2",
+   "sub": "amitheasshole",
+   "mode": "AITA Verdict",
+   "title": "The “family” wedding invitation",
+   "minWords": 90,
+   "brief": "Your cousin invited your whole family to her wedding but told you your kids are “not really invited”. Am I the asshole for skipping the wedding? Write a verdict with a short timeline and a clear NTA / YTA / ESH / NAH.",
+   "keywords": [
+    "wedding",
+    "cousin",
+    "kids",
+    "invitation",
+    "family",
+    "boundary",
+    "RSVP"
+   ]
+  },
+  {
+   "id": "at3",
+   "sub": "amitheasshole",
+   "mode": "AITA Verdict",
+   "title": "The borrowed car and the empty tank",
+   "minWords": 85,
+   "brief": "Your friend borrowed your car for a weekend and returned it with an empty tank and a parking ticket. Am I the asshole for charging them the ticket? Write a verdict with a short timeline and a clear NTA / YTA / ESH / NAH.",
+   "keywords": [
+    "car",
+    "friend",
+    "parking ticket",
+    "fuel",
+    "lend",
+    "money",
+    "petrol",
+    "tank"
+   ]
+  },
+  {
+   "id": "et1",
+   "sub": "explainlikeimfive",
+   "mode": "ELI5 Explain",
+   "title": "Why the sky turns red at sunset",
+   "minWords": 70,
+   "brief": "ELI5: Why does the sky turn orange and red at sunset? Use an everyday analogy, three short steps and a one-line recap.",
+   "keywords": [
+    "light",
+    "sun",
+    "sunset",
+    "atmosphere",
+    "scatter",
+    "red",
+    "horizon",
+    "air"
+   ]
+  },
+  {
+   "id": "et2",
+   "sub": "explainlikeimfive",
+   "mode": "ELI5 Explain",
+   "title": "How vaccines train your body",
+   "minWords": 75,
+   "brief": "ELI5: How does a vaccine teach your body to fight a virus? Keep it friendly, use one analogy and finish with a one-line recap.",
+   "keywords": [
+    "vaccine",
+    "virus",
+    "immune",
+    "antibody",
+    "memory",
+    "germ",
+    "cells",
+    "shot"
+   ]
+  },
+  {
+   "id": "et3",
+   "sub": "explainlikeimfive",
+   "mode": "ELI5 Explain",
+   "title": "Why we have leap years",
+   "minWords": 65,
+   "brief": "ELI5: Why do we add an extra day every four years? Three short steps and one everyday analogy, please.",
+   "keywords": [
+    "year",
+    "365",
+    "leap",
+    "Earth",
+    "orbit",
+    "calendar",
+    "sun",
+    "hours"
+   ]
+  },
+  {
+   "id": "mt1",
+   "sub": "historymemes",
+   "mode": "Meme Title",
+   "title": "The 1789 Bastille mood",
+   "minWords": 12,
+   "brief": "Write a meme title (under 90 characters) and a one-line caption about 14 July 1789 or the Estates-General. Punchy, historical, not offensive.",
+   "keywords": [
+    "1789",
+    "Bastille",
+    "France",
+    "revolution",
+    "Estates",
+    "prison",
+    "July",
+    "Paris"
+   ]
+  },
+  {
+   "id": "mt2",
+   "sub": "historymemes",
+   "mode": "Short Joke",
+   "title": "1066: three kings, one year",
+   "minWords": 15,
+   "brief": "Write a short joke or caption about 1066 — Harald, Harold and William all wanted one throne. Use a real historical hook.",
+   "keywords": [
+    "1066",
+    "Harold",
+    "William",
+    "Harald",
+    "Hastings",
+    "Stamford",
+    "Norman",
+    "throne"
+   ]
+  },
+  {
+   "id": "mt3",
+   "sub": "historymemes",
+   "mode": "Meme Title",
+   "title": "Rome's 'temporary' border policy",
+   "minWords": 12,
+   "brief": "Write a meme title (under 90 characters) and caption about the Roman Empire’s “temporary” border policy. Real detail, internet-natural tone.",
+   "keywords": [
+    "Rome",
+    "Hadrian",
+    "Antonine",
+    "wall",
+    "legion",
+    "border",
+    "117",
+    "142"
+   ]
+  }
+ ],
+ "badges": [
+  {
+   "id": "first_reply",
+   "name": "First Reply",
+   "desc": "Get your first piece graded.",
+   "icon": "feather",
+   "tone": ""
+  },
+  {
+   "id": "historian",
+   "name": "Amateur Historian",
+   "desc": "Score 85+ on a History Answer.",
+   "icon": "compass",
+   "tone": "gold"
+  },
+  {
+   "id": "diplomat",
+   "name": "Civil Diplomat",
+   "desc": "Score 85+ in r/NeutralPolitics with no warning.",
+   "icon": "shield",
+   "tone": "blue"
+  },
+  {
+   "id": "judge",
+   "name": "The Verdict",
+   "desc": "Score 85+ on an AITA verdict.",
+   "icon": "quoteMark",
+   "tone": "green"
+  },
+  {
+   "id": "explainer",
+   "name": "Five-Year-Old Whisperer",
+   "desc": "Score 85+ on an ELI5 explanation.",
+   "icon": "bulb",
+   "tone": ""
+  },
+  {
+   "id": "meme_archivist",
+   "name": "Meme Archivist",
+   "desc": "Score 85+ on a HistoryMeme.",
+   "icon": "sparkles",
+   "tone": "gold"
+  },
+  {
+   "id": "wordsmith",
+   "name": "Wordsmith",
+   "desc": "Collect 15 word cards.",
+   "icon": "pen",
+   "tone": "purple"
+  },
+  {
+   "id": "streak3",
+   "name": "Three-Day Quill",
+   "desc": "Write for 3 days in a row.",
+   "icon": "flame",
+   "tone": ""
+  },
+  {
+   "id": "karma100",
+   "name": "Century Club",
+   "desc": "Reach 100 Karma.",
+   "icon": "star",
+   "tone": "gold"
+  },
+  {
+   "id": "explorer",
+   "name": "Five Front Doors",
+   "desc": "Write in all five communities.",
+   "icon": "compass",
+   "tone": "green"
+  },
+  {
+   "id": "polymath",
+   "name": "Polymath",
+   "desc": "Score 80+ in three different communities.",
+   "icon": "layout",
+   "tone": "blue"
+  },
+  {
+   "id": "level5",
+   "name": "Regular",
+   "desc": "Reach level 5.",
+   "icon": "trophy",
+   "tone": "gold"
+  }
+ ],
+ "campaign": [
+  {
+   "id": "askhistorians",
+   "idx": 1,
+   "name": "r/AskHistorians",
+   "short": "AskHistorians",
+   "tagline": "Where history gets the long, careful answer it deserves.",
+   "desc": "A place for serious, in-depth questions about the past — answered with dates, context, evidence and sources. One-liners belong in other subs.",
+   "unlockAt": 0,
+   "badgeId": "historian",
+   "badgeName": "Amateur Historian",
+   "threads": [
+    "h1",
+    "h2",
+    "h3",
+    "h4"
+   ],
+   "total": 4,
+   "defaultMode": "History Answer",
+   "modes": [
+    "History Answer",
+    "Correction",
+    "Summary"
+   ],
+   "rules": [
+    "Answers must be in-depth and cite sources where possible — \"Source?\" is a fair reply.",
+    "No presentism: judge people of the past by the information and values of their own time.",
+    "Questions must be clear, specific and historical — no \"what if\" speculation.",
+    "Be civil. Low-effort jokes and guesses get removed.",
+    "Use the title to state the question clearly; add what you already know in the body."
+   ],
+   "ruleSummary": [
+    "In-depth answers, sourced where possible",
+    "No presentism — use period context",
+    "Questions clear, specific, historical"
+   ],
+   "focus": [
+    "dates & period terms",
+    "causal links (because / as a result)",
+    "passive voice for historical actors",
+    "source-style ending",
+    "no presentism"
+   ],
+   "avoid": [
+    "nowadays",
+    "today's society",
+    "back in the day",
+    "everyone knows",
+    "obviously"
+   ],
+   "tips": [
+    "Answer the question in the first sentence — don't bury the lede.",
+    "Vague period words (\"long ago\", \"medieval times\") are weaker than a year or a century.",
+    "A hedged claim (\"was largely driven by\") reads more scholarly than \"proves\".",
+    "Your closing line can name the kind of source you'd expect to see — even if you only know it broadly."
+   ]
+  },
+  {
+   "id": "neutralpolitics",
+   "idx": 2,
+   "name": "r/NeutralPolitics",
+   "short": "NeutralPolitics",
+   "tagline": "Civil, evidence-based discussion across the political spectrum.",
+   "desc": "A good-faith forum for political questions. Bring evidence, steelman the other side, and leave insults at the door. Neutrality means fair process, not having no opinion.",
+   "unlockAt": 0,
+   "badgeId": "diplomat",
+   "badgeName": "Civil Diplomat",
+   "threads": [
+    "p1",
+    "p2",
+    "p3",
+    "p4"
+   ],
+   "total": 4,
+   "defaultMode": "Political Comment",
+   "modes": [
+    "Political Comment",
+    "Compare Policies",
+    "Steelman Debate"
+   ],
+   "rules": [
+    "Be civil. Attack arguments and evidence, never the person.",
+    "Cite sources or give concrete evidence for factual claims.",
+    "Steelman opposing views before you critique them — no strawmen.",
+    "No partisan shouting, sloganeering or inflammatory language.",
+    "Acknowledge uncertainty and trade-offs; \"it depends\" is allowed if you explain what it depends on."
+   ],
+   "ruleSummary": [
+    "Be civil — no personal attacks",
+    "Cite sources / concrete evidence",
+    "Steelman opposing views first"
+   ],
+   "focus": [
+    "concession language (admittedly / however / on the other hand)",
+    "evidence for both sides",
+    "conditionals (if / unless / were)",
+    "balanced wording",
+    "no insults or inflammatory language"
+   ],
+   "avoid": [
+    "idiots",
+    "morons",
+    "shut up",
+    "traitors",
+    "destroy",
+    "burn it down",
+    "you people"
+   ],
+   "tips": [
+    "Concede first, then counter: \"Admittedly… however…\" reads as confident, not weak.",
+    "A conditional (\"if the policy were tested…\") makes a claim testable instead of heated.",
+    "\"Critics argue\" + \"supporters counter\" shows the reader both sides before your verdict.",
+    "Insults get an instant Mod Warning here — describe the argument, not the person."
+   ]
+  },
+  {
+   "id": "amitheasshole",
+   "idx": 3,
+   "name": "r/AmITheAsshole",
+   "short": "AmITheAsshole",
+   "tagline": "Judgment, delivered with empathy (mostly).",
+   "desc": "Post a conflict you were actually part of. The community delivers a verdict — NTA, YTA, ESH or NAH — and usually a little life advice you didn't ask for.",
+   "unlockAt": 0,
+   "badgeId": "judge",
+   "badgeName": "The Verdict",
+   "threads": [
+    "a1",
+    "a2",
+    "a3",
+    "a4"
+   ],
+   "total": 4,
+   "defaultMode": "AITA Verdict",
+   "modes": [
+    "AITA Verdict",
+    "Story"
+   ],
+   "rules": [
+    "Only ask about a conflict you were actually part of.",
+    "Do not downvote verdicts you disagree with — explain them instead.",
+    "Write your post fairly; you can be the asshole and still ask.",
+    "Top comments must name a verdict: NTA / YTA / ESH / NAH — and say why.",
+    "Keep it civil and avoid identifying details about other people."
+   ],
+   "ruleSummary": [
+    "Verdict required: NTA / YTA / ESH / NAH",
+    "Explain your judgment like a human",
+    "You can be the asshole — that's allowed"
+   ],
+   "focus": [
+    "past tense storytelling",
+    "time connectives (then / later / that night)",
+    "clear verdict (NTA / YTA / ESH / NAH)",
+    "colloquial naturalness",
+    "empathy and boundaries"
+   ],
+   "avoid": [
+    "as aforementioned",
+    "pursuant to",
+    "in conclusion, I am not the asshole"
+   ],
+   "tips": [
+    "Pick your verdict from the cast: NTA / YTA / ESH (everyone sucks here) / NAH (no assholes here).",
+    "Time connectives — \"then\", \"the next morning\", \"a week later\" — make a messy story easy to judge.",
+    "Say what you were feeling and what you wish you'd done differently; self-awareness lands well here.",
+    "You can defend a boundary and still be kind. \"I understand why… but\" is the magic formula."
+   ]
+  },
+  {
+   "id": "explainlikeimfive",
+   "idx": 4,
+   "name": "r/ExplainLikeImFive",
+   "short": "ExplainLikeImFive",
+   "tagline": "Complex things, explained like you're five.",
+   "desc": "Locks: unlock at 120 Karma. Friendly, jargon-free explanations of how stuff works — using analogies a kid could picture, and short sentences anyone can follow.",
+   "unlockAt": 120,
+   "badgeId": "explainer",
+   "badgeName": "Five-Year-Old Whisperer",
+   "threads": [
+    "e1",
+    "e2",
+    "e3",
+    "e4"
+   ],
+   "total": 4,
+   "defaultMode": "ELI5 Explain",
+   "modes": [
+    "ELI5 Explain"
+   ],
+   "rules": [
+    "Explanations should be simple, friendly and jargon-free.",
+    "Use analogies — that's the whole point of the sub.",
+    "No condescension and no \"just google it\".",
+    "Three short steps beat one giant paragraph.",
+    "End with a one-line recap whenever you can."
+   ],
+   "ruleSummary": [
+    "Simple, friendly, jargon-free",
+    "Use a real-world analogy",
+    "End with a one-line recap"
+   ],
+   "focus": [
+    "short sentences",
+    "everyday analogy (imagine / like / think of)",
+    "low jargon",
+    "first / next / finally order",
+    "one-line recap"
+   ],
+   "avoid": [
+    "utilize",
+    "methodology",
+    "paradigm",
+    "subsequently",
+    "notwithstanding",
+    "leverage"
+   ],
+   "tips": [
+    "If a sentence is longer than a breath, cut it in two.",
+    "Explain it to a five-year-old, not a colleague: replace \"utilize\" with \"use\".",
+    "One strong analogy beats three weak ones. Spaghetti? Plumbing? A lunchbox? Pick one and stay with it.",
+    "End by repeating the whole idea in a single sentence starting \"So in short…\"."
+   ]
+  },
+  {
+   "id": "historymemes",
+   "idx": 5,
+   "name": "r/HistoryMemes",
+   "short": "HistoryMemes",
+   "tagline": "History: the best material is already in the public domain.",
+   "desc": "Locks: unlock at 420 Karma. History jokes, captions and meme titles — short, punchy and grounded in a real event. Dark humour is welcome; cruelty is not.",
+   "unlockAt": 420,
+   "badgeId": "meme_archivist",
+   "badgeName": "Meme Archivist",
+   "threads": [
+    "m1",
+    "m2",
+    "m3",
+    "m4"
+   ],
+   "total": 4,
+   "defaultMode": "Meme Title",
+   "modes": [
+    "Meme Title",
+    "Short Joke",
+    "Caption"
+   ],
+   "rules": [
+    "Memes must be about real historical events, people or sources.",
+    "No glorifying violence or hate — dark humour must stay tasteful.",
+    "Credit original images and sources when you can.",
+    "Titles should be short and punchy — under 90 characters.",
+    "Keep the history honest; a wrong date ruins the joke."
+   ],
+   "ruleSummary": [
+    "Real historical events only",
+    "Short, punchy, under 90 characters",
+    "Dark humour ok — cruelty isn't"
+   ],
+   "focus": [
+    "title under 90 characters",
+    "contrast or pun (when / POV / nobody / vs)",
+    "a real history hook",
+    "internet-natural tone",
+    "not offensive"
+   ],
+   "avoid": [
+    "hate",
+    "slur",
+    "idiots",
+    "cringe",
+    "kill",
+    "worthless"
+   ],
+   "tips": [
+    "A real date or name in the caption makes the joke land harder.",
+    "Keep titles lean — if it needs a comma-heavy setup, it's too long.",
+    "The best formula is a modern reaction + a genuinely true historical hinge.",
+    "Read it once aloud: if you have to explain the pun, swap it for contrast."
+   ]
+  }
+ ],
+ "tutorial": {
+  "kicker": "HOW TO PLAY · 中文新手指南",
+  "title": "第一次玩，照着 4 步走",
+  "lead": "这是一个英文写作闯关游戏：读一个真实原帖 → 用英文写一段回复 → 系统打分 → 攒 Karma 解锁下一个社区。不考语法题，也不背单词，只要把你的观点说清楚。",
+  "steps": [
+   {
+    "n": 1,
+    "title": "打开闯关页 Campaign",
+    "desc": "左侧导航点靶心图标 Campaign。页面上方是你的虚拟猫学者人设、等级、Karma 和完成进度；下面的 3D 沙盘有 5 个社区站点，点亮的都能玩。"
+   },
+   {
+    "n": 2,
+    "title": "选一关，点 Start stage",
+    "desc": "每一关是一道英文回帖题。点关卡卡片右下角的 Start stage，会直接打开写作台，并把题目贴到右侧。"
+   },
+   {
+    "n": 3,
+    "title": "在 Writing Studio 写英文回复",
+    "desc": "写 100–130 词最稳（编辑器左下角会显示目标进度，写满 100 词即可）。不知道怎么写？点右侧 1-2-3 模板或短语库，句子会自动插入；草稿会自动保存。"
+   },
+   {
+    "n": 4,
+    "title": "提交 Submit，拿分并解锁",
+    "desc": "点 Submit 提交，马上看到 0–100 分、逐句修改建议、Karma 和 XP。85 分以上有徽章；攒够 Karma 会解锁 r/ExplainLikeImFive 和 r/HistoryMemes。"
+   }
+  ],
+  "tip": "一句话记住：Campaign 选关 → Start stage 打开题目 → 写 100+ 词英文 → Submit 提交。不想闯关时：点左侧 Real threads 逛 20,000+ 条真实原帖，纯阅读、不计分，也能点开看评论。",
+  "foot": "小提示：主界面是英文的，已默认开启中文辅助（zhAssist）；Settings 里可以随时开关。右上角随时点 “? 怎么玩” 重新打开这份指南。",
+  "cta_primary": "带我去第一关（自动打开题目） →",
+  "cta_real": "先逛 Real threads",
+  "cta_close": "知道了，我自己来",
+  "quick_banner": {
+   "title": "第一次玩？2 分钟就能拿到第一关分数",
+   "body": "1）点「带我打第一关」→ 2）照题目写 100+ 词英文 → 3）点 Submit 看分数。不会写也能直接套用右侧模板。",
+   "cta": "带我打第一关 →",
+   "cta_help": "看 4 步图文教程"
+  },
+  "onboarding": [
+   {
+    "en_title": "Pick a thread",
+    "en": "Open r/AskHistorians, r/NeutralPolitics or r/AmITheAsshole — or grab a daily task on the right.",
+    "zh": "点开任意社区里的帖子，或者用右侧的 Daily task 任务。"
+   },
+   {
+    "en_title": "Write a reply in the Studio",
+    "en": "Use scaffolds, phrase banks and the live word goal. Drafts auto-save.",
+    "zh": "在 Writing Studio 写 100 词以上的英文回复；模板、短语库、实时词数都在右边，草稿会自动保存。"
+   },
+   {
+    "en_title": "Get graded & earn Karma",
+    "en": "Every piece gets a score, a revision, fixes and 3–5 phrases worth stealing.",
+    "zh": "提交后立刻拿到 0–100 分、逐句修改建议，以及 Karma 和 XP。"
+   },
+   {
+    "en_title": "Unlock more of Reddit",
+    "en": "r/ExplainLikeImFive opens at 120 Karma · r/HistoryMemes at 420. Watch your persona grow.",
+    "zh": "攒 Karma 解锁更多社区：r/ExplainLikeImFive 需要 120，r/HistoryMemes 需要 420；人设也会升级。"
+   }
+  ],
+  "toast_first_mission": "已打开第一关：照着右侧题目写满 100 词左右，写完点 Submit。"
+ },
+ "svg": {
+  "home": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z\"/></svg>",
+  "bookmark": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 3h12v18l-6-4.5L6 21z\"/></svg>",
+  "notebook": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 4.5A2.5 2.5 0 017.5 2H19v17H7.5A2.5 2.5 0 005 21.5z\"/><path d=\"M5 19a2.5 2.5 0 012.5-2.5H19\"/><path d=\"M9 6.5h6M9 10h4\"/></svg>",
+  "cards": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"7\" width=\"13\" height=\"14\" rx=\"2.2\"/><path d=\"M8 3.5h11a2 2 0 012 2V16\"/><path d=\"M6.5 11.5h6M6.5 15h4\"/></svg>",
+  "user": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4.5 21c0-4 3.4-6.2 7.5-6.2s7.5 2.2 7.5 6.2\"/></svg>",
+  "compass": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z\"/></svg>",
+  "search": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M21 21l-4.4-4.4\"/></svg>",
+  "flame": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 22c4 0 7-2.9 7-7 0-3.1-1.7-5.7-4-8.2-.4 2-1.4 3.1-2.9 3.7C12.5 7.8 12.9 4.8 10.8 2 10.5 5.2 5 8 5 15c0 4.1 3 7 7 7z\"/><path d=\"M12 22c1.9 0 3.3-1.5 3.3-3.6 0-1.5-.8-2.7-2.1-3.9-.3 1.2-1.6 1.8-2.3 2.8-.6.8-.9 1.6-.9 2.5 0 1.4 1 2.2 2 2.2z\" opacity=\".65\"/></svg>",
+  "coin": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8.6\"/><path d=\"M12 7.2v9.6M14.6 9.4c-.5-.8-1.4-1.2-2.6-1.2-1.4 0-2.5.7-2.5 1.8 0 2.5 5.1 1.2 5.1 3.8 0 1.1-1.1 1.8-2.6 1.8-1.2 0-2.2-.4-2.7-1.3\"/></svg>",
+  "arrowUp": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 19V5M5.5 11.5L12 5l6.5 6.5\"/></svg>",
+  "arrowDown": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5v14M18.5 12.5L12 19l-6.5-6.5\"/></svg>",
+  "arrowLeft": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19 12H5M11.5 18.5L5 12l6.5-6.5\"/></svg>",
+  "arrowRight": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14M12.5 5.5L19 12l-6.5 6.5\"/></svg>",
+  "chevronRight": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 5l7 7-7 7\"/></svg>",
+  "chevronDown": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 9l7 7 7-7\"/></svg>",
+  "check": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12.5l5 5L20 6.5\"/></svg>",
+  "x": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg>",
+  "plus": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>",
+  "menu": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg>",
+  "clock": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3.2 2\"/></svg>",
+  "pen": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20l4.2-1L18.8 8.4a2.1 2.1 0 00-3-3L5.2 16z\"/><path d=\"M14 6l4 4M12.5 20H20\"/></svg>",
+  "sparkles": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 3l1.7 4.7L17.5 9.5l-4.8 1.8L11 16l-1.7-4.7L4.5 9.5l4.8-1.8z\"/><path d=\"M19 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z\"/></svg>",
+  "target": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\" fill=\"currentColor\" stroke=\"none\"/></svg>",
+  "bulb": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 00-3.8 10.6c.8.7 1.3 1.6 1.5 2.4h4.6c.2-.8.7-1.7 1.5-2.4A6 6 0 0012 3z\"/></svg>",
+  "list": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M8 6h12M8 12h12M8 18h12\"/><circle cx=\"4\" cy=\"6\" r=\"1.1\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"4\" cy=\"12\" r=\"1.1\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"4\" cy=\"18\" r=\"1.1\" fill=\"currentColor\" stroke=\"none\"/></svg>",
+  "info": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6M12 7.4v.5\"/></svg>",
+  "warn": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3.6L22 20H2z\"/><path d=\"M12 9.5v5M12 17.2v.4\"/></svg>",
+  "trash": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6\"/></svg>",
+  "refresh": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 11a8 8 0 10-2.4 6.2\"/><path d=\"M20 4.5V11h-6.5\"/></svg>",
+  "download": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4v11M7 10.5l5 5 5-5M5 20h14\"/></svg>",
+  "upload": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 16V5M7 9.5l5-5 5 5M5 20h14\"/></svg>",
+  "send": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 3L10 14M21 3l-7 18-4-7-7-4z\"/></svg>",
+  "star": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3l2.7 5.6 6.3.8-4.6 4.3 1.2 6.2-5.6-3-5.6 3 1.2-6.2L3 9.4l6.3-.8z\"/></svg>",
+  "quote": "<svg viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M9 7H5v5h4v1c0 1.9-1 2.9-3 3v2c4 0 6-2 6-6V7zm10 0h-4v5h4v1c0 1.9-1 2.9-3 3v2c4 0 6-2 6-6V7z\"/></svg>",
+  "external": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 4h6v6M20 4l-9 9M10 6H5v13h13v-5\"/></svg>",
+  "edit": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h4l10.5-10.5-4-4L4 16z\"/><path d=\"M12.5 7.5l4 4\"/></svg>",
+  "layout": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><path d=\"M3 9h18M9 9v11\"/></svg>",
+  "feather": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 4c-5 .4-9.5 3-12.4 7.6L5 16l3 3 4.4-2.6C17 13.5 19.6 9 20 4z\"/><path d=\"M5 19L14.5 9.5M10 12.5h4.5\"/></svg>",
+  "undo": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 14L4 9l5-5\"/><path d=\"M4 9h9a7 7 0 010 14h-3\"/></svg>",
+  "quoteMark": "<svg viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M4 5h16v6c0 5-3.6 8-8 9-4.4-1-8-4-8-9V5zm4 4v2m8-2v2M9 15c2 1.5 4 1.5 6 0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\"/></svg>",
+  "shield": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3l7.5 3v5.5c0 4.4-3 8-7.5 9.5-4.5-1.5-7.5-5.1-7.5-9.5V6z\"/><path d=\"M8.7 12.2l2.3 2.3 4.4-4.6\"/></svg>",
+  "trophy": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 4h10v5a5 5 0 01-10 0z\"/><path d=\"M7 6H4v1.5A3.5 3.5 0 007.5 11M17 6h3v1.5A3.5 3.5 0 0116.5 11\"/><path d=\"M12 14v4M8.5 21h7M9.5 18h5\"/></svg>",
+  "award": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"9\" r=\"5.2\"/><path d=\"M8.6 13.4L7.2 21l4.8-2.4L16.8 21l-1.4-7.6\"/><path d=\"M10 9l1.5 1.5L14.5 7.6\"/></svg>",
+  "lock": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"10.5\" width=\"15\" height=\"10\" rx=\"2.2\"/><path d=\"M8 10.5V7.8a4 4 0 018 0v2.7\"/><circle cx=\"12\" cy=\"15.5\" r=\"1.2\"/></svg>"
+ },
+ "ANAD_REF": {
+  "n": 351734,
+  "medWords": 366,
+  "medSent": 17.7,
+  "words": [
+   10,
+   53,
+   70,
+   82,
+   92,
+   101,
+   109,
+   116,
+   123,
+   130,
+   137,
+   143,
+   149,
+   155,
+   161,
+   167,
+   172,
+   178,
+   183,
+   189,
+   194,
+   200,
+   205,
+   210,
+   216,
+   221,
+   226,
+   232,
+   237,
+   242,
+   248,
+   253,
+   259,
+   264,
+   270,
+   275,
+   281,
+   287,
+   292,
+   298,
+   304,
+   310,
+   316,
+   321,
+   328,
+   334,
+   340,
+   346,
+   352,
+   359,
+   366,
+   372,
+   379,
+   386,
+   393,
+   401,
+   408,
+   416,
+   423,
+   431,
+   439,
+   447,
+   455,
+   464,
+   472,
+   482,
+   491,
+   500,
+   510,
+   520,
+   530,
+   541,
+   552,
+   564,
+   575,
+   588,
+   601,
+   614,
+   628,
+   643,
+   658,
+   674,
+   691,
+   710,
+   730,
+   751,
+   773,
+   798,
+   824,
+   853,
+   886,
+   923,
+   964,
+   1012,
+   1067,
+   1134,
+   1217,
+   1327,
+   1489,
+   1801,
+   7650
+  ],
+  "sent": [
+   1,
+   9.31,
+   10.16,
+   10.69,
+   11.11,
+   11.45,
+   11.75,
+   12,
+   12.26,
+   12.49,
+   12.68,
+   12.88,
+   13.05,
+   13.23,
+   13.39,
+   13.55,
+   13.7,
+   13.85,
+   14,
+   14.12,
+   14.26,
+   14.39,
+   14.52,
+   14.65,
+   14.77,
+   14.89,
+   15,
+   15.13,
+   15.25,
+   15.36,
+   15.47,
+   15.59,
+   15.7,
+   15.81,
+   15.92,
+   16.02,
+   16.14,
+   16.25,
+   16.36,
+   16.47,
+   16.58,
+   16.69,
+   16.8,
+   16.9,
+   17,
+   17.13,
+   17.24,
+   17.35,
+   17.46,
+   17.57,
+   17.69,
+   17.8,
+   17.92,
+   18.02,
+   18.15,
+   18.27,
+   18.39,
+   18.5,
+   18.63,
+   18.76,
+   18.88,
+   19,
+   19.14,
+   19.27,
+   19.4,
+   19.54,
+   19.67,
+   19.81,
+   19.96,
+   20.11,
+   20.25,
+   20.41,
+   20.57,
+   20.74,
+   20.91,
+   21.09,
+   21.27,
+   21.47,
+   21.67,
+   21.86,
+   22.07,
+   22.29,
+   22.51,
+   22.76,
+   23,
+   23.3,
+   23.6,
+   23.92,
+   24.25,
+   24.64,
+   25.04,
+   25.5,
+   26,
+   26.6,
+   27.29,
+   28.12,
+   29.23,
+   30.67,
+   33,
+   37.61,
+   543
+  ]
+ },
+ "SPELLING_FIXES": [
+  [
+   "recieve",
+   "receive"
+  ],
+  [
+   "seperate",
+   "separate"
+  ],
+  [
+   "definately",
+   "definitely"
+  ],
+  [
+   "definetly",
+   "definitely"
+  ],
+  [
+   "goverment",
+   "government"
+  ],
+  [
+   "enviroment",
+   "environment"
+  ],
+  [
+   "occured",
+   "occurred"
+  ],
+  [
+   "occurance",
+   "occurrence"
+  ],
+  [
+   "untill",
+   "until"
+  ],
+  [
+   "becuase",
+   "because"
+  ],
+  [
+   "becasue",
+   "because"
+  ],
+  [
+   "thier",
+   "their"
+  ],
+  [
+   "teh",
+   "the"
+  ],
+  [
+   "alot",
+   "a lot"
+  ],
+  [
+   "dont",
+   "don't"
+  ],
+  [
+   "cant",
+   "can't"
+  ],
+  [
+   "wont",
+   "won't"
+  ],
+  [
+   "doesnt",
+   "doesn't"
+  ],
+  [
+   "isnt",
+   "isn't"
+  ],
+  [
+   "wasnt",
+   "wasn't"
+  ],
+  [
+   "didnt",
+   "didn't"
+  ],
+  [
+   "couldnt",
+   "couldn't"
+  ],
+  [
+   "shouldnt",
+   "shouldn't"
+  ],
+  [
+   "wouldnt",
+   "wouldn't"
+  ],
+  [
+   "im",
+   "I'm"
+  ],
+  [
+   "ive",
+   "I've"
+  ],
+  [
+   "youre",
+   "you're"
+  ],
+  [
+   "theyre",
+   "they're"
+  ],
+  [
+   "thats",
+   "that's"
+  ],
+  [
+   "beleive",
+   "believe"
+  ],
+  [
+   "wierd",
+   "weird"
+  ],
+  [
+   "freind",
+   "friend"
+  ],
+  [
+   "neccessary",
+   "necessary"
+  ],
+  [
+   "necesary",
+   "necessary"
+  ],
+  [
+   "tommorow",
+   "tomorrow"
+  ],
+  [
+   "tommorrow",
+   "tomorrow"
+  ],
+  [
+   "embarass",
+   "embarrass"
+  ],
+  [
+   "accomodate",
+   "accommodate"
+  ],
+  [
+   "recomend",
+   "recommend"
+  ],
+  [
+   "arguement",
+   "argument"
+  ],
+  [
+   "adress",
+   "address"
+  ],
+  [
+   "ammount",
+   "amount"
+  ],
+  [
+   "oppurtunity",
+   "opportunity"
+  ],
+  [
+   "sucess",
+   "success"
+  ],
+  [
+   "succesful",
+   "successful"
+  ],
+  [
+   "usefull",
+   "useful"
+  ],
+  [
+   "carefull",
+   "careful"
+  ],
+  [
+   "wich",
+   "which"
+  ],
+  [
+   "knowlege",
+   "knowledge"
+  ],
+  [
+   "langauge",
+   "language"
+  ],
+  [
+   "basicly",
+   "basically"
+  ],
+  [
+   "realy",
+   "really"
+  ],
+  [
+   "finaly",
+   "finally"
+  ],
+  [
+   "especialy",
+   "especially"
+  ],
+  [
+   "truely",
+   "truly"
+  ],
+  [
+   "maintainance",
+   "maintenance"
+  ],
+  [
+   "priviledge",
+   "privilege"
+  ],
+  [
+   "independant",
+   "independent"
+  ],
+  [
+   "existance",
+   "existence"
+  ],
+  [
+   "persistant",
+   "persistent"
+  ],
+  [
+   "responsability",
+   "responsibility"
+  ],
+  [
+   "similiar",
+   "similar"
+  ],
+  [
+   "suprise",
+   "surprise"
+  ],
+  [
+   "temperture",
+   "temperature"
+  ],
+  [
+   "calender",
+   "calendar"
+  ],
+  [
+   "foriegn",
+   "foreign"
+  ],
+  [
+   "happend",
+   "happened"
+  ],
+  [
+   "writting",
+   "writing"
+  ],
+  [
+   "begining",
+   "beginning"
+  ],
+  [
+   "comming",
+   "coming"
+  ],
+  [
+   "runing",
+   "running"
+  ],
+  [
+   "stoping",
+   "stopping"
+  ],
+  [
+   "admitt",
+   "admit"
+  ],
+  [
+   "untill",
+   "until"
+  ],
+  [
+   "withold",
+   "withhold"
+  ],
+  [
+   "untill",
+   "until"
+  ]
+ ],
+ "WORDY_FIXES": [
+  [
+   {},
+   "to"
+  ],
+  [
+   {},
+   "because"
+  ],
+  [
+   {},
+   "now"
+  ],
+  [
+   {},
+   "can"
+  ],
+  [
+   {},
+   "can"
+  ],
+  [
+   {},
+   "many"
+  ],
+  [
+   {},
+   "decide"
+  ],
+  [
+   {},
+   "daily"
+  ],
+  [
+   {},
+   "because"
+  ],
+  [
+   {},
+   "every"
+  ],
+  [
+   {},
+   "although"
+  ],
+  [
+   {},
+   "to"
+  ],
+  [
+   {},
+   "I think"
+  ],
+  [
+   {},
+   "unique"
+  ],
+  [
+   {},
+   "eliminate"
+  ],
+  [
+   {},
+   "first"
+  ],
+  [
+   {},
+   "if"
+  ],
+  [
+   {},
+   "until"
+  ]
+ ],
+ "POLISH_FIXES": [
+  [
+   {},
+   "a great deal of"
+  ],
+  [
+   {},
+   "numerous"
+  ],
+  [
+   {},
+   "pivotal"
+  ],
+  [
+   {},
+   "enormous"
+  ],
+  [
+   {},
+   "tiny"
+  ],
+  [
+   {},
+   "excellent"
+  ],
+  [
+   {},
+   "terrible"
+  ],
+  [
+   {},
+   "demanding"
+  ]
+ ],
+ "UPGRADE_POOL": {
+  "history": [
+   {
+    "phrase": "was largely driven by",
+    "zh": "很大程度上由……推动",
+    "why": "Names a main cause precisely without claiming total certainty.",
+    "ex": "The reforms were largely driven by fears of a rival army."
+   },
+   {
+    "phrase": "in the aftermath of",
+    "zh": "在……之后不久",
+    "why": "Places an event in the immediate wake of another.",
+    "ex": "In the aftermath of the siege, trade routes shifted north."
+   },
+   {
+    "phrase": "contemporary accounts suggest that",
+    "zh": "同时代的记载表明……",
+    "why": "Introduces evidence with a scholar’s hedge — strong without overclaiming.",
+    "ex": "Contemporary accounts suggest that the walls fell after eight weeks."
+   },
+   {
+    "phrase": "This mattered because",
+    "zh": "这一点很重要，因为……",
+    "why": "Connects an example to its consequence.",
+    "ex": "This mattered because it shifted the cost of war onto towns."
+   },
+   {
+    "phrase": "by the mid-fifteenth century",
+    "zh": "到 15 世纪中叶",
+    "why": "A precise period marker beats a vague “long ago”.",
+    "ex": "By the mid-fifteenth century, court rolls regularly fined residents."
+   },
+   {
+    "phrase": "is best understood as",
+    "zh": "最好被理解为……",
+    "why": "Frames an interpretation instead of a bare opinion.",
+    "ex": "The uprising is best understood as a tax protest."
+   },
+   {
+    "phrase": "according to the surviving records",
+    "zh": "根据留存下来的记录",
+    "why": "A source-style phrase that signals you know what evidence looks like.",
+    "ex": "According to the surviving records, fines were issued almost every term."
+   },
+   {
+    "phrase": "in the long run",
+    "zh": "从长远来看",
+    "why": "Signals a consequence that unfolded over time.",
+    "ex": "In the long run, the precedent mattered more than the fine."
+   }
+  ],
+  "politics": [
+   {
+    "phrase": "Admittedly, …",
+    "zh": "诚然……",
+    "why": "A concession signals good faith and lowers the temperature.",
+    "ex": "Admittedly, critics raise fair concerns about upfront costs."
+   },
+   {
+    "phrase": "However, the evidence suggests otherwise",
+    "zh": "然而，证据指向相反方向",
+    "why": "A clean pivot from the counterargument back to your claim.",
+    "ex": "However, the evidence suggests otherwise once transit access is included."
+   },
+   {
+    "phrase": "The strongest case for this is …",
+    "zh": "对此最有力的论据是……",
+    "why": "Steelman the other side before you answer it.",
+    "ex": "The strongest case for this is that the curb is a shared resource."
+   },
+   {
+    "phrase": "If … were implemented, …",
+    "zh": "如果……被实施，……",
+    "why": "A conditional tests a policy instead of shouting about it.",
+    "ex": "If the tax were phased in, households would have time to adjust."
+   },
+   {
+    "phrase": "On balance",
+    "zh": "总体权衡下来",
+    "why": "Signals a weighed conclusion, not a slogan.",
+    "ex": "On balance, the benefits outweigh the risks — with one caveat."
+   },
+   {
+    "phrase": "Opponents reasonably worry that …",
+    "zh": "反对者合理地担忧……",
+    "why": "Names the other side’s concern fairly.",
+    "ex": "Opponents reasonably worry that rents will rise before supply catches up."
+   },
+   {
+    "phrase": "This trade-off is real",
+    "zh": "这种权衡是真实存在的",
+    "why": "Shows you see costs on both sides.",
+    "ex": "This trade-off is real, but it can be managed with a phased plan."
+   },
+   {
+    "phrase": "in practice",
+    "zh": "在实践中",
+    "why": "Moves the argument from theory to what actually happens.",
+    "ex": "In practice, permit parking eased the pressure within a year."
+   }
+  ],
+  "aita": [
+   {
+    "phrase": "To be fair",
+    "zh": "平心而论",
+    "why": "Acknowledges the other person’s perspective before your verdict.",
+    "ex": "To be fair, she did not know the lease banned pets."
+   },
+   {
+    "phrase": "A few hours later",
+    "zh": "几个小时后",
+    "why": "A time connective that keeps the timeline easy to follow.",
+    "ex": "A few hours later, she texted that I was being stingy."
+   },
+   {
+    "phrase": "That’s when things escalated",
+    "zh": "就在那时，事情升级了",
+    "why": "Marks the turning point of the story.",
+    "ex": "That’s when things escalated — my mum got involved."
+   },
+   {
+    "phrase": "I understand why she was upset, but",
+    "zh": "我理解她为什么难过，但是……",
+    "why": "Empathy plus a boundary — the AITA sweet spot.",
+    "ex": "I understand why she was upset, but I can’t break my lease."
+   },
+   {
+    "phrase": "Verdict: NTA",
+    "zh": "判词：NTA（你不是混蛋）",
+    "why": "Reddit expects a clear verdict — put it first or last.",
+    "ex": "Verdict: NTA. You didn’t invent the rule; you just followed it."
+   },
+   {
+    "phrase": "I could have handled it better, but",
+    "zh": "我本可以处理得更好，但是……",
+    "why": "Shows self-awareness without collapsing your position.",
+    "ex": "I could have handled it better, but I still won’t lend my car again."
+   },
+   {
+    "phrase": "Looking back",
+    "zh": "现在回头看",
+    "why": "Adds reflective distance to a heated story.",
+    "ex": "Looking back, I should have said something sooner."
+   },
+   {
+    "phrase": "set a boundary",
+    "zh": "设立界限",
+    "why": "Names the issue precisely — you are defending a limit, not starting a fight.",
+    "ex": "I wasn’t punishing him; I was setting a boundary."
+   }
+  ],
+  "eli5": [
+   {
+    "phrase": "Think of it like …",
+    "zh": "把它想象成……",
+    "why": "An everyday analogy does the heavy lifting.",
+    "ex": "Think of it like a lunchbox with three small boxes inside."
+   },
+   {
+    "phrase": "First, … Next, … Finally, …",
+    "zh": "首先……接着……最后……",
+    "why": "Three short steps make a process easy to picture.",
+    "ex": "First, the light enters the water. Next, the red part gets soaked up. Finally, only blue bounces back."
+   },
+   {
+    "phrase": "So in short, …",
+    "zh": "所以简单说……",
+    "why": "A one-line recap makes the explanation stick.",
+    "ex": "So in short, the ocean is blue because water swallows the red light."
+   },
+   {
+    "phrase": "That’s why",
+    "zh": "这就是为什么",
+    "why": "A short cause-and-effect bridge for five-year-olds.",
+    "ex": "That’s why the moon looks like a slice of peach some nights."
+   },
+   {
+    "phrase": "Imagine you’re …",
+    "zh": "想象你是……",
+    "why": "Puts the reader inside the example.",
+    "ex": "Imagine you’re a tiny ray of light racing into the sea."
+   },
+   {
+    "phrase": "Not magic — just …",
+    "zh": "不是魔法——只是……",
+    "why": "Demystifies the trick in four words.",
+    "ex": "Not magic — just sunlight bouncing off tiny bits in the air."
+   },
+   {
+    "phrase": "Here’s the trick",
+    "zh": "窍门就在这里",
+    "why": "A friendly signpost before the key idea.",
+    "ex": "Here’s the trick: the hole is a tiny breather, not a leak."
+   },
+   {
+    "phrase": "Think about the last time",
+    "zh": "想想上一次……",
+    "why": "Anchors the idea in the reader’s own experience.",
+    "ex": "Think about the last time you heard thunder after lightning."
+   }
+  ],
+  "meme": [
+   {
+    "phrase": "POV: …",
+    "zh": "第一视角：……",
+    "why": "A meme framing that instantly puts the reader in the scene.",
+    "ex": "POV: you are a Roman legionary at Hadrian’s Wall."
+   },
+   {
+    "phrase": "When the …",
+    "zh": "当……的时候",
+    "why": "Sets up a scene without over-explaining.",
+    "ex": "When the “temporary” war tax turns two hundred."
+   },
+   {
+    "phrase": "Nobody: … / [event]: …",
+    "zh": "没人：……／某事件：……",
+    "why": "A classic contrast template with a historical punchline.",
+    "ex": "Nobody: … Napoleon, March 1815: “Bonjour.”"
+   },
+   {
+    "phrase": "… has entered the chat",
+    "zh": "……已进入群聊",
+    "why": "A punchy internet idiom for an arrival.",
+    "ex": "The printing press has entered the chat."
+   },
+   {
+    "phrase": "Tell me you’re … without telling me",
+    "zh": "不用直说……也能看出你是……",
+    "why": "An indirect joke style that rewards historical detail.",
+    "ex": "Tell me you’re a Norman without telling me: “1066, obviously.”"
+   },
+   {
+    "phrase": "It’s giving …",
+    "zh": "这散发着……的感觉",
+    "why": "Internet slang that pairs well with historical absurdity.",
+    "ex": "It’s giving “neither Holy, nor Roman, nor an Empire”."
+   },
+   {
+    "phrase": "not me …",
+    "zh": "不是我……",
+    "why": "Self-aware internet phrasing that makes a joke land.",
+    "ex": "Not me reading about 1815 and rooting for the guy with 600 soldiers."
+   },
+   {
+    "phrase": "the way …",
+    "zh": "……的那个样子",
+    "why": "A conversational opener that sets up an amused observation.",
+    "ex": "The way the “temporary” tax outlived everyone who passed it."
+   }
+  ],
+  "general": [
+   {
+    "phrase": "The key detail here is",
+    "zh": "这里的关键细节是",
+    "why": "Points at the most important fact before explaining it.",
+    "ex": "The key detail here is that the lease is not negotiable."
+   },
+   {
+    "phrase": "That matters because",
+    "zh": "这很重要，因为",
+    "why": "Connects an example to its consequence.",
+    "ex": "That matters because the timeline changes who was responsible."
+   },
+   {
+    "phrase": "For example,",
+    "zh": "例如，",
+    "why": "Brings in a concrete instance.",
+    "ex": "For example, the reform came three years after the last war."
+   },
+   {
+    "phrase": "To be fair,",
+    "zh": "平心而论，",
+    "why": "Concedes a reasonable point before you counter.",
+    "ex": "To be fair, the original rule was poorly explained."
+   },
+   {
+    "phrase": "So the takeaway is",
+    "zh": "所以要点是",
+    "why": "Closes with one clear sentence.",
+    "ex": "So the takeaway is that the boundary protects everyone."
+   },
+   {
+    "phrase": "In practice,",
+    "zh": "在实践中，",
+    "why": "Moves the argument from theory to what actually happens.",
+    "ex": "In practice, the new schedule saved everyone a morning of panic."
+   }
+  ]
+ },
+ "NB_FILTERS": [
+  {
+   "id": "all",
+   "label": "All"
+  },
+  {
+   "id": "todo",
+   "label": "To review"
+  },
+  {
+   "id": "mastered",
+   "label": "Mastered"
+  },
+  {
+   "id": "spelling",
+   "label": "Spelling"
+  },
+  {
+   "id": "grammar",
+   "label": "Grammar"
+  },
+  {
+   "id": "punctuation",
+   "label": "Punctuation"
+  },
+  {
+   "id": "structure",
+   "label": "Structure"
+  },
+  {
+   "id": "rubric",
+   "label": "Rubric"
+  },
+  {
+   "id": "tone",
+   "label": "Tone"
+  }
+ ]
+}

@@ -1,0 +1,4293 @@
+extends Control
+class_name KQGame
+## Karma & Quill — Godot 4 rewrite of the Electron + Three.js game.
+## All UI screens, save state, grading loop and 3D background orchestration live here.
+
+var save: Dictionary = {}
+var save_path: String = ""
+var save_ok: bool = true
+
+var scene3d: Node3D = null
+var crpg_world = null
+var header: PanelContainer = null
+var screen_host: Control = null
+var overlay_host: Control = null
+var toast_panel: PanelContainer = null
+var toast_label: Label = null
+var toast_time: float = 0.0
+var nav_buttons: Dictionary = {}
+var hdr_streak_lbl: Label = null
+var hdr_karma_lbl: Label = null
+var hdr_level_lbl: Label = null
+var hdr_avatar_btn: Button = null
+
+var current_screen: String = "launch"
+var active_stage_idx: int = 0
+var studio_thread_idx: int = 0
+var studio_mode: String = ""
+var studio_text: String = ""
+var editor_ref: TextEdit = null
+var word_lbl: Label = null
+var word_bar: ProgressBar = null
+var anad_lbl: Label = null
+var prompt_lbl: Label = null
+var studio_save_timer: float = 0.0
+var studio_dirty: bool = false
+var studio_meta_lbl: Label = null
+var studio_extra_edit: TextEdit = null
+
+var archive_tab: String = "posts"
+var archive_sub_filter: String = "all"
+var archive_card_filter: String = "all"
+
+var real_source_idx: int = 0
+var real_topic_idx: int = 0
+var real_query: String = ""
+var real_filtered: Array = []
+var real_shown: int = 30
+var real_list_box: VBoxContainer = null
+var real_count_lbl: Label = null
+var real_more_btn: Button = null
+var real_side_lbl: Label = null
+var real_search_edit: LineEdit = null
+var _real_ready: bool = false
+
+# ---- CRPG adventure (五门广场) runtime state
+var crpg_hud_root: Control = null
+var crpg_dialog: PanelContainer = null
+var crpg_dialog_open: bool = false
+var crpg_dialog_npc: String = ""
+var crpg_dialog_box: VBoxContainer = null
+var crpg_plate_lv: Label = null
+var crpg_plate_karma: Label = null
+var crpg_plate_coins: Label = null
+var crpg_plate_xp: Label = null
+var crpg_plate_bar: ProgressBar = null
+var crpg_plate_name_lbl: Label = null
+var crpg_plate_avatar_tex: TextureRect = null
+var crpg_tracker_box: VBoxContainer = null
+var crpg_pages_lbl: Label = null
+var crpg_minimap = null
+var crpg_tooltip: PanelContainer = null
+var crpg_tooltip_lbl: Label = null
+var crpg_tooltip_icon: Label = null
+var crpg_reward_banner: PanelContainer = null
+var crpg_reward_box: VBoxContainer = null
+var crpg_hover_id: String = ""
+var crpg_hover_kind: String = ""
+var crpg_dialog_anim: float = 0.0
+var crpg_btn_studio: Button = null
+var crpg_btn_archive: Button = null
+var crpg_btn_real: Button = null
+var crpg_reward_time: float = 0.0
+var crpg_dialog_extra: String = ""
+var crpg_flavor_idx: int = 0
+var settings_open: bool = false
+
+const CRPG_PORTAL_POS := [[-6.4, -1.9], [-3.2, 0.9], [0.0, -1.6], [3.2, 0.95], [6.4, -1.45]]
+const CRPG_QUALITY_ORDER := ["low", "medium", "high", "ultra"]
+const CRPG_QUALITY_NAMES := {"low": "低", "medium": "中", "high": "高（默认）", "ultra": "极致"}
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sw: int = 1120
+	var sh: int = 700
+	if get_window() != null:
+		get_window().min_size = Vector2i(sw, sh)
+	if has_node("../../Scene3D"):
+		scene3d = get_node("../../Scene3D")
+	elif has_node("../Scene3D"):
+		scene3d = get_node("../Scene3D")
+	elif get_tree() != null and get_tree().current_scene != null:
+		scene3d = get_tree().current_scene.get_node_or_null("Scene3D")
+	if has_node("../../CrpgWorld"):
+		crpg_world = get_node("../../CrpgWorld")
+	elif has_node("../CrpgWorld"):
+		crpg_world = get_node("../CrpgWorld")
+	elif get_tree() != null and get_tree().current_scene != null:
+		crpg_world = get_tree().current_scene.get_node_or_null("CrpgWorld")
+	_load_save()
+	_build_ui()
+	_connect_crpg_world()
+	_apply_settings(false)
+	show_screen("launch")
+	_apply_cli_flags()
+	set_process(true)
+
+func _build_ui() -> void:
+	# cinematic vignette over the 3D scene (behind every widget)
+	var vig := TextureRect.new()
+	if ResourceLoader.exists("res://assets/ui/vignette.png"):
+		vig.texture = load("res://assets/ui/vignette.png")
+	vig.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vig.stretch_mode = TextureRect.STRETCH_SCALE
+	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vig)
+
+	header = PanelContainer.new()
+	var hsb := KQUi.style_flat(Color(0.026, 0.038, 0.064, 0.93), 0, 20.0, 8.0, Color(1, 0.78, 0.48, 0.22), 0)
+	hsb.border_width_bottom = 1
+	hsb.shadow_color = Color(0, 0, 0, 0.38)
+	hsb.shadow_size = 10
+	hsb.shadow_offset = Vector2(0, 4)
+	header.add_theme_stylebox_override("panel", hsb)
+	header.anchor_right = 1.0
+	header.offset_left = 0.0
+	header.offset_right = 0.0
+	header.offset_top = 0.0
+	header.offset_bottom = 64.0
+	add_child(header)
+	_build_header_contents()
+	var hline := KQUi.ornament_rule(true, 2.0)
+	hline.anchor_right = 1.0
+	hline.offset_left = 0.0
+	hline.offset_right = 0.0
+	hline.offset_top = 63.0
+	hline.offset_bottom = 65.0
+	hline.modulate = Color(1, 1, 1, 0.75)
+	add_child(hline)
+
+	screen_host = Control.new()
+	screen_host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(screen_host)
+
+	overlay_host = Control.new()
+	overlay_host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay_host)
+
+	toast_panel = PanelContainer.new()
+	toast_panel.add_theme_stylebox_override("panel", KQUi.style_flat(Color(0.045, 0.06, 0.095, 0.97), 12, 20.0, 10.0, Color(1, 0.5, 0.25, 0.5), 1))
+	toast_panel.anchor_left = 0.5
+	toast_panel.anchor_right = 0.5
+	toast_panel.anchor_top = 1.0
+	toast_panel.anchor_bottom = 1.0
+	toast_panel.offset_left = -260.0
+	toast_panel.offset_right = 260.0
+	toast_panel.offset_top = -66.0
+	toast_panel.offset_bottom = -22.0
+	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_label = KQUi.label("", 13, KQUi.C_TEXT, true, false)
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	toast_panel.add_child(toast_label)
+	toast_panel.visible = false
+	add_child(toast_panel)
+
+# ============================================================ save state
+func _default_save() -> Dictionary:
+	var stages: Dictionary = {}
+	for i in range(5):
+		stages[str(i)] = {"best": 0, "attempts": 0, "mastered": false, "task_id": "", "mode": "", "last_text": "", "last_words": 0, "last_score": 0, "last_feedback": [], "updated": ""}
+	return {
+		"version": 2,
+		"user": "u/quill_novice",
+		"avatar": "user_op",
+		"karma": 0,
+		"coins": 0,
+		"xp": 0,
+		"streak": 0,
+		"best_streak": 0,
+		"last_day": "",
+		"stages": stages,
+		"word_cards": {},
+		"cards_mastered": [],
+		"saved_posts": [],
+		"badges": [],
+		"mastered_questions": [],
+		"stats": {"submissions": 0, "total_words": 0, "warnings": 0, "sum_score": 0},
+		"tutorial_seen": false,
+		"first_mission_done": false,
+		"studio_draft": {"stage": 0, "thread": 0, "text": "", "mode": ""},
+		"crpg": {"met": [], "claimed": {}, "pages": {}},
+		"settings": {"quality": "high", "fullscreen": false, "vsync": true, "glow": true, "ssao": true, "shadows": true, "particles": true}
+	}
+
+func _resolve_save_path() -> String:
+	if OS.has_feature("editor"):
+		var dir := "res://.cache"
+		DirAccess.make_dir_recursive_absolute(dir)
+		return dir.path_join("karma_save.json")
+	var base: String = OS.get_executable_path().get_base_dir()
+	if base != "":
+		return base.path_join("KarmaQuill_save.json")
+	return "user://karma_quill_godot_save.json"
+
+func _merge_dict(target: Dictionary, defaults: Dictionary) -> void:
+	for k in defaults.keys():
+		if not target.has(k):
+			target[k] = defaults[k]
+		elif typeof(target[k]) == TYPE_DICTIONARY and typeof(defaults[k]) == TYPE_DICTIONARY:
+			_merge_dict(target[k], defaults[k])
+
+func _load_save() -> void:
+	save_path = _resolve_save_path()
+	save = _default_save()
+	if FileAccess.file_exists(save_path):
+		var txt: String = FileAccess.get_file_as_string(save_path)
+		var parsed = JSON.parse_string(txt)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			save = parsed
+	_merge_dict(save, _default_save())
+	# repair numeric fields that came back as floats
+	save["karma"] = int(save.get("karma", 0))
+	save["coins"] = int(save.get("coins", 0))
+	save["xp"] = int(save.get("xp", 0))
+	save["streak"] = int(save.get("streak", 0))
+	save["best_streak"] = int(save.get("best_streak", 0))
+	var stages: Dictionary = save.get("stages", {})
+	for i in range(5):
+		var key: String = str(i)
+		if not stages.has(key):
+			stages[key] = _default_save()["stages"][key]
+		else:
+			stages[key]["best"] = int(stages[key].get("best", 0))
+			stages[key]["attempts"] = int(stages[key].get("attempts", 0))
+			stages[key]["last_words"] = int(stages[key].get("last_words", 0))
+			stages[key]["last_score"] = int(stages[key].get("last_score", 0))
+			stages[key]["mastered"] = bool(stages[key].get("mastered", false))
+	save["stages"] = stages
+	var st: Dictionary = save.get("stats", {})
+	st["submissions"] = int(st.get("submissions", 0))
+	st["total_words"] = int(st.get("total_words", 0))
+	st["warnings"] = int(st.get("warnings", 0))
+	st["sum_score"] = int(st.get("sum_score", 0))
+	save["stats"] = st
+
+func write_save() -> void:
+	if save_path == "":
+		return
+	var f: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)
+	if f == null:
+		save_ok = false
+		return
+	f.store_string(JSON.stringify(save, "  "))
+	f.close()
+
+func today_str() -> String:
+	return Time.get_date_string_from_system()
+
+func _level_for_karma(k: int) -> Dictionary:
+	var cfg: Dictionary = DataStore.config()
+	var levels: Array = cfg.get("LEVELS", [0, 80, 220, 450, 800, 1300, 2000, 2900, 4000, 5400, 7000])
+	var titles: Array = cfg.get("LEVEL_TITLES", ["Lurker"])
+	var idx: int = 0
+	for i in range(levels.size()):
+		if k >= int(levels[i]):
+			idx = i
+	var cur: int = int(levels[idx]) if idx < levels.size() else 0
+	var nxt: int = int(levels[idx + 1]) if idx + 1 < levels.size() else -1
+	var title: String = str(titles[idx]) if idx < titles.size() else "Lurker"
+	return {"idx": idx, "title": title, "cur": cur, "next": nxt}
+
+func _level_frac() -> float:
+	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
+	if int(lv.next) < 0:
+		return 1.0
+	return clampf(float(int(save.karma) - int(lv.cur)) / float(maxi(1, int(lv.next) - int(lv.cur))), 0.0, 1.0)
+
+func _mastered_count() -> int:
+	var n: int = 0
+	for i in range(5):
+		if bool(save.stages[str(i)].get("mastered", false)):
+			n += 1
+	return n
+
+func _avg_best() -> int:
+	var sum: int = 0
+	var cnt: int = 0
+	for i in range(5):
+		if int(save.stages[str(i)].get("best", 0)) > 0:
+			sum += int(save.stages[str(i)].best)
+			cnt += 1
+	if cnt == 0:
+		return 0
+	return int(round(float(sum) / float(cnt)))
+
+# ============================================================ header / nav
+func _build_header_contents() -> void:
+	var hb := KQUi.hbox(10)
+	header.add_child(hb)
+	var brand := Button.new()
+	brand.flat = true
+	brand.focus_mode = Control.FOCUS_NONE
+	brand.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	brand.text = "  Karma & Quill"
+	brand.icon = load("res://icon.svg") if ResourceLoader.exists("res://icon.svg") else null
+	brand.expand_icon = true
+	brand.add_theme_constant_override("icon_max_width", 32)
+	brand.add_theme_font_override("font", KQUi.font_serif_bold())
+	brand.add_theme_font_size_override("font_size", 21)
+	brand.add_theme_color_override("font_color", Color("#ffe1c4"))
+	brand.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	brand.add_theme_color_override("font_pressed_color", KQUi.C_ORANGE_LIGHT)
+	brand.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	brand.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	brand.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	brand.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	brand.pressed.connect(func(): show_screen("launch"))
+	hb.add_child(brand)
+
+	var sep := ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.10)
+	sep.custom_minimum_size = Vector2(1, 26)
+	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(sep)
+
+	var nav_specs: Array = [["adventure", "冒险"], ["home", "启动台"], ["campaign", "闯关"], ["archive", "档案室"], ["real", "原帖库"]]
+	for spec in nav_specs:
+		var key: String = str(spec[0])
+		var nb: Button = KQUi.button(str(spec[1]), false, false, true)
+		nb.add_theme_font_size_override("font_size", 14)
+		nb.pressed.connect(_on_nav_pressed.bind(key))
+		hb.add_child(nb)
+		nav_buttons[key] = nb
+	hb.add_child(KQUi.spacer(true))
+
+	# stat pills
+	hdr_level_lbl = _make_header_pill(hb, "● Lv.0 · Lurker", Color("#ffd7a8"), Color(1, 0.45, 0.2, 0.13), Color(1, 0.5, 0.25, 0.28))
+	hdr_karma_lbl = _make_header_pill(hb, "● Karma 0", Color("#ffd27a"), Color(1, 0.78, 0.3, 0.11), Color(1, 0.78, 0.3, 0.26))
+	hdr_streak_lbl = _make_header_pill(hb, "● 连续 0 天", Color("#9fe8c8"), Color(0.3, 0.85, 0.6, 0.11), Color(0.3, 0.85, 0.6, 0.26))
+
+	# help + graphics settings buttons (compact, always reachable)
+	hb.add_child(_make_tool_btn("?", "玩法指南 · 4 步教程", show_tutorial, 34.0))
+	hb.add_child(_make_tool_btn("画质", "画面与画质设置", show_settings_modal, 52.0))
+
+	var av_b := Button.new()
+	av_b.flat = false
+	av_b.focus_mode = Control.FOCUS_NONE
+	av_b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	av_b.custom_minimum_size = Vector2(42, 42)
+	av_b.expand_icon = true
+	av_b.tooltip_text = "虚拟学者人设"
+	av_b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 1, 1, 0.06), 12, 4.0, 4.0, KQUi.C_BORDER_STRONG, 1))
+	av_b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 1, 1, 0.12), 12, 4.0, 4.0, Color(1, 0.55, 0.28, 0.6), 1))
+	av_b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(1, 1, 1, 0.15), 12, 4.0, 4.0, Color(1, 0.55, 0.28, 0.8), 1))
+	av_b.pressed.connect(show_persona_modal)
+	hb.add_child(av_b)
+	hdr_avatar_btn = av_b
+
+func _make_tool_btn(text: String, tip: String, cb: Callable, width: float = 34.0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size = Vector2(width, 36)
+	b.add_theme_font_override("font", KQUi.font_bold())
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_color_override("font_color", Color("#f3ddbd"))
+	b.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 1, 1, 0.05), 10, 8.0, 6.0, Color(1, 0.78, 0.48, 0.26), 1))
+	b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 0.85, 0.55, 0.14), 10, 8.0, 6.0, Color(1, 0.78, 0.48, 0.62), 1))
+	b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(1, 0.75, 0.4, 0.22), 10, 8.0, 6.0, Color(1, 0.78, 0.48, 0.85), 1))
+	b.pressed.connect(cb)
+	return b
+
+func _make_header_pill(parent: HBoxContainer, text: String, fg: Color, bg: Color, border: Color) -> Label:
+	var p := KQUi.panel(bg, 13, 11.0, 5.0, border, 1)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := KQUi.label(text, 12, fg, false, true)
+	p.add_child(l)
+	parent.add_child(p)
+	return l
+
+func refresh_header() -> void:
+	if hdr_level_lbl == null:
+		return
+	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
+	hdr_level_lbl.text = "● Lv.%d · %s" % [int(lv.idx), str(lv.title)]
+	hdr_karma_lbl.text = "● Karma %d" % int(save.get("karma", 0))
+	hdr_streak_lbl.text = "● 连续 %d 天" % int(save.get("streak", 0))
+	if hdr_avatar_btn != null:
+		var p: String = DataStore.avatar_path(str(save.get("avatar", "user_op")))
+		if ResourceLoader.exists(p):
+			hdr_avatar_btn.icon = load(p)
+
+func _on_nav_pressed(key: String) -> void:
+	if key == "tutorial":
+		show_tutorial()
+		return
+	if current_screen == "studio":
+		_save_studio_draft()
+	show_screen(key)
+
+func _set_active_nav(key: String) -> void:
+	for k in nav_buttons.keys():
+		var b: Button = nav_buttons[k]
+		var active: bool = str(k) == key
+		b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 0.5, 0.22, 0.17) if active else Color(0, 0, 0, 0), 9, 13.0, 8.0, Color(1, 0.78, 0.48, 0.55) if active else Color(0, 0, 0, 0), 1 if active else 0))
+		b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 0.5, 0.22, 0.20) if active else Color(1, 1, 1, 0.07), 9, 13.0, 8.0, Color(1, 0.78, 0.48, 0.6) if active else Color(1, 1, 1, 0.14), 1))
+		b.add_theme_color_override("font_color", Color("#ffe0bc") if active else KQUi.C_MUTED)
+		b.add_theme_color_override("font_hover_color", Color("#ffffff"))
+
+# ============================================================ screen router
+func show_screen(name: String, arg: Dictionary = {}) -> void:
+	if current_screen == "studio" and name != "studio":
+		_save_studio_draft()
+	if current_screen == "adventure" and name != "adventure" and crpg_world != null:
+		crpg_world.exit()
+	crpg_dialog_open = false
+	crpg_dialog_npc = ""
+	crpg_dialog_box = null
+	crpg_dialog = null
+	crpg_hud_root = null
+	crpg_minimap = null
+	crpg_tooltip = null
+	crpg_tooltip_lbl = null
+	crpg_reward_banner = null
+	crpg_hover_id = ""
+	crpg_hover_kind = ""
+	crpg_plate_lv = null
+	crpg_plate_karma = null
+	crpg_plate_coins = null
+	crpg_plate_xp = null
+	crpg_plate_bar = null
+	crpg_tracker_box = null
+	crpg_pages_lbl = null
+	current_screen = name
+	editor_ref = null
+	word_lbl = null
+	word_bar = null
+	anad_lbl = null
+	prompt_lbl = null
+	studio_extra_edit = null
+	KQUi.clear_children(screen_host)
+	KQUi.clear_children(overlay_host)
+	header.visible = name != "launch"
+	refresh_header()
+	match name:
+		"launch":
+			_set_active_nav("")
+			if scene3d != null and scene3d.has_method("set_mode"):
+				scene3d.set_mode("study", "launch")
+			_build_launch()
+		"adventure":
+			_set_active_nav("adventure")
+			if scene3d != null and scene3d.has_method("set_mode"):
+				scene3d.set_mode("crpg", "")
+			_build_adventure()
+		"home":
+			_set_active_nav("home")
+			if scene3d != null and scene3d.has_method("set_mode"):
+				scene3d.set_mode("study", "home")
+			_build_home()
+		"campaign":
+			_set_active_nav("campaign")
+			if scene3d != null and scene3d.has_method("set_mode"):
+				scene3d.set_mode("campaign", "")
+			_build_campaign()
+		"studio":
+			_set_active_nav("campaign")
+			if scene3d != null and scene3d.has_method("set_mode"):
+				scene3d.set_mode("study", "studio")
+			_build_studio(arg)
+		"archive":
+			_set_active_nav("archive")
+			if scene3d != null and scene3d.has_method("set_mode"):
+				scene3d.set_mode("archive", "")
+			_build_archive()
+		"real":
+			_set_active_nav("real")
+			if scene3d != null and scene3d.has_method("set_mode"):
+				scene3d.set_mode("archive", "")
+			_build_real()
+		_:
+			show_screen("adventure")
+
+# ============================================================ shared bits
+func show_toast(text: String, seconds: float = 2.6) -> void:
+	toast_label.text = text
+	toast_panel.visible = true
+	toast_panel.modulate.a = 1.0
+	toast_time = seconds
+
+func _process(delta: float) -> void:
+	if toast_time > 0.0:
+		toast_time -= delta
+		if toast_time <= 0.0:
+			toast_panel.visible = false
+		elif toast_time < 0.35:
+			toast_panel.modulate.a = clampf(toast_time / 0.35, 0.0, 1.0)
+	if current_screen == "studio" and studio_dirty:
+		studio_save_timer += delta
+		if studio_save_timer >= 1.2:
+			_save_studio_draft()
+	# ---- CRPG HUD live updates
+	if current_screen == "adventure":
+		if crpg_world != null and crpg_minimap != null:
+			crpg_minimap.player_pos = crpg_world.get_player_xz()
+			crpg_minimap.player_dir = crpg_world.get_facing_angle()
+		if crpg_tooltip != null and crpg_tooltip.visible:
+			_crpg_place_tooltip(get_viewport().get_mouse_position())
+		if crpg_reward_time > 0.0:
+			crpg_reward_time -= delta
+			if crpg_reward_time <= 0.0:
+				if crpg_reward_banner != null:
+					crpg_reward_banner.visible = false
+			elif crpg_reward_time < 0.45 and crpg_reward_banner != null:
+				crpg_reward_banner.modulate.a = clampf(crpg_reward_time / 0.45, 0.0, 1.0)
+
+func _gradient_rect(c1: Color, c2: Color, c3: Color, horizontal: bool = true) -> TextureRect:
+	var g := Gradient.new()
+	g.colors = PackedColorArray([c1, c2, c3])
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 128
+	gt.height = 8
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(1, 0) if horizontal else Vector2(0, 1)
+	var tr := TextureRect.new()
+	tr.texture = gt
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+func _make_scroll(parent: Control, margin_l: int, margin_r: int, margin_t: int, margin_b: int) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var mc := MarginContainer.new()
+	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mc.add_theme_constant_override("margin_left", margin_l)
+	mc.add_theme_constant_override("margin_right", margin_r)
+	mc.add_theme_constant_override("margin_top", margin_t)
+	mc.add_theme_constant_override("margin_bottom", margin_b)
+	sc.add_child(mc)
+	var v := KQUi.vbox(14)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mc.add_child(v)
+	return v
+
+func _avatar_tex(key: String, size: float = 48.0) -> TextureRect:
+	return KQUi.texture(DataStore.avatar_path(key), Vector2(size, size))
+
+func _sub_color(sub_id: String) -> Color:
+	var s: Dictionary = DataStore.get_sub(sub_id)
+	var c: String = str(s.get("accent", "#ff8a4c"))
+	if c == "":
+		return Color("#ff8a4c")
+	return Color(c)
+
+func _stage_key(idx: int) -> String:
+	return str(idx)
+
+func _clip(s: String, max_len: int) -> String:
+	if s.length() <= max_len:
+		return s
+	return s.substr(0, max_len - 1) + "…"
+
+func _text_of(v) -> String:
+	if typeof(v) == TYPE_ARRAY:
+		var parts: Array = []
+		for x in v:
+			parts.append(str(x))
+		return "\n".join(PackedStringArray(parts))
+	if v == null:
+		return ""
+	return str(v)
+
+func _stage_rec(idx: int) -> Dictionary:
+	return save.stages[str(idx)]
+
+func _stage_unlocked(stage: Dictionary) -> bool:
+	return int(save.get("karma", 0)) >= int(stage.get("unlockAt", 0))
+
+func _stage_threads(stage: Dictionary) -> Array:
+	var out: Array = []
+	for id in stage.get("threads", []):
+		var p: Dictionary = DataStore.get_post(str(id))
+		if not p.is_empty():
+			out.append(p)
+	return out
+
+func _next_stage_to_play() -> int:
+	var camp: Array = DataStore.campaign()
+	for i in range(camp.size()):
+		var st: Dictionary = camp[i]
+		if _stage_unlocked(st) and not bool(_stage_rec(i).get("mastered", false)):
+			return i
+	return -1
+
+func _goto_next_stage(from_idx: int) -> void:
+	KQUi.clear_children(overlay_host)
+	var camp: Array = DataStore.campaign()
+	for j in range(1, camp.size()):
+		var i: int = (from_idx + j) % camp.size()
+		if i == from_idx:
+			continue
+		if _stage_unlocked(camp[i]):
+			_enter_stage(i, -1, false)
+			return
+	show_screen("campaign")
+
+# ============================================================ launch screen
+func _build_launch() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_host.add_child(root)
+
+	var shade := _gradient_rect(Color(0.015, 0.025, 0.048, 0.88), Color(0.018, 0.03, 0.056, 0.58), Color(0.02, 0.03, 0.05, 0.0))
+	shade.anchor_left = 0.0
+	shade.anchor_right = 0.62
+	shade.anchor_top = 0.0
+	shade.anchor_bottom = 1.0
+	root.add_child(shade)
+	var top_glow := _gradient_rect(Color(0.15, 0.22, 0.42, 0.30), Color(0.06, 0.09, 0.18, 0.10), Color(0.02, 0.03, 0.05, 0.0), false)
+	top_glow.anchor_left = 0.0
+	top_glow.anchor_right = 1.0
+	top_glow.anchor_top = 0.0
+	top_glow.anchor_bottom = 0.55
+	root.add_child(top_glow)
+
+	var mc := MarginContainer.new()
+	mc.anchor_left = 0.0
+	mc.anchor_right = 0.57
+	mc.anchor_top = 0.0
+	mc.anchor_bottom = 1.0
+	mc.add_theme_constant_override("margin_left", 66)
+	mc.add_theme_constant_override("margin_right", 18)
+	mc.add_theme_constant_override("margin_top", 36)
+	mc.add_theme_constant_override("margin_bottom", 36)
+	root.add_child(mc)
+	var left := KQUi.vbox(15)
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
+	mc.add_child(left)
+
+	var kick_row := KQUi.hbox(8)
+	kick_row.add_child(KQUi.pill("REDDIT 社区写作 CRPG · GODOT 4 高清 3D 版", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.18, 0.16), 11))
+	kick_row.add_child(KQUi.pill("v3.1 CRPG", KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.12), 11))
+	left.add_child(kick_row)
+
+	var title := RichTextLabel.new()
+	title.bbcode_enabled = true
+	title.fit_content = true
+	title.scroll_active = false
+	title.selection_enabled = false
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_theme_font_override("normal_font", KQUi.font_serif_bold())
+	title.add_theme_font_override("bold_font", KQUi.font_serif_bold())
+	title.add_theme_font_size_override("normal_font_size", 72)
+	title.add_theme_font_size_override("bold_font_size", 72)
+	title.add_theme_color_override("default_color", KQUi.C_TEXT)
+	title.text = "[color=#ff9a52]Karma[/color] & Quill"
+	title.custom_minimum_size = Vector2(0, 92)
+	left.add_child(title)
+	var title_rule := KQUi.hbox(8)
+	var gold_diamond := KQUi.label("◆", 10, Color("#ffcf87"), false)
+	gold_diamond.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_rule.add_child(gold_diamond)
+	var rule_line := KQUi.ornament_rule(true, 2.0)
+	rule_line.custom_minimum_size.x = 300
+	rule_line.size_flags_horizontal = Control.SIZE_FILL
+	title_rule.add_child(rule_line)
+	title_rule.add_child(KQUi.spacer(true))
+	left.add_child(title_rule)
+
+	var sub := KQUi.label("在五门广场散步、找学者猫接委托，写下值得被点赞的回答。", 25, KQUi.C_TEXT, true, true)
+	left.add_child(sub)
+
+	var desc := KQUi.label("扮演一只刚入坑的橘猫写手：左键点地移动，和五位学者猫守望者对话接委托，进入 Writing Studio 写英文回帖，拿 0–100 分、Karma、墨币、词汇卡与徽章。广场上还散落着会发光的遗失书页，走过去就能拾取奖励——离线也能玩。", 15, KQUi.C_MUTED, true)
+	desc.custom_minimum_size.y = 52
+	left.add_child(desc)
+
+	var pills := KQUi.hflow(8, 8)
+	for t in ["CRPG 点击移动 · 对话接委托", "5 大社区 · 20 道写作题", "本地离线评分", "20,274 条 MADOC 真实原帖"]:
+		pills.add_child(KQUi.pill(t, Color("#e7ddcf"), Color(1, 1, 1, 0.06), 11))
+	left.add_child(pills)
+
+	left.add_child(KQUi.vsep(4))
+	var cta := KQUi.hbox(10)
+	var start_btn := KQUi.button("进入五门广场 →", true)
+	start_btn.custom_minimum_size = Vector2(200, 52)
+	start_btn.add_theme_font_size_override("font_size", 16)
+	start_btn.pressed.connect(_on_launch_start)
+	cta.add_child(start_btn)
+	var tut_btn := KQUi.button("冒险指南", false)
+	tut_btn.custom_minimum_size = Vector2(112, 52)
+	tut_btn.pressed.connect(show_tutorial)
+	cta.add_child(tut_btn)
+	var real_btn := KQUi.button("先逛逛真实原帖", false)
+	real_btn.custom_minimum_size = Vector2(150, 52)
+	real_btn.pressed.connect(func(): show_screen("real"))
+	cta.add_child(real_btn)
+	left.add_child(cta)
+
+	left.add_child(KQUi.vsep(8))
+	var stats := KQUi.hbox(0)
+	stats.add_child(_launch_stat("5", "位学者猫守望者 · 20 道委托题", 190))
+	stats.add_child(_launch_stat("20,274", "条 MADOC 真实原帖", 190))
+	stats.add_child(_launch_stat("100+", "词最稳的回帖目标", 170))
+	left.add_child(stats)
+
+	# right bottom floating mentor card
+	var card := KQUi.panel(Color(0.035, 0.05, 0.085, 0.80), 18, 16.0, 13.0, Color(1, 0.82, 0.52, 0.24), 1)
+	card.anchor_left = 1.0
+	card.anchor_right = 1.0
+	card.anchor_top = 1.0
+	card.anchor_bottom = 1.0
+	card.offset_left = -366.0
+	card.offset_right = -28.0
+	card.offset_top = -170.0
+	card.offset_bottom = -26.0
+	root.add_child(card)
+	var cv := KQUi.vbox(7)
+	card.add_child(cv)
+	var ch := KQUi.hbox(10)
+	var mentor_ring := PanelContainer.new()
+	var mring := KQUi.style_flat(Color(1, 0.55, 0.25, 0.20), 24, 2.0, 2.0, Color(1, 0.78, 0.48, 0.65), 1)
+	mentor_ring.add_theme_stylebox_override("panel", mring)
+	mentor_ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mentor_ring.add_child(_avatar_tex("npc_historian", 42))
+	ch.add_child(mentor_ring)
+	var cv2 := KQUi.vbox(1)
+	cv2.add_child(KQUi.label("学者猫教授 · 写作导师", 14, Color("#ffe1c2"), false, true))
+	cv2.add_child(KQUi.label("别怕写不好，先写下第一句。", 12, KQUi.C_MUTED, true))
+	ch.add_child(cv2)
+	cv.add_child(ch)
+	cv.add_child(KQUi.ornament_rule(true, 1.5))
+	var tip := KQUi.label("左键点地面移动 → 点学者猫交谈 → 接委托写 100+ 词英文 → 回广场找导师领赏。第一次来先看冒险指南。", 12, KQUi.C_MUTED, true)
+	tip.custom_minimum_size.y = 34
+	cv.add_child(tip)
+	var link_row := KQUi.hbox(8)
+	var tut_link := KQUi.link_button("打开冒险指南 →", 13, KQUi.C_ORANGE_LIGHT)
+	tut_link.pressed.connect(show_tutorial)
+	link_row.add_child(tut_link)
+	cv.add_child(link_row)
+
+func _launch_stat(big: String, small: String, width: float) -> VBoxContainer:
+	var v := KQUi.vbox(2)
+	v.custom_minimum_size.x = width
+	var num := KQUi.label(big, 28, Color("#ffc57d"), false, true, true)
+	v.add_child(num)
+	var l := KQUi.label(small, 12, KQUi.C_MUTED, false)
+	l.clip_text = true
+	v.add_child(l)
+	return v
+
+func _on_launch_start() -> void:
+	if not bool(save.get("tutorial_seen", false)):
+		show_tutorial(true)
+	else:
+		show_screen("adventure")
+
+func _enter_adventure() -> void:
+	show_screen("adventure")
+
+func _start_first_mission_or_campaign() -> void:
+	if not bool(save.get("first_mission_done", false)):
+		_enter_stage(0, 0, false)
+	else:
+		var idx: int = _next_stage_to_play()
+		if idx >= 0:
+			_enter_stage(idx, -1, false)
+		else:
+			show_screen("campaign")
+
+# ============================================================ home screen
+func _build_home() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_host.add_child(root)
+
+	var shade := _gradient_rect(Color(0.015, 0.025, 0.048, 0.86), Color(0.018, 0.03, 0.056, 0.52), Color(0.02, 0.03, 0.05, 0.0))
+	shade.anchor_left = 0.0
+	shade.anchor_right = 0.70
+	shade.anchor_top = 0.0
+	shade.anchor_bottom = 1.0
+	shade.offset_top = 63.0
+	root.add_child(shade)
+
+	var body := Control.new()
+	body.set_anchors_preset(Control.PRESET_FULL_RECT)
+	body.offset_top = 64.0
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(body)
+
+	var left_sc := ScrollContainer.new()
+	left_sc.anchor_left = 0.0
+	left_sc.anchor_right = 0.70
+	left_sc.anchor_top = 0.0
+	left_sc.anchor_bottom = 1.0
+	left_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(left_sc)
+	var mc := MarginContainer.new()
+	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mc.add_theme_constant_override("margin_left", 28)
+	mc.add_theme_constant_override("margin_right", 14)
+	mc.add_theme_constant_override("margin_top", 22)
+	mc.add_theme_constant_override("margin_bottom", 26)
+	left_sc.add_child(mc)
+	var v := KQUi.vbox(15)
+	mc.add_child(v)
+
+	# top greeting row
+	var greet := KQUi.hbox(10)
+	var gbar := ColorRect.new()
+	gbar.color = Color("#ffb35c")
+	gbar.custom_minimum_size = Vector2(4, 28)
+	gbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	greet.add_child(gbar)
+	greet.add_child(KQUi.label("启动台", 30, KQUi.C_TEXT, false, true, true))
+	greet.add_child(KQUi.label("·  %s，欢迎回来" % str(save.user), 14, KQUi.C_MUTED, false))
+	greet.add_child(KQUi.spacer(true))
+	var persona_btn := KQUi.button("人设与存档", false, true, true)
+	persona_btn.pressed.connect(show_persona_modal)
+	greet.add_child(persona_btn)
+	v.add_child(greet)
+
+	# quick start banner (custom art + ink typography)
+	var banner := Control.new()
+	banner.custom_minimum_size = Vector2(0, 204)
+	banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var btex := TextureRect.new()
+	if ResourceLoader.exists("res://assets/ui/banner_quickstart.png"):
+		btex.texture = load("res://assets/ui/banner_quickstart.png")
+	btex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	btex.stretch_mode = TextureRect.STRETCH_SCALE
+	btex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	btex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(btex)
+	var bm := MarginContainer.new()
+	bm.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bm.add_theme_constant_override("margin_left", 26)
+	bm.add_theme_constant_override("margin_right", 22)
+	bm.add_theme_constant_override("margin_top", 18)
+	bm.add_theme_constant_override("margin_bottom", 18)
+	banner.add_child(bm)
+	v.add_child(banner)
+	var bh := KQUi.hbox(16)
+	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bm.add_child(bh)
+	var bv := KQUi.vbox(5)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bh.add_child(bv)
+	var qp := KQUi.hbox(6)
+	qp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qp.add_child(KQUi.pill("快速开始 · 五门广场", Color("#5b2108"), Color(1, 0.95, 0.86, 0.42), 11))
+	bv.add_child(qp)
+	var next_idx: int = _next_stage_to_play()
+	var next_txt: String = "第一份委托在 r/AskHistorians 历史门等你。"
+	if next_idx >= 0:
+		var st: Dictionary = DataStore.campaign()[next_idx]
+		next_txt = "下一份委托：%s · 写 100 词，拿 85+ 分回广场领赏。"
+		next_txt = next_txt % [str(st.name)]
+	elif _mastered_count() >= 5:
+		next_txt = "五扇门全部通过！可以继续刷高分，或去档案室复习。"
+	else:
+		next_txt = "继续攒 Karma 解锁下一扇传送门。"
+	var any_claim: int = _crpg_any_unclaimed_stage()
+	bv.add_child(KQUi.label(("回广场找导师领赏：" if any_claim >= 0 else "去五门广场接委托：") + next_txt, 20, Color("#241009"), true, true))
+	var bdesc := KQUi.label("左键点地移动 → 点学者猫交谈 → 接委托进写作台 → 回广场领赏；广场上发光的遗失书页顺路捡，还有墨币和 Karma。", 13, Color(0.25, 0.11, 0.04, 0.90), true)
+	bv.add_child(bdesc)
+	var brow := KQUi.hbox(8)
+	var go_btn := Button.new()
+	go_btn.text = "回广场领赏 →" if any_claim >= 0 else "进入五门广场 →"
+	go_btn.focus_mode = Control.FOCUS_NONE
+	go_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	go_btn.add_theme_font_override("font", KQUi.font_bold())
+	go_btn.add_theme_font_size_override("font_size", 14)
+	go_btn.add_theme_color_override("font_color", Color("#fff4e6"))
+	go_btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	go_btn.add_theme_color_override("font_pressed_color", Color("#ffe3c4"))
+	var gn := KQUi.style_flat(Color("#1b0e07"), 10, 17.0, 10.0, Color(1, 0.9, 0.75, 0.18), 1)
+	gn.shadow_color = Color(0.15, 0.05, 0.01, 0.35)
+	gn.shadow_size = 6
+	gn.shadow_offset = Vector2(0, 2)
+	go_btn.add_theme_stylebox_override("normal", gn)
+	go_btn.add_theme_stylebox_override("hover", KQUi.style_flat(Color("#2c170c"), 10, 17.0, 10.0, Color(1, 0.9, 0.75, 0.35), 1))
+	go_btn.add_theme_stylebox_override("pressed", KQUi.style_flat(Color("#0f0804"), 10, 17.0, 10.0))
+	go_btn.pressed.connect(_go_adventure_smart)
+	brow.add_child(go_btn)
+	var bh_tut := Button.new()
+	bh_tut.text = "看冒险指南"
+	bh_tut.focus_mode = Control.FOCUS_NONE
+	bh_tut.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	bh_tut.add_theme_font_override("font", KQUi.font_bold())
+	bh_tut.add_theme_font_size_override("font_size", 14)
+	bh_tut.add_theme_color_override("font_color", Color("#34160a"))
+	bh_tut.add_theme_color_override("font_hover_color", Color("#1c0b04"))
+	bh_tut.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 0.97, 0.9, 0.34), 10, 15.0, 9.0, Color(0.35, 0.14, 0.04, 0.30), 1))
+	bh_tut.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 0.98, 0.92, 0.52), 10, 15.0, 9.0, Color(0.35, 0.14, 0.04, 0.42), 1))
+	bh_tut.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(1, 0.94, 0.85, 0.5), 10, 15.0, 9.0))
+	bh_tut.pressed.connect(show_tutorial)
+	brow.add_child(bh_tut)
+	bv.add_child(brow)
+	bh.add_child(KQUi.spacer(false))
+	var big_cat_box := PanelContainer.new()
+	var bc_sb := KQUi.style_flat(Color(1, 0.96, 0.88, 0.30), 58, 4.0, 4.0, Color(1, 0.97, 0.9, 0.65), 2)
+	bc_sb.shadow_color = Color(0.35, 0.12, 0.02, 0.35)
+	bc_sb.shadow_size = 10
+	bc_sb.shadow_offset = Vector2(0, 4)
+	big_cat_box.add_theme_stylebox_override("panel", bc_sb)
+	big_cat_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	big_cat_box.add_child(_avatar_tex(str(save.get("avatar", "user_op")), 98))
+	bh.add_child(big_cat_box)
+	_panel_click(banner, _go_adventure_smart)
+
+	# stat cards row
+	var stats := KQUi.hbox(10)
+	v.add_child(stats)
+	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
+	stats.add_child(_stat_card("KARMA", str(int(save.get("karma", 0))), "距离下一级 " + (("%d" % (int(lv.next) - int(save.karma))) if int(lv.next) >= 0 else "已满级"), KQUi.C_ORANGE_LIGHT, _level_frac()))
+	stats.add_child(_stat_card("等级", "Lv.%d" % int(lv.idx), str(lv.title), KQUi.C_GOLD, 0.0))
+	stats.add_child(_stat_card("已掌握关卡", "%d / 5" % _mastered_count(), "平均最佳分 %s" % (str(_avg_best()) if _avg_best() > 0 else "—"), KQUi.C_GREEN, float(_mastered_count()) / 5.0))
+	stats.add_child(_stat_card("连续写作", "%d 天" % int(save.get("streak", 0)), "单词卡片 %d 张" % save.get("word_cards", {}).size(), KQUi.C_BLUE, clampf(float(save.word_cards.size()) / 15.0, 0.0, 1.0)))
+
+	# feature cards (4 across; every whole card is clickable)
+	var feat := KQUi.hbox(10)
+	v.add_child(feat)
+	feat.add_child(_feature_card("01", "冒险 · 五门广场", "CRPG 点击移动：找 5 位学者猫接委托、对话领奖励、拾取遗失书页，再进写作台拿高分。", "进入五门广场 →", KQUi.C_ORANGE, _go_adventure_smart))
+	feat.add_child(_feature_card("02", "闯关 Campaign", "5 个社区传送门岛、20 道深度回帖题、本地 0–100 评分与 12 枚徽章。", "打开闯关页 →", KQUi.C_GOLD, func(): show_screen("campaign")))
+	feat.add_child(_feature_card("03", "档案室 Archive", "20 道游戏原帖、你的笔记本、单词卡片和徽章墙，另有 3D 档案星环。", "打开档案室 →", Color("#b07cff"), func(): show_screen("archive")))
+	feat.add_child(_feature_card("04", "真实原帖库", "20,274 条 MADOC 真实原帖（174 条 Reddit + 20,100 条 Bluesky），纯阅读不计分。", "去逛原帖 →", KQUi.C_BLUE, func(): show_screen("real")))
+
+	# recent notebook strip
+	var recent_head := KQUi.hbox(8)
+	recent_head.add_child(KQUi.label("◆", 9, KQUi.C_GOLD, false))
+	recent_head.add_child(KQUi.label("最近写作", 16, KQUi.C_TEXT, false, true, true))
+	recent_head.add_child(KQUi.ornament_rule(true, 1.5))
+	v.add_child(recent_head)
+	var recent := KQUi.panel(Color(0.045, 0.062, 0.10, 0.78), 14, 16.0, 12.0, KQUi.C_BORDER, 1)
+	v.add_child(recent)
+	var rv := KQUi.vbox(8)
+	recent.add_child(rv)
+	var any_recent: bool = false
+	for i in range(5):
+		var rec: Dictionary = _stage_rec(i)
+		if int(rec.get("attempts", 0)) > 0:
+			any_recent = true
+			var st: Dictionary = DataStore.campaign()[i]
+			var rh := KQUi.hbox(10)
+			rh.add_child(KQUi.pill("第 %d 关" % (i + 1), _sub_color(str(st.id)), Color(1, 1, 1, 0.06), 11))
+			rh.add_child(KQUi.label(str(st.name), 14, KQUi.C_TEXT, false, true))
+			rh.add_child(KQUi.label("最佳 %d 分 · 提交 %d 次" % [int(rec.get("best", 0)), int(rec.get("attempts", 0))], 12, KQUi.C_MUTED, false))
+			rh.add_child(KQUi.spacer(true))
+			var rb := KQUi.button("继续写", false, true, true)
+			rb.pressed.connect(_open_stage_from_home.bind(i))
+			rh.add_child(rb)
+			rv.add_child(rh)
+	if not any_recent:
+		rv.add_child(KQUi.label("还没有提交记录。完成第一次 Submit 后，这里会显示每关的最佳分和最近提交。", 13, KQUi.C_MUTED, true))
+
+	# right side 3D caption
+	var cap := KQUi.panel(Color(0.035, 0.05, 0.085, 0.78), 16, 16.0, 13.0, Color(1, 0.82, 0.52, 0.22), 1)
+	cap.anchor_left = 1.0
+	cap.anchor_right = 1.0
+	cap.anchor_top = 1.0
+	cap.anchor_bottom = 1.0
+	cap.offset_left = -330.0
+	cap.offset_right = -24.0
+	cap.offset_top = -146.0
+	cap.offset_bottom = -22.0
+	body.add_child(cap)
+	var cv := KQUi.vbox(5)
+	cap.add_child(cv)
+	var ch := KQUi.hbox(9)
+	ch.add_child(_avatar_tex("npc_historian", 38))
+	var cn := KQUi.vbox(0)
+	cn.add_child(KQUi.label("书桌岛 · 学者猫", 14, Color("#ffe1c2"), false, true))
+	cn.add_child(KQUi.label("Godot 4 Forward+ · 2K PBR · Blender 高模", 11, KQUi.C_DIM, false))
+	ch.add_child(cn)
+	cv.add_child(ch)
+	cv.add_child(KQUi.label("羽毛笔、台灯、书架和马克杯都在书桌上。移动鼠标，学者猫会转头看你。", 12, KQUi.C_MUTED, true))
+
+func _open_stage_from_home(idx: int) -> void:
+	if not _stage_unlocked(DataStore.campaign()[idx]):
+		show_toast("这一关还未解锁：需要 %d Karma。" % int(DataStore.campaign()[idx].get("unlockAt", 0)))
+		return
+	_enter_stage(idx, -1, false)
+
+## Make a whole card/panel respond to left clicks (inner Buttons still take precedence).
+func _panel_click(panel: Control, cb: Callable) -> void:
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	panel.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			panel.accept_event()
+			cb.call()
+	)
+
+func _stat_card(caption: String, big: String, sub: String, accent: Color, frac: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := KQUi.style_flat(Color(0.048, 0.066, 0.11, 0.84), 15, 14.0, 12.0, Color(accent.r, accent.g, accent.b, 0.26), 1)
+	sb.border_width_top = 2
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.50)
+	KQUi.shadow(sb, Color(0, 0, 0, 0.26), 8, Vector2(0, 3))
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := KQUi.vbox(3)
+	p.add_child(v)
+	var cap_row := KQUi.hbox(6)
+	cap_row.add_child(KQUi.label("◆", 8, accent, false))
+	cap_row.add_child(KQUi.label(caption, 10, KQUi.C_MUTED, false, true))
+	v.add_child(cap_row)
+	v.add_child(KQUi.label(big, 25, accent, false, true, true))
+	var sl := KQUi.label(sub, 11, KQUi.C_MUTED, false)
+	sl.clip_text = true
+	v.add_child(sl)
+	v.add_child(KQUi.progress(frac * 100.0, 100.0, accent, 5.0))
+	KQUi.hover_lift(p, Color(accent.r, accent.g, accent.b, 0.50), Color(accent.r, accent.g, accent.b, 0.95), sb)
+	return p
+
+func _feature_card(num: String, title: String, desc: String, cta: String, accent: Color, cb: Callable) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := KQUi.style_flat(Color(0.048, 0.066, 0.11, 0.86), 16, 16.0, 14.0, Color(1, 1, 1, 0.11), 1)
+	sb.border_width_top = 2
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.45)
+	KQUi.shadow(sb, Color(0, 0, 0, 0.26), 9, Vector2(0, 4))
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	var v := KQUi.vbox(6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(v)
+	var top := KQUi.hbox(8)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var num_badge: PanelContainer = KQUi.badge_dot(num, accent, 32, 12)
+	num_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(num_badge)
+	top.add_child(KQUi.spacer(true))
+	top.add_child(KQUi.label("OPEN →", 9, Color(accent.r, accent.g, accent.b, 0.70), false, true))
+	v.add_child(top)
+	v.add_child(KQUi.label(title, 18, KQUi.C_TEXT, false, true, true))
+	var d := KQUi.label(desc, 12, KQUi.C_MUTED, true)
+	d.custom_minimum_size.y = 54
+	v.add_child(d)
+	v.add_child(KQUi.spacer(false))
+	var b := KQUi.link_button(cta, 13, accent)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(cb)
+	v.add_child(b)
+	KQUi.hover_lift(p, Color(accent.r, accent.g, accent.b, 0.45), Color(accent.r, accent.g, accent.b, 0.95), sb)
+	_panel_click(p, cb)
+	return p
+
+# ============================================================ modal shell
+func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.0, kicker_text: String = "") -> Dictionary:
+	KQUi.clear_children(overlay_host)
+	var dim := ColorRect.new()
+	dim.color = Color(0.008, 0.014, 0.026, 0.80)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay_host.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay_host.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(width, height)
+	var msb := KQUi.style_flat(Color("#0d1524"), 20, 24.0, 18.0, Color(1, 0.82, 0.52, 0.30), 1)
+	msb.border_width_top = 2
+	msb.border_color = Color(1, 0.82, 0.52, 0.55)
+	KQUi.shadow(msb, Color(0, 0, 0, 0.55), 24, Vector2(0, 10))
+	panel.add_theme_stylebox_override("panel", msb)
+	center.add_child(panel)
+	var rootv := KQUi.vbox(11)
+	panel.add_child(rootv)
+	var head_h := KQUi.hbox(9)
+	rootv.add_child(head_h)
+	if kicker_text != "":
+		var kp := KQUi.pill(kicker_text, KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.16), 11)
+		kp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		head_h.add_child(kp)
+	head_h.add_child(KQUi.spacer(true))
+	var close_btn := KQUi.button("关闭 ×", false, true, true)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_btn.pressed.connect(_modal_close)
+	head_h.add_child(close_btn)
+	var tl := KQUi.label(title_text, 23, KQUi.C_TEXT, true, true, true)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rootv.add_child(tl)
+	rootv.add_child(KQUi.ornament_rule(true, 2.0))
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rootv.add_child(sc)
+	var body := KQUi.vbox(10)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.custom_minimum_size.x = 10
+	sc.add_child(body)
+	var foot := KQUi.hbox(9)
+	rootv.add_child(foot)
+	return {"panel": panel, "body": body, "footer": foot, "scroll": sc, "title": tl}
+
+func _modal_close() -> void:
+	KQUi.clear_children(overlay_host)
+
+# ============================================================ tutorial
+func show_tutorial(from_launch: bool = false) -> void:
+	var tut: Dictionary = DataStore.crpg_tutorial()
+	if tut.is_empty():
+		tut = DataStore.tutorial()
+	var m: Dictionary = _modal_begin(str(tut.get("title", "第一次玩，照着 4 步走")), 860.0, 680.0, str(tut.get("kicker", "HOW TO PLAY · CRPG 冒险指南")))
+	var body: VBoxContainer = m.body
+	var lead: String = str(tut.get("lead", ""))
+	if lead != "":
+		body.add_child(KQUi.label(lead, 14, Color("#cfd6e2"), true))
+	var steps: Array = tut.get("steps", [])
+	for i in range(steps.size()):
+		var step: Dictionary = steps[i] if typeof(steps[i]) == TYPE_DICTIONARY else {"title": "Step %d" % (i + 1), "desc": str(steps[i])}
+		var row_p := PanelContainer.new()
+		var rsb := KQUi.style_flat(Color(0.026, 0.040, 0.070, 0.86), 13, 14.0, 11.0, Color(1, 0.78, 0.48, 0.20), 1)
+		rsb.border_width_left = 3
+		rsb.border_color = Color(1, 0.72, 0.38, 0.55)
+		row_p.add_theme_stylebox_override("panel", rsb)
+		row_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var rh := KQUi.hbox(12)
+		row_p.add_child(rh)
+		var num := KQUi.badge_dot(str(int(step.get("n", i + 1))), KQUi.C_ORANGE, 34, 14)
+		num.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		rh.add_child(num)
+		var rv := KQUi.vbox(3)
+		rh.add_child(rv)
+		rv.add_child(KQUi.label(str(step.get("t", step.get("title", ""))), 15.5, Color("#ffe4c4"), true, true, true))
+		rv.add_child(KQUi.label(str(step.get("d", step.get("desc", ""))), 13, KQUi.C_MUTED, true))
+		body.add_child(row_p)
+	var tip_text: String = str(tut.get("tip", ""))
+	if tip_text != "":
+		var tip_p := PanelContainer.new()
+		var tsb := KQUi.style_flat(Color(1, 0.75, 0.3, 0.08), 12, 14.0, 10.0, Color(1, 0.75, 0.35, 0.30), 1)
+		tip_p.add_theme_stylebox_override("panel", tsb)
+		tip_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tip_p.add_child(KQUi.label("◆ " + tip_text, 13, Color("#ffd9a0"), true))
+		body.add_child(tip_p)
+	var foot_text: String = str(tut.get("foot", ""))
+	if foot_text != "":
+		body.add_child(KQUi.label(foot_text, 12, KQUi.C_DIM, true))
+	var footer: HBoxContainer = m.footer
+	var cta := KQUi.button(str(tut.get("cta_primary", "进入五门广场 →")), true)
+	cta.custom_minimum_size = Vector2(190, 44)
+	cta.pressed.connect(func():
+		save["tutorial_seen"] = true
+		write_save()
+		_modal_close()
+		if current_screen == "launch" or current_screen != "adventure":
+			show_screen("adventure")
+		else:
+			_crpg_refresh_all()
+	)
+	footer.add_child(cta)
+	var cta_real := KQUi.button(str(tut.get("cta_real", "先逛 Real threads")), false)
+	cta_real.pressed.connect(func():
+		save["tutorial_seen"] = true
+		write_save()
+		_modal_close()
+		show_screen("real")
+	)
+	footer.add_child(cta_real)
+	footer.add_child(KQUi.spacer(true))
+	var close_b := KQUi.link_button(str(tut.get("cta_close", "知道了，我自己来")), 13, KQUi.C_MUTED)
+	close_b.pressed.connect(func():
+		save["tutorial_seen"] = true
+		write_save()
+		_modal_close()
+		if current_screen == "launch":
+			show_screen("adventure")
+		elif current_screen == "adventure":
+			_crpg_refresh_all()
+	)
+	footer.add_child(close_b)
+
+# ============================================================ persona modal
+func show_persona_modal() -> void:
+	var m: Dictionary = _modal_begin("虚拟学者人设", 760.0, 600.0, "PERSONA")
+	var body: VBoxContainer = m.body
+	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
+	var top := KQUi.hbox(14)
+	body.add_child(top)
+	top.add_child(_avatar_tex(str(save.get("avatar", "user_op")), 96))
+	var tv := KQUi.vbox(4)
+	top.add_child(tv)
+	tv.add_child(KQUi.label(str(save.user), 22, KQUi.C_TEXT, false, true))
+	tv.add_child(KQUi.label("Lv.%d · %s   |   Karma %d   |   连续 %d 天" % [int(lv.idx), str(lv.title), int(save.karma), int(save.streak)], 13, KQUi.C_MUTED, false))
+	tv.add_child(KQUi.label("已掌握 %d/5 关 · 单词卡片 %d 张 · 徽章 %d/12" % [_mastered_count(), save.word_cards.size(), save.get("badges", []).size()], 13, KQUi.C_MUTED, false))
+	tv.add_child(KQUi.progress(_level_frac() * 100.0, 100.0, KQUi.C_ORANGE, 6.0))
+
+	body.add_child(KQUi.label("选择你的卡通头像（全部为猫学者头像）", 14, KQUi.C_TEXT, false, true))
+	var avatar_keys: Array = []
+	var avatars: Dictionary = DataStore.game.get("assets", {}).get("avatars", {})
+	for k in avatars.keys():
+		avatar_keys.append(str(k))
+	if avatar_keys.is_empty():
+		avatar_keys = ["user_op", "npc_historian", "npc_mod", "npc_everyday", "npc_teacher", "npc_memeuser"]
+	var grid := KQUi.hflow(10, 10)
+	body.add_child(grid)
+	var av_buttons: Array = []
+	for k in avatar_keys:
+		var ab := Button.new()
+		ab.focus_mode = Control.FOCUS_NONE
+		ab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		ab.custom_minimum_size = Vector2(82, 82)
+		ab.icon = load(DataStore.avatar_path(k))
+		ab.expand_icon = true
+		ab.add_theme_constant_override("icon_max_width", 62)
+		ab.tooltip_text = k
+		var selected: bool = k == str(save.get("avatar", "user_op"))
+		ab.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 1, 1, 0.05), 14, 6.0, 6.0, Color(1, 0.55, 0.28, 0.75) if selected else KQUi.C_BORDER, 2 if selected else 1))
+		ab.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 1, 1, 0.10), 14, 6.0, 6.0, Color(1, 0.55, 0.28, 0.6), 2))
+		ab.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(1, 1, 1, 0.14), 14, 6.0, 6.0, Color(1, 0.55, 0.28, 0.9), 2))
+		ab.pressed.connect(func():
+			save["avatar"] = k
+			write_save()
+			refresh_header()
+			show_persona_modal()
+			if current_screen == "launch":
+				show_screen("launch")
+			elif current_screen == "home":
+				_modal_close()
+				show_screen("home")
+		)
+		grid.add_child(ab)
+		av_buttons.append(ab)
+
+	body.add_child(KQUi.label("用户名", 14, KQUi.C_TEXT, false, true))
+	var name_row := KQUi.hbox(9)
+	body.add_child(name_row)
+	var le := KQUi.line_edit("输入你的 Reddit 用户名，例如 u/quill_novice", 320.0)
+	le.text = str(save.get("user", "u/quill_novice"))
+	le.max_length = 28
+	name_row.add_child(le)
+	var save_name := KQUi.button("保存名字", false, true)
+	save_name.pressed.connect(func():
+		var v: String = le.text.strip_edges()
+		if v.length() < 2:
+			show_toast("用户名至少 2 个字符。")
+			return
+		if not v.begins_with("u/"):
+			v = "u/" + v
+		save["user"] = v
+		write_save()
+		refresh_header()
+		show_toast("用户名已保存：" + v)
+	)
+	name_row.add_child(save_name)
+	body.add_child(KQUi.line_sep())
+	body.add_child(KQUi.label("存档位置（便携模式，放在 exe 同目录 / 工程 .cache）：\n%s" % save_path, 12, KQUi.C_DIM, true))
+
+	var footer: HBoxContainer = m.footer
+	var done := KQUi.button("完成", true)
+	done.pressed.connect(func():
+		_modal_close()
+		if current_screen != "launch":
+			show_screen(current_screen)
+	)
+	footer.add_child(done)
+	footer.add_child(KQUi.spacer(true))
+	var reset_b := KQUi.button("重置存档…", false, true, true)
+	reset_b.add_theme_color_override("font_color", Color("#ff9a9a"))
+	reset_b.pressed.connect(_confirm_reset_modal)
+	footer.add_child(reset_b)
+
+func _confirm_reset_modal() -> void:
+	var m: Dictionary = _modal_begin("重置存档？", 520.0, 300.0, "RESET")
+	var body: VBoxContainer = m.body
+	body.add_child(KQUi.label("这会清空 Karma、关卡成绩、单词卡片、徽章和草稿，且无法恢复。", 14, KQUi.C_TEXT, true))
+	body.add_child(KQUi.label("如果你的存档在 D 盘工程/ exe 同目录，重置后也会覆盖原存档文件。", 12, KQUi.C_MUTED, true))
+	var footer: HBoxContainer = m.footer
+	var yes := KQUi.button("确认重置", true)
+	yes.pressed.connect(func():
+		save = _default_save()
+		write_save()
+		refresh_header()
+		_modal_close()
+		show_screen("home")
+		show_toast("存档已重置。")
+	)
+	footer.add_child(yes)
+	var no := KQUi.button("取消", false)
+	no.pressed.connect(_modal_close)
+	footer.add_child(no)
+
+# ============================================================ CLI test hooks
+func _apply_cli_flags() -> void:
+	var target: String = ""
+	var extra: String = ""
+	var post_id: String = ""
+	var real_demo: bool = false
+	var npc_id: String = ""
+	var walk_arg: String = ""
+	var pickup_arg: String = ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--screen="):
+			target = a.substr(9)
+		elif a.begins_with("--tab="):
+			extra = a.substr(6)
+		elif a.begins_with("--post="):
+			post_id = a.substr(7)
+		elif a.begins_with("--realpost="):
+			real_demo = a.substr(11) == "1"
+		elif a.begins_with("--q="):
+			real_query = a.substr(4)
+		elif a.begins_with("--source="):
+			real_source_idx = int(a.substr(9))
+		elif a.begins_with("--topic="):
+			real_topic_idx = int(a.substr(8))
+		elif a.begins_with("--npc="):
+			npc_id = a.substr(6)
+		elif a.begins_with("--walk="):
+			walk_arg = a.substr(7)
+		elif a.begins_with("--pickup="):
+			pickup_arg = a.substr(9)
+	if target == "":
+		return
+	await get_tree().process_frame
+	match target:
+		"adventure":
+			show_screen("adventure")
+			if npc_id != "":
+				await get_tree().process_frame
+				if crpg_world != null:
+					crpg_world.warp_to_npc(npc_id, 1.25)
+				_crpg_open_dialogue(npc_id, true)
+			elif walk_arg != "":
+				var wp: PackedStringArray = walk_arg.split(",")
+				if wp.size() == 2 and crpg_world != null:
+					await get_tree().process_frame
+					crpg_world.walk_to(Vector2(float(wp[0]), float(wp[1])))
+			elif pickup_arg != "":
+				await get_tree().process_frame
+				_on_crpg_pickup(pickup_arg)
+		"settings":
+			show_screen("home")
+			await get_tree().process_frame
+			show_settings_modal()
+		"home", "campaign", "archive", "real", "launch":
+			if target == "archive" and extra != "":
+				archive_tab = extra
+			if target == "real":
+				show_screen("real")
+				if real_demo and not DataStore.real_items.is_empty():
+					var demo_item: Dictionary = DataStore.real_items[0]
+					if real_source_idx == 1:
+						for it in DataStore.real_items:
+							if str(it.get("source", "")) == "Reddit":
+								demo_item = it
+								break
+					elif real_source_idx == 2:
+						for it in DataStore.real_items:
+							if str(it.get("source", "")) == "Bluesky" and str(it.get("body", "")) != "":
+								demo_item = it
+								break
+					show_real_modal(demo_item)
+			else:
+				show_screen(target)
+				if target == "archive" and post_id != "":
+					await get_tree().process_frame
+					show_post_modal(post_id)
+		"studio":
+			active_stage_idx = 0
+			studio_thread_idx = 0
+			show_screen("studio", {"stage": 0})
+			if extra == "demo":
+				_demo_fill_text()
+		"tutorial":
+			show_tutorial()
+		"persona":
+			show_persona_modal()
+		"result":
+			active_stage_idx = 0
+			studio_thread_idx = 0
+			show_screen("studio", {"stage": 0})
+			_demo_fill_text()
+			await get_tree().process_frame
+			_submit_studio()
+		"rules":
+			show_stage_modal(0)
+
+func _demo_fill_text() -> void:
+	var demo: String = "Medieval towns were not simply filthy rivers of sewage. Their sanitation was uneven, but it was organised. In Norwich, court rolls and civic records show that local authorities fined residents for dumping waste into streets and gutters, and appointed men to inspect them.\n\nWaste was largely driven by the need to keep streets passable and water clean. Cesspits and latrines were common in wealthier households, while poorer families used public latrines or open gutters. In the aftermath of the Black Death, towns like London passed stricter ordinances against throwing refuse into rivers because public health fears were rising.\n\nSo the popular image is exaggerated: medieval towns had real sanitation problems, but they also produced rules, inspectors and repairs. The evidence suggests that waste management was a practical concern long before modern sewage systems."
+	if editor_ref != null:
+		editor_ref.text = demo
+		_on_editor_changed()
+	elif studio_text == "":
+		studio_text = demo
+		if current_screen == "studio":
+			_build_studio({"stage": active_stage_idx})
+			if editor_ref != null:
+				editor_ref.text = demo
+				_on_editor_changed()
+
+# ============================================================ CRPG adventure (五门广场)
+func _connect_crpg_world() -> void:
+	if crpg_world == null:
+		return
+	crpg_world.npc_interact_requested.connect(_on_crpg_npc_interact)
+	crpg_world.pickup_reached.connect(_on_crpg_pickup)
+	crpg_world.ground_clicked.connect(_on_crpg_ground_clicked)
+	crpg_world.hover_changed.connect(_on_crpg_hover_changed)
+	crpg_world.hover_cleared.connect(_on_crpg_hover_cleared)
+
+func _crpg_dict() -> Dictionary:
+	if not save.has("crpg") or typeof(save["crpg"]) != TYPE_DICTIONARY:
+		save["crpg"] = {"met": [], "claimed": {}, "pages": {}}
+	var c: Dictionary = save["crpg"]
+	if typeof(c.get("met")) != TYPE_ARRAY:
+		c["met"] = []
+	if typeof(c.get("claimed")) != TYPE_DICTIONARY:
+		c["claimed"] = {}
+	if typeof(c.get("pages")) != TYPE_DICTIONARY:
+		c["pages"] = {}
+	return c
+
+func _crpg_stage_idx_for_npc(npc_id: String) -> int:
+	var npc: Dictionary = DataStore.crpg_npc(npc_id)
+	var sid: String = str(npc.get("stage", ""))
+	var camp: Array = DataStore.campaign()
+	for i in range(camp.size()):
+		if str(camp[i].get("id", "")) == sid:
+			return i
+	return -1
+
+func _crpg_npc_for_stage(idx: int) -> Dictionary:
+	var camp: Array = DataStore.campaign()
+	if idx < 0 or idx >= camp.size():
+		return {}
+	return DataStore.crpg_npc_by_stage(str(camp[idx].get("id", "")))
+
+func _crpg_stage_state(idx: int) -> String:
+	var camp: Array = DataStore.campaign()
+	if idx < 0 or idx >= camp.size():
+		return "locked"
+	var rec: Dictionary = _stage_rec(idx)
+	var mastered: bool = bool(rec.get("mastered", false))
+	var claimed: bool = bool(_crpg_dict()["claimed"].get(str(idx), false))
+	if mastered:
+		return "claimed" if claimed else "ready"
+	if not _stage_unlocked(camp[idx]):
+		return "locked"
+	if int(rec.get("attempts", 0)) > 0:
+		return "active"
+	return "available"
+
+func _crpg_any_unclaimed_stage() -> int:
+	for i in range(DataStore.campaign().size()):
+		if _crpg_stage_state(i) == "ready":
+			return i
+	return -1
+
+func _go_adventure_smart() -> void:
+	var prev: String = current_screen
+	show_screen("adventure")
+	if prev == "adventure" and crpg_world != null:
+		pass
+	var idx: int = _crpg_any_unclaimed_stage()
+	if idx >= 0 and current_screen == "adventure":
+		_crpg_go_to_claim(idx)
+
+func _crpg_go_to_claim(idx: int) -> void:
+	var npc: Dictionary = _crpg_npc_for_stage(idx)
+	if npc.is_empty() or crpg_world == null:
+		return
+	var nid: String = str(npc.get("id", ""))
+	crpg_world.warp_to_npc(nid, 1.25)
+	_crpg_open_dialogue(nid)
+
+func _crpg_go_camp_for_stage(idx: int) -> void:
+	show_screen("adventure")
+	_crpg_go_to_claim(idx)
+
+func _crpg_shadow(l: Label, alpha: float = 0.85) -> Label:
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, alpha))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_constant_override("shadow_outline_size", 2)
+	return l
+
+func _crpg_bar_btn(text: String, primary: bool, cb: Callable) -> Button:
+	var b: Button = KQUi.button(text, primary, true, false)
+	b.add_theme_font_size_override("font_size", 13)
+	b.custom_minimum_size = Vector2(86, 40)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(cb)
+	return b
+
+func _build_adventure() -> void:
+	KQUi.clear_children(screen_host)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_host.add_child(root)
+	crpg_hud_root = root
+
+	# Bottom cinematic shade so the HUD & dialogue read well over the 3D plaza
+	var bot_shade := _gradient_rect(Color(0.01, 0.015, 0.03, 0.0), Color(0.01, 0.015, 0.03, 0.20), Color(0.01, 0.015, 0.03, 0.68), false)
+	bot_shade.anchor_left = 0.0
+	bot_shade.anchor_right = 1.0
+	bot_shade.anchor_top = 1.0
+	bot_shade.anchor_bottom = 1.0
+	bot_shade.offset_top = -176.0
+	bot_shade.offset_bottom = 0.0
+	root.add_child(bot_shade)
+
+	# ---------------- top-left: character plate
+	var plate := KQFiligree.new()
+	plate.accent = Color("#f0c27a")
+	plate.offset_left = 20.0
+	plate.offset_top = 76.0
+	plate.offset_right = 376.0
+	plate.offset_bottom = 188.0
+	var psb := KQUi.style_flat(Color(0.022, 0.034, 0.060, 0.90), 16, 14.0, 10.0, Color(1, 0.82, 0.52, 0.30), 1)
+	KQUi.shadow(psb, Color(0, 0, 0, 0.42), 14, Vector2(0, 5))
+	plate.add_theme_stylebox_override("panel", psb)
+	root.add_child(plate)
+	var ph := KQUi.hbox(12)
+	plate.add_child(ph)
+	var av_p := PanelContainer.new()
+	av_p.add_theme_stylebox_override("panel", KQUi.style_flat(Color(1, 0.55, 0.25, 0.18), 22, 3.0, 3.0, Color(1, 0.78, 0.48, 0.78), 2))
+	av_p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	av_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crpg_plate_avatar_tex = _avatar_tex(str(save.get("avatar", "user_op")), 72)
+	av_p.add_child(crpg_plate_avatar_tex)
+	ph.add_child(av_p)
+	var pv := KQUi.vbox(3)
+	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph.add_child(pv)
+	var ptop := KQUi.hbox(6)
+	ptop.add_child(KQUi.label("◆", 9, Color("#ffc57d"), false))
+	crpg_plate_name_lbl = KQUi.label(str(save.get("user", "u/quill_novice")), 16, Color("#ffe6cb"), false, true, true)
+	crpg_plate_name_lbl.clip_text = true
+	crpg_plate_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ptop.add_child(crpg_plate_name_lbl)
+	crpg_plate_lv = KQUi.label("Lv.0", 14, Color("#ffc57d"), false, true, true)
+	ptop.add_child(crpg_plate_lv)
+	pv.add_child(ptop)
+	var pstats := KQUi.hbox(8)
+	crpg_plate_karma = KQUi.label("Karma 0", 12, Color("#ffcf87"), false, true)
+	crpg_plate_coins = KQUi.label("墨币 0", 12, Color("#ffe08a"), false, true)
+	crpg_plate_xp = KQUi.label("灵感 0", 12, Color("#8ec8ff"), false, true)
+	pstats.add_child(crpg_plate_karma)
+	pstats.add_child(crpg_plate_coins)
+	pstats.add_child(crpg_plate_xp)
+	pv.add_child(pstats)
+	crpg_plate_bar = KQUi.progress(0.0, 100.0, Color("#ffb25c"), 5.0)
+	pv.add_child(crpg_plate_bar)
+
+	# ---------------- top-right: quest tracker
+	var tr := KQFiligree.new()
+	tr.accent = Color("#f0c27a")
+	tr.anchor_left = 1.0
+	tr.anchor_right = 1.0
+	tr.offset_left = -352.0
+	tr.offset_right = -20.0
+	tr.offset_top = 76.0
+	tr.offset_bottom = 388.0
+	var tsb := KQUi.style_flat(Color(0.022, 0.034, 0.060, 0.90), 16, 14.0, 11.0, Color(1, 0.82, 0.52, 0.28), 1)
+	KQUi.shadow(tsb, Color(0, 0, 0, 0.42), 14, Vector2(0, 5))
+	tr.add_theme_stylebox_override("panel", tsb)
+	root.add_child(tr)
+	var tv := KQUi.vbox(5)
+	tr.add_child(tv)
+	var th := KQUi.hbox(6)
+	th.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
+	th.add_child(KQUi.label("冒险手册", 16.5, Color("#ffe2c2"), false, true, true))
+	th.add_child(KQUi.spacer(true))
+	crpg_pages_lbl = KQUi.label("书页 0/5", 11.5, Color("#ffd98f"), false, true)
+	th.add_child(crpg_pages_lbl)
+	tv.add_child(th)
+	var tsub := KQUi.label("点击条目，学者猫自动走向该守望者", 10.5, KQUi.C_MUTED, false, true)
+	tv.add_child(tsub)
+	crpg_tracker_box = KQUi.vbox(5)
+	tv.add_child(crpg_tracker_box)
+
+	# ---------------- right: minimap
+	crpg_minimap = KQCrpgMinimap.new()
+	crpg_minimap.anchor_left = 1.0
+	crpg_minimap.anchor_right = 1.0
+	crpg_minimap.offset_left = -198.0
+	crpg_minimap.offset_right = -20.0
+	crpg_minimap.offset_top = 398.0
+	crpg_minimap.offset_bottom = 576.0
+	root.add_child(crpg_minimap)
+	crpg_minimap.map_clicked.connect(_on_crpg_minimap_click)
+	crpg_minimap.npc_clicked.connect(_on_crpg_minimap_npc)
+	var mm_cap := _crpg_shadow(KQUi.label("左键小地图：点地移动 · 点菱形找守望者", 10.5, Color(0.88, 0.82, 0.70, 0.86), false))
+	mm_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	mm_cap.anchor_left = 1.0
+	mm_cap.anchor_right = 1.0
+	mm_cap.offset_left = -320.0
+	mm_cap.offset_right = -22.0
+	mm_cap.offset_top = 580.0
+	mm_cap.offset_bottom = 598.0
+	root.add_child(mm_cap)
+
+	# ---------------- top-center: area title + hint
+	var ah := KQUi.vbox(1)
+	ah.anchor_left = 0.5
+	ah.anchor_right = 0.5
+	ah.offset_left = -190.0
+	ah.offset_right = 190.0
+	ah.offset_top = 73.0
+	ah.offset_bottom = 124.0
+	ah.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(ah)
+	var area_t := _crpg_shadow(KQUi.label(str(DataStore.crpg_hud().get("area", "五门广场 · CROSSROADS OF FIVE GATES")), 12.5, Color("#ffe0b6"), false, true, true), 0.95)
+	area_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ah.add_child(area_t)
+	var rule2 := KQUi.ornament_rule(true, 1.5)
+	rule2.custom_minimum_size.x = 210.0
+	rule2.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ah.add_child(rule2)
+	var hint_l := _crpg_shadow(KQUi.label(str(DataStore.crpg_hud().get("hint", "左键点地面移动 · 左键点学者猫交谈 · 点金色书页拾取")), 11, Color("#e4e9f3"), true), 0.95)
+	hint_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ah.add_child(hint_l)
+
+	# ---------------- bottom: action bar
+	var bar := KQFiligree.new()
+	bar.accent = Color("#f0c27a")
+	bar.anchor_left = 0.5
+	bar.anchor_right = 0.5
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_left = -340.0
+	bar.offset_right = 340.0
+	bar.offset_top = -88.0
+	bar.offset_bottom = -14.0
+	var bsb := KQUi.style_flat(Color(0.022, 0.034, 0.060, 0.92), 18, 12.0, 10.0, Color(1, 0.82, 0.52, 0.30), 1)
+	KQUi.shadow(bsb, Color(0, 0, 0, 0.46), 16, Vector2(0, 5))
+	bar.add_theme_stylebox_override("panel", bsb)
+	root.add_child(bar)
+	var bh := KQUi.hbox(6)
+	bh.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_child(bh)
+	crpg_btn_studio = _crpg_bar_btn("写作台", true, _crpg_enter_studio_from_hud)
+	crpg_btn_studio.tooltip_text = "打开写作台，开始当前委托"
+	bh.add_child(crpg_btn_studio)
+	crpg_btn_archive = _crpg_bar_btn("档案室", false, func(): show_screen("archive"))
+	bh.add_child(crpg_btn_archive)
+	crpg_btn_real = _crpg_bar_btn("原帖库", false, func(): show_screen("real"))
+	bh.add_child(crpg_btn_real)
+	bh.add_child(_crpg_bar_btn("人设", false, show_persona_modal))
+	bh.add_child(_crpg_bar_btn("指南", false, func(): show_tutorial()))
+	bh.add_child(_crpg_bar_btn("画质", false, show_settings_modal))
+
+	# ---------------- dialogue panel (hidden until a scholar cat is clicked)
+	crpg_dialog = KQFiligree.new()
+	crpg_dialog.accent = Color("#f0c27a")
+	crpg_dialog.anchor_left = 0.5
+	crpg_dialog.anchor_right = 0.5
+	crpg_dialog.anchor_top = 1.0
+	crpg_dialog.anchor_bottom = 1.0
+	crpg_dialog.offset_left = -490.0
+	crpg_dialog.offset_right = 490.0
+	crpg_dialog.offset_top = -436.0
+	crpg_dialog.offset_bottom = -100.0
+	var dsb := KQUi.style_flat(Color(0.018, 0.026, 0.044, 0.955), 18, 18.0, 14.0, Color(1, 0.82, 0.52, 0.38), 1)
+	KQUi.shadow(dsb, Color(0, 0, 0, 0.55), 22, Vector2(0, 8))
+	crpg_dialog.add_theme_stylebox_override("panel", dsb)
+	crpg_dialog.visible = false
+	root.add_child(crpg_dialog)
+	# KQFiligree._ready() forces IGNORE for decorative frames; the dialogue panel must swallow world clicks.
+	crpg_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	# ---------------- hover tooltip (follows the mouse)
+	crpg_tooltip = PanelContainer.new()
+	var tip_sb := KQUi.style_flat(Color(0.02, 0.03, 0.05, 0.95), 10, 11.0, 6.0, Color(1, 0.82, 0.52, 0.45), 1)
+	KQUi.shadow(tip_sb, Color(0, 0, 0, 0.42), 8, Vector2(0, 3))
+	crpg_tooltip.add_theme_stylebox_override("panel", tip_sb)
+	crpg_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crpg_tooltip.visible = false
+	root.add_child(crpg_tooltip)
+	var tip_h := KQUi.hbox(6)
+	crpg_tooltip.add_child(tip_h)
+	crpg_tooltip_icon = KQUi.label("◆", 11, Color("#ffd15a"), false)
+	tip_h.add_child(crpg_tooltip_icon)
+	crpg_tooltip_lbl = KQUi.label("", 12.5, Color("#f6e7d0"), false, true)
+	tip_h.add_child(crpg_tooltip_lbl)
+
+	# ---------------- reward banner (top center, transient)
+	crpg_reward_banner = KQFiligree.new()
+	crpg_reward_banner.accent = Color("#ffd15a")
+	crpg_reward_banner.anchor_left = 0.5
+	crpg_reward_banner.anchor_right = 0.5
+	crpg_reward_banner.offset_left = -215.0
+	crpg_reward_banner.offset_right = 215.0
+	crpg_reward_banner.offset_top = 128.0
+	crpg_reward_banner.offset_bottom = 230.0
+	var rsb := KQUi.style_flat(Color(0.035, 0.028, 0.018, 0.95), 16, 14.0, 9.0, Color(1, 0.82, 0.42, 0.55), 1)
+	KQUi.shadow(rsb, Color(1, 0.55, 0.2, 0.22), 16, Vector2(0, 5))
+	crpg_reward_banner.add_theme_stylebox_override("panel", rsb)
+	crpg_reward_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crpg_reward_banner.visible = false
+	root.add_child(crpg_reward_banner)
+	crpg_reward_box = KQUi.vbox(4)
+	crpg_reward_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crpg_reward_banner.add_child(crpg_reward_box)
+
+	# ---------------- enter the 3D world + sync state
+	if crpg_world != null:
+		var cam = null
+		if scene3d != null and scene3d.has_method("get_camera"):
+			cam = scene3d.get_camera()
+		crpg_world.enter(scene3d, cam)
+	_crpg_sync_world_state()
+	_crpg_refresh_plate()
+	_crpg_refresh_tracker()
+	_crpg_refresh_minimap()
+
+func _crpg_sync_world_state() -> void:
+	if crpg_world == null:
+		return
+	var states: Dictionary = {}
+	for i in range(DataStore.campaign().size()):
+		var npc: Dictionary = _crpg_npc_for_stage(i)
+		if npc.is_empty():
+			continue
+		states[str(npc.get("id", ""))] = _crpg_stage_state(i)
+	crpg_world.set_npc_states(states)
+	crpg_world.set_pickups_taken(_crpg_dict()["pages"])
+
+func _crpg_refresh_all() -> void:
+	if current_screen != "adventure":
+		return
+	_crpg_sync_world_state()
+	_crpg_refresh_plate()
+	_crpg_refresh_tracker()
+	_crpg_refresh_minimap()
+	if crpg_dialog_open:
+		_crpg_render_dialogue()
+
+func _crpg_refresh_plate() -> void:
+	if crpg_plate_karma == null:
+		return
+	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
+	if crpg_plate_name_lbl != null:
+		crpg_plate_name_lbl.text = str(save.get("user", "u/quill_novice"))
+	if crpg_plate_lv != null:
+		crpg_plate_lv.text = "Lv.%d · %s" % [int(lv.get("idx", 0)), str(lv.get("title", "新手"))]
+	crpg_plate_karma.text = "Karma %d" % int(save.get("karma", 0))
+	crpg_plate_coins.text = "墨币 %d" % int(save.get("coins", 0))
+	crpg_plate_xp.text = "灵感 %d" % int(save.get("xp", 0))
+	if crpg_plate_bar != null:
+		crpg_plate_bar.value = _level_frac() * 100.0
+	if crpg_plate_avatar_tex != null:
+		var p: String = DataStore.avatar_path(str(save.get("avatar", "user_op")))
+		if ResourceLoader.exists(p):
+			crpg_plate_avatar_tex.texture = load(p)
+
+func _crpg_refresh_tracker() -> void:
+	if crpg_tracker_box == null:
+		return
+	KQUi.clear_children(crpg_tracker_box)
+	var pages: Dictionary = _crpg_dict()["pages"]
+	if crpg_pages_lbl != null:
+		var got: int = 0
+		for k in pages.keys():
+			if bool(pages[k]):
+				got += 1
+		crpg_pages_lbl.text = "书页 %d / 5" % got
+	var rw: Dictionary = DataStore.crpg_rewards()
+	for i in range(DataStore.campaign().size()):
+		var st: Dictionary = DataStore.campaign()[i]
+		var npc: Dictionary = _crpg_npc_for_stage(i)
+		var state: String = _crpg_stage_state(i)
+		var rec: Dictionary = _stage_rec(i)
+		var ncol: Color = Color(str(npc.get("color", "#ff8a3d")))
+		var accent: Color = ncol if state != "locked" else Color("#7d8798")
+		var row := PanelContainer.new()
+		var rsb := KQUi.style_flat(Color(0.03, 0.045, 0.075, 0.86), 10, 9.0, 4.0, Color(accent.r, accent.g, accent.b, 0.34), 1)
+		rsb.border_width_left = 3
+		rsb.border_color = Color(accent.r, accent.g, accent.b, 0.72)
+		row.add_theme_stylebox_override("panel", rsb)
+		row.custom_minimum_size.y = 42
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var rh := KQUi.hbox(8)
+		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(rh)
+		var badge: PanelContainer = KQUi.badge_dot(str(i + 1), accent, 24.0, 11)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(badge)
+		var rv := KQUi.vbox(0)
+		rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(rv)
+		var tcol: Color = KQUi.C_TEXT if state != "locked" else Color(0.62, 0.66, 0.74)
+		var rname := KQUi.label(str(st.get("short", st.get("name", ""))), 12.5, tcol, false, true, true)
+		rname.clip_text = true
+		rv.add_child(rname)
+		var sub: String = ""
+		match state:
+			"locked":
+				sub = "未解锁 · 需要 Karma %d" % int(st.get("unlockAt", 0))
+			"available":
+				sub = "可接委托 · 去%s" % str(npc.get("title", "守望者"))
+			"active":
+				sub = "进行中 · 最佳 %d 分" % int(rec.get("best", 0))
+			"ready":
+				sub = "可领奖励 · +%d Karma" % int(rw.get("quest_karma", 15))
+			"claimed":
+				sub = "已完成 · 奖励已领取"
+		var sl := KQUi.label(sub, 10.5, (Color("#ffd98f") if state == "ready" else KQUi.C_MUTED), false)
+		sl.clip_text = true
+		rv.add_child(sl)
+		var glyph: String = "→"
+		var gcol: Color = accent
+		match state:
+			"locked":
+				glyph = "锁"
+				gcol = Color("#7d8798")
+			"available":
+				glyph = "!"
+			"active":
+				glyph = "→"
+				gcol = Color("#8ec8ff")
+			"ready":
+				glyph = "!"
+				gcol = Color("#ffd15a")
+			"claimed":
+				glyph = "✓"
+				gcol = Color("#7fe3b0")
+		var gl := KQUi.label(glyph, 15, gcol, false, true)
+		gl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rh.add_child(gl)
+		KQUi.hover_lift(row, Color(accent.r, accent.g, accent.b, 0.34), Color(accent.r, accent.g, accent.b, 0.95), rsb, 1.03)
+		_panel_click(row, func(): _crpg_track_click(i))
+		crpg_tracker_box.add_child(row)
+
+func _crpg_refresh_minimap() -> void:
+	if crpg_minimap == null:
+		return
+	var npcs: Array = []
+	for i in range(DataStore.campaign().size()):
+		var npc: Dictionary = _crpg_npc_for_stage(i)
+		if npc.is_empty():
+			continue
+		var p: Array = npc.get("pos", [0.0, 0.0])
+		npcs.append({"pos": Vector2(float(p[0]), float(p[1])), "color": Color(str(npc.get("color", "#ff8a3d"))), "state": _crpg_stage_state(i)})
+	crpg_minimap.npcs = npcs
+	var portals: Array = []
+	for i in range(mini(DataStore.campaign().size(), CRPG_PORTAL_POS.size())):
+		var st: Dictionary = DataStore.campaign()[i]
+		var pp: Array = CRPG_PORTAL_POS[i]
+		portals.append({"pos": Vector2(float(pp[0]), float(pp[1])), "color": _sub_color(str(st.get("id", "")))})
+	crpg_minimap.portals = portals
+	var pks: Array = []
+	var pages: Dictionary = _crpg_dict()["pages"]
+	for pk in DataStore.crpg_world().get("pickups", []):
+		var p2: Array = pk.get("pos", [0.0, 0.0])
+		pks.append({"pos": Vector2(float(p2[0]), float(p2[1])), "taken": bool(pages.get(str(pk.get("id", "")), false))})
+	crpg_minimap.pickups = pks
+	crpg_minimap.queue_redraw()
+
+func _crpg_show_reward(title: String, detail: String, items: Array) -> void:
+	if crpg_reward_banner == null or crpg_reward_box == null:
+		return
+	KQUi.clear_children(crpg_reward_box)
+	var th := KQUi.hbox(6)
+	th.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
+	th.add_child(KQUi.label(title, 16, Color("#ffe4bd"), false, true, true))
+	crpg_reward_box.add_child(th)
+	if detail != "":
+		var dl := KQUi.label(detail, 11.5, Color("#cfd4df"), true)
+		dl.clip_text = true
+		crpg_reward_box.add_child(dl)
+	var flow := KQUi.hflow(5, 5)
+	for it in items:
+		flow.add_child(KQUi.pill(str(it[0]), Color(str(it[1])), Color(1, 1, 1, 0.07), 11))
+	crpg_reward_box.add_child(flow)
+	crpg_reward_banner.visible = true
+	crpg_reward_banner.modulate.a = 0.0
+	crpg_reward_time = 3.4
+	var tw: Tween = crpg_reward_banner.create_tween()
+	tw.tween_property(crpg_reward_banner, "modulate:a", 1.0, 0.18)
+
+func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail: String, refresh_ui: bool = true) -> Array:
+	save["karma"] = int(save.get("karma", 0)) + karma
+	save["coins"] = int(save.get("coins", 0)) + coins
+	save["xp"] = int(save.get("xp", 0)) + xp
+	var new_badges: Array = _check_badges()
+	write_save()
+	refresh_header()
+	var items: Array = []
+	if karma > 0:
+		items.append(["+%d Karma" % karma, "#ffc57d"])
+	if coins > 0:
+		items.append(["+%d 墨币" % coins, "#ffe08a"])
+	if xp > 0:
+		items.append(["+%d 灵感" % xp, "#8ec8ff"])
+	for nb in new_badges:
+		items.append(["★ 新徽章 · " + str(nb.get("name", "")), "#ffd15a"])
+	if current_screen == "adventure":
+		_crpg_show_reward(title, detail, items)
+		if refresh_ui:
+			_crpg_refresh_all()
+	return new_badges
+
+func _crpg_state_pill(state: String) -> PanelContainer:
+	match state:
+		"locked":
+			return KQUi.pill("未解锁", Color("#c2cad8"), Color(1, 1, 1, 0.07), 11)
+		"available":
+			return KQUi.pill("可接委托", Color("#bcd6ff"), Color(0.35, 0.6, 1.0, 0.16), 11)
+		"active":
+			return KQUi.pill("进行中", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.15), 11)
+		"ready":
+			return KQUi.pill("可领奖励", Color("#2a1608"), Color("#ffc857"), 11)
+		"claimed":
+			return KQUi.pill("已完成", Color("#c8f2de"), Color(0.3, 0.8, 0.55, 0.15), 11)
+	return KQUi.pill(state, KQUi.C_TEXT, Color(1, 1, 1, 0.08), 11)
+
+func _crpg_dialogue_text(npc: Dictionary, idx: int, state: String, rec: Dictionary) -> String:
+	var base: String = ""
+	if state == "locked":
+		var need: int = int(DataStore.campaign()[idx].get("unlockAt", 0))
+		var cur: int = int(save.get("karma", 0))
+		base = str(npc.get("greet_locked", "")) + "\n\n解锁条件：Karma ≥ %d（当前 %d，还差 %d）。" % [need, cur, maxi(0, need - cur)]
+	elif state == "ready":
+		base = str(npc.get("greet_ready", npc.get("greet", "")))
+	elif state == "claimed":
+		base = str(npc.get("greet_claimed", npc.get("greet", "")))
+	elif int(rec.get("attempts", 0)) > 0:
+		base = str(npc.get("greet_active", npc.get("greet", "")))
+	else:
+		base = str(npc.get("greet", ""))
+	if crpg_dialog_extra != "":
+		base += "\n\n" + crpg_dialog_extra
+	return base
+
+func _crpg_add_choice(parent: VBoxContainer, text: String, primary: bool, cb: Callable) -> void:
+	var b: Button = KQUi.button(text, primary, true, false)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(0, 34)
+	b.add_theme_font_size_override("font_size", 13)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(cb)
+	parent.add_child(b)
+
+func _crpg_render_dialogue() -> void:
+	if crpg_dialog == null:
+		return
+	KQUi.clear_children(crpg_dialog)
+	var npc: Dictionary = DataStore.crpg_npc(crpg_dialog_npc)
+	if npc.is_empty():
+		return
+	var idx: int = _crpg_stage_idx_for_npc(crpg_dialog_npc)
+	if idx < 0:
+		return
+	var st: Dictionary = DataStore.campaign()[idx]
+	var state: String = _crpg_stage_state(idx)
+	var rec: Dictionary = _stage_rec(idx)
+	var ncol: Color = Color(str(npc.get("color", "#ff8a3d")))
+	var h := KQUi.hbox(16)
+	crpg_dialog.add_child(h)
+	# portrait column
+	var pcol := KQUi.vbox(6)
+	pcol.custom_minimum_size.x = 122
+	h.add_child(pcol)
+	var av_p := PanelContainer.new()
+	var av_sb := KQUi.style_flat(Color(ncol.r * 0.22, ncol.g * 0.22, ncol.b * 0.22, 0.88), 24, 3.0, 3.0, Color(ncol.r, ncol.g, ncol.b, 0.85), 2)
+	KQUi.shadow(av_sb, Color(0, 0, 0, 0.42), 10, Vector2(0, 4))
+	av_p.add_theme_stylebox_override("panel", av_sb)
+	av_p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	av_p.add_child(_avatar_tex(str(npc.get("avatar", "npc_historian")), 100))
+	pcol.add_child(av_p)
+	var gate_pill := KQUi.pill("第 %d 门" % (idx + 1), ncol, Color(ncol.r, ncol.g, ncol.b, 0.16), 11)
+	gate_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pcol.add_child(gate_pill)
+	# right column
+	var rv := KQUi.vbox(6)
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(rv)
+	var head := KQUi.hbox(8)
+	head.add_child(KQUi.label(str(npc.get("full_name", npc.get("name", ""))), 20, Color("#ffe4c4"), false, true, true))
+	var title_l := KQUi.label(str(npc.get("title", "")), 12.5, KQUi.C_MUTED, false)
+	title_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(title_l)
+	var np_pill := KQUi.pill(str(st.get("name", "")), ncol, Color(ncol.r, ncol.g, ncol.b, 0.14), 11)
+	np_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(np_pill)
+	var sp := _crpg_state_pill(state)
+	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(sp)
+	head.add_child(KQUi.spacer(true))
+	head.add_child(KQUi.label("ESC 离开", 10.5, KQUi.C_DIM, false))
+	rv.add_child(head)
+	rv.add_child(KQUi.ornament_rule(true, 1.5))
+	var bl := KQUi.label(_crpg_dialogue_text(npc, idx, state, rec), 13.5, Color("#f2e7d6"), true)
+	bl.custom_minimum_size.y = 46
+	rv.add_child(bl)
+	var choices := KQUi.vbox(5)
+	rv.add_child(choices)
+	_crpg_build_choices(choices, npc, idx, state, rec)
+
+func _crpg_build_choices(choices: VBoxContainer, npc: Dictionary, idx: int, state: String, _rec: Dictionary) -> void:
+	if state == "locked":
+		_crpg_add_choice(choices, "先去写作台练手，攒够 Karma 再来 →", true, func():
+			_crpg_close_dialogue()
+			_crpg_open_studio_smart(-1))
+		_crpg_add_choice(choices, "问问写作技巧", false, func(): _crpg_ask_flavor(npc))
+		_crpg_add_choice(choices, "离开", false, func(): _crpg_close_dialogue())
+		return
+	if state == "ready":
+		var rw: Dictionary = DataStore.crpg_rewards()
+		_crpg_add_choice(choices, "领取通关奖励（+%d Karma · +%d 墨币 · +%d 灵感）→" % [int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25))], true, func(): _crpg_claim_quest(idx))
+		_crpg_add_choice(choices, "再写一版，冲更高分 →", false, func():
+			_crpg_close_dialogue()
+			_enter_stage(idx, _next_thread_for_stage(idx), false))
+		_crpg_add_choice(choices, "先看看本关规则与原帖", false, func():
+			_crpg_close_dialogue()
+			show_stage_modal(idx))
+		_crpg_add_choice(choices, "离开", false, func(): _crpg_close_dialogue())
+		return
+	var enter_label: String = "再写一版 · 打开写作台 →" if state == "claimed" else "接取委托 · 打开写作台 →"
+	_crpg_add_choice(choices, enter_label, true, func():
+		_crpg_close_dialogue()
+		_enter_stage(idx, _next_thread_for_stage(idx), false))
+	_crpg_add_choice(choices, "先看看本关规则与原帖", false, func():
+		_crpg_close_dialogue()
+		show_stage_modal(idx))
+	_crpg_add_choice(choices, "问问写作技巧", false, func(): _crpg_ask_flavor(npc))
+	_crpg_add_choice(choices, "离开", false, func(): _crpg_close_dialogue())
+
+func _crpg_ask_flavor(npc: Dictionary) -> void:
+	var flavor: Array = npc.get("flavor", [])
+	if flavor.is_empty():
+		return
+	var tip: String = str(flavor[crpg_flavor_idx % flavor.size()])
+	crpg_flavor_idx += 1
+	crpg_dialog_extra = "◆ 写作提示：%s" % tip
+	_crpg_render_dialogue()
+
+func _crpg_open_dialogue(npc_id: String, fresh: bool = true) -> void:
+	var npc: Dictionary = DataStore.crpg_npc(npc_id)
+	if npc.is_empty():
+		return
+	if current_screen != "adventure":
+		show_screen("adventure")
+	if crpg_world != null:
+		crpg_world.stop()
+	_crpg_hide_tooltip()
+	if fresh:
+		crpg_dialog_extra = ""
+		crpg_flavor_idx = 0
+		var c: Dictionary = _crpg_dict()
+		var met: Array = c["met"]
+		if not met.has(npc_id):
+			met.append(npc_id)
+			c["met"] = met
+			var rw: Dictionary = DataStore.crpg_rewards()
+			_crpg_apply_rewards(int(rw.get("meet_karma", 1)), int(rw.get("meet_coins", 2)), int(rw.get("meet_xp", 5)), "初识 · " + str(npc.get("full_name", npc.get("name", ""))), "第一次和守望者交谈的见面礼。", false)
+	crpg_dialog_open = true
+	crpg_dialog_npc = npc_id
+	if crpg_dialog == null:
+		show_screen("adventure")
+	_crpg_render_dialogue()
+	_crpg_sync_world_state()
+	_crpg_refresh_plate()
+	_crpg_refresh_tracker()
+	_crpg_refresh_minimap()
+	if crpg_dialog != null:
+		crpg_dialog.visible = true
+		crpg_dialog.modulate.a = 0.0
+		var tw: Tween = crpg_dialog.create_tween()
+		tw.tween_property(crpg_dialog, "modulate:a", 1.0, 0.16)
+
+func _crpg_close_dialogue() -> void:
+	crpg_dialog_open = false
+	crpg_dialog_npc = ""
+	crpg_dialog_extra = ""
+	if crpg_dialog != null:
+		crpg_dialog.visible = false
+
+func _crpg_claim_quest(idx: int) -> void:
+	var rec: Dictionary = _stage_rec(idx)
+	if not bool(rec.get("mastered", false)):
+		return
+	var c: Dictionary = _crpg_dict()
+	var claimed: Dictionary = c["claimed"]
+	var key: String = str(idx)
+	if bool(claimed.get(key, false)):
+		return
+	claimed[key] = true
+	c["claimed"] = claimed
+	var npc: Dictionary = _crpg_npc_for_stage(idx)
+	var st: Dictionary = DataStore.campaign()[idx]
+	var rw: Dictionary = DataStore.crpg_rewards()
+	var title: String = "委托完成 · " + str(st.get("short", st.get("name", "")))
+	var detail: String = "%s 收下了你的回帖，奖励已入账。" % str(npc.get("full_name", "守望者"))
+	_crpg_apply_rewards(int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25)), title, detail, true)
+
+func _crpg_hide_tooltip() -> void:
+	crpg_hover_id = ""
+	crpg_hover_kind = ""
+	if crpg_tooltip != null:
+		crpg_tooltip.visible = false
+
+func _crpg_place_tooltip(mp: Vector2) -> void:
+	if crpg_tooltip == null or not crpg_tooltip.visible:
+		return
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var ts: Vector2 = crpg_tooltip.size
+	var pos := mp + Vector2(18, 22)
+	if pos.x + ts.x > vs.x - 8.0:
+		pos.x = mp.x - ts.x - 16.0
+	if pos.y + ts.y > vs.y - 8.0:
+		pos.y = mp.y - ts.y - 14.0
+	pos.x = clampf(pos.x, 8.0, maxf(8.0, vs.x - ts.x - 8.0))
+	pos.y = clampf(pos.y, 70.0, maxf(70.0, vs.y - ts.y - 8.0))
+	crpg_tooltip.position = pos
+
+func _on_crpg_hover_cleared() -> void:
+	crpg_hover_id = ""
+	crpg_hover_kind = ""
+	if crpg_tooltip != null:
+		crpg_tooltip.visible = false
+
+func _on_crpg_hover_changed(id: String, screen_pos: Vector2, kind: String) -> void:
+	if current_screen != "adventure" or crpg_dialog_open:
+		return
+	crpg_hover_id = id
+	crpg_hover_kind = kind
+	if crpg_tooltip == null or crpg_tooltip_lbl == null:
+		return
+	if kind == "npc":
+		var npc: Dictionary = DataStore.crpg_npc(id)
+		if npc.is_empty():
+			return
+		crpg_tooltip_icon.text = "◆"
+		crpg_tooltip_icon.add_theme_color_override("font_color", Color(str(npc.get("color", "#ffc857"))))
+		crpg_tooltip_lbl.text = "左键交谈 · %s（%s）" % [str(npc.get("full_name", "")), str(npc.get("title", ""))]
+	else:
+		var nm: String = ""
+		for pk in DataStore.crpg_world().get("pickups", []):
+			if str(pk.get("id", "")) == id:
+				nm = str(pk.get("name", ""))
+				break
+		crpg_tooltip_icon.text = "✦"
+		crpg_tooltip_icon.add_theme_color_override("font_color", KQUi.C_GOLD)
+		crpg_tooltip_lbl.text = "左键拾取 · %s（+2 Karma · +3 墨币）" % nm
+	crpg_tooltip.visible = true
+	crpg_tooltip.reset_size()
+	crpg_tooltip.size = crpg_tooltip.get_combined_minimum_size()
+	_crpg_place_tooltip(screen_pos)
+
+func _on_crpg_npc_interact(npc_id: String) -> void:
+	_crpg_open_dialogue(npc_id)
+
+func _on_crpg_ground_clicked(_pos: Vector3) -> void:
+	if crpg_dialog_open:
+		_crpg_close_dialogue()
+	_crpg_hide_tooltip()
+
+func _on_crpg_pickup(pid: String) -> void:
+	var c: Dictionary = _crpg_dict()
+	var pages: Dictionary = c["pages"]
+	if bool(pages.get(pid, false)):
+		if crpg_world != null:
+			crpg_world.mark_pickup_taken(pid)
+		return
+	var pk: Dictionary = {}
+	for p in DataStore.crpg_world().get("pickups", []):
+		if str(p.get("id", "")) == pid:
+			pk = p
+			break
+	if pk.is_empty():
+		return
+	pages[pid] = true
+	c["pages"] = pages
+	if crpg_world != null:
+		crpg_world.mark_pickup_taken(pid)
+		crpg_world.stop()
+	var rw: Dictionary = DataStore.crpg_rewards()
+	_crpg_apply_rewards(int(rw.get("page_karma", 2)), int(rw.get("page_coins", 3)), int(rw.get("page_xp", 4)), "拾取 · " + str(pk.get("name", "遗失的书页")), str(pk.get("note", "")), true)
+
+func _on_crpg_minimap_click(world_pos: Vector2) -> void:
+	if current_screen != "adventure" or crpg_world == null:
+		return
+	crpg_world.walk_to(world_pos)
+
+func _on_crpg_minimap_npc(index: int) -> void:
+	_crpg_track_click(index)
+
+func _crpg_track_click(idx: int) -> void:
+	if crpg_world == null or idx < 0 or idx >= DataStore.campaign().size():
+		return
+	var st: Dictionary = DataStore.campaign()[idx]
+	if _crpg_stage_state(idx) == "locked":
+		show_toast("这道门还没解锁：需要 Karma ≥ %d（当前 %d）。" % [int(st.get("unlockAt", 0)), int(save.get("karma", 0))])
+		return
+	var npc: Dictionary = _crpg_npc_for_stage(idx)
+	if npc.is_empty():
+		return
+	if crpg_dialog_open:
+		_crpg_close_dialogue()
+	_crpg_hide_tooltip()
+	crpg_world.walk_to_npc(str(npc.get("id", "")))
+
+func _crpg_open_studio_smart(prefer_idx: int = -1) -> void:
+	var idx: int = prefer_idx
+	if idx < 0:
+		idx = _next_stage_to_play()
+	if idx < 0:
+		idx = mini(active_stage_idx, DataStore.campaign().size() - 1)
+	idx = clampi(idx, 0, DataStore.campaign().size() - 1)
+	_enter_stage(idx, _next_thread_for_stage(idx), false)
+
+func _crpg_enter_studio_from_hud() -> void:
+	var idx: int = -1
+	if crpg_dialog_open and crpg_dialog_npc != "":
+		idx = _crpg_stage_idx_for_npc(crpg_dialog_npc)
+	_crpg_close_dialogue()
+	_crpg_open_studio_smart(idx)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE and current_screen == "adventure" and crpg_dialog_open:
+			if overlay_host == null or overlay_host.get_child_count() == 0:
+				_crpg_close_dialogue()
+				get_viewport().set_input_as_handled()
+
+# ============================================================ settings (graphics & display)
+func _settings() -> Dictionary:
+	if not save.has("settings") or typeof(save["settings"]) != TYPE_DICTIONARY:
+		save["settings"] = _default_save()["settings"]
+	_merge_dict(save["settings"], _default_save()["settings"])
+	var s: Dictionary = save["settings"]
+	if not CRPG_QUALITY_NAMES.has(str(s.get("quality", "high"))):
+		s["quality"] = "high"
+	return s
+
+func _apply_settings(write_it: bool = true) -> void:
+	var s: Dictionary = _settings()
+	if DisplayServer.get_name() != "headless":
+		if bool(s.get("fullscreen", false)):
+			if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		else:
+			if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(s.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
+	if scene3d != null and scene3d.has_method("apply_quality"):
+		scene3d.apply_quality(s)
+	if write_it:
+		write_save()
+
+func _on_quality_preset(q: String) -> void:
+	var s: Dictionary = _settings()
+	s["quality"] = q
+	match q:
+		"ultra", "high":
+			s["glow"] = true
+			s["ssao"] = true
+			s["shadows"] = true
+			s["particles"] = true
+		"medium":
+			s["glow"] = true
+			s["ssao"] = false
+			s["shadows"] = true
+			s["particles"] = true
+		"low":
+			s["glow"] = false
+			s["ssao"] = false
+			s["shadows"] = false
+			s["particles"] = false
+	_apply_settings(true)
+	show_settings_modal()
+
+func _crpg_toggle_btn(text: String, on: bool, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text + ("   ● 已开启" if on else "   ○ 已关闭")
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size = Vector2(0, 44)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_override("font", KQUi.font_bold() if on else KQUi.font_ui())
+	b.add_theme_font_size_override("font_size", 13)
+	var fg: Color = Color("#ffe2b0") if on else Color("#b9c2d2")
+	b.add_theme_color_override("font_color", fg)
+	b.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	b.add_theme_color_override("font_pressed_color", Color("#ffe3c4"))
+	var bc: Color = Color(1, 0.72, 0.36, 0.62) if on else Color(1, 1, 1, 0.14)
+	var bg: Color = Color(1, 0.52, 0.22, 0.16) if on else Color(0.10, 0.135, 0.20, 0.82)
+	b.add_theme_stylebox_override("normal", KQUi.style_flat(bg, 11, 14.0, 9.0, bc, 1))
+	b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 0.55, 0.25, 0.22), 11, 14.0, 9.0, Color(1, 0.74, 0.42, 0.8), 1))
+	b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(1, 0.5, 0.2, 0.3), 11, 14.0, 9.0, Color(1, 0.74, 0.42, 0.9), 1))
+	b.add_theme_stylebox_override("focus", KQUi.style_flat(bg, 11, 14.0, 9.0, bc, 1))
+	b.pressed.connect(cb)
+	return b
+
+func _crpg_toggle_setting(key: String) -> void:
+	var s: Dictionary = _settings()
+	s[key] = not bool(s.get(key, false))
+	_apply_settings(true)
+	show_settings_modal()
+
+func show_settings_modal() -> void:
+	settings_open = true
+	var s: Dictionary = _settings()
+	var m: Dictionary = _modal_begin("画面与画质设置", 780.0, 680.0, "GRAPHICS & DISPLAY")
+	var body: VBoxContainer = m.body
+	body.add_child(KQUi.label("全部设置即时生效并自动保存。默认「高」：Forward+ 渲染、2K PBR 贴图、Glow、SSAO、实时阴影与 GPU 粒子全开。", 13, Color("#cfd6e2"), true))
+
+	# ---- quality presets
+	var qhead := KQUi.hbox(7)
+	qhead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
+	qhead.add_child(KQUi.label("画质档位", 15, Color("#ffe2c2"), false, true, true))
+	qhead.add_child(KQUi.ornament_rule(true, 1.5))
+	body.add_child(qhead)
+	var qrow := KQUi.hbox(8)
+	body.add_child(qrow)
+	var cur_q: String = str(s.get("quality", "high"))
+	for q in CRPG_QUALITY_ORDER:
+		var active: bool = cur_q == q
+		var b := Button.new()
+		b.text = str(CRPG_QUALITY_NAMES[q])
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.custom_minimum_size = Vector2(150, 46)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_override("font", KQUi.font_bold() if active else KQUi.font_ui())
+		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_color_override("font_color", Color("#2a1608") if active else KQUi.C_TEXT)
+		b.add_theme_color_override("font_hover_color", Color("#2a1608") if active else Color("#ffffff"))
+		b.add_theme_color_override("font_pressed_color", Color("#2a1608") if active else Color("#ffe3c4"))
+		if active:
+			b.add_theme_stylebox_override("normal", KQUi.style_flat(Color("#ffc857"), 11, 16.0, 10.0, Color(1, 0.94, 0.74, 0.9), 1))
+			b.add_theme_stylebox_override("hover", KQUi.style_flat(Color("#ffd57a"), 11, 16.0, 10.0, Color(1, 0.96, 0.82, 0.95), 1))
+			b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color("#f0b344"), 11, 16.0, 10.0))
+			b.add_theme_stylebox_override("focus", KQUi.style_flat(Color("#ffc857"), 11, 16.0, 10.0, Color(1, 0.94, 0.74, 0.9), 1))
+		else:
+			b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(0.10, 0.135, 0.20, 0.82), 11, 16.0, 10.0, Color(1, 1, 1, 0.13), 1))
+			b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(0.15, 0.19, 0.27, 0.92), 11, 16.0, 10.0, Color(1, 0.68, 0.38, 0.55), 1))
+			b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(0.19, 0.23, 0.32, 0.95), 11, 16.0, 10.0, Color(1, 0.68, 0.38, 0.7), 1))
+			b.add_theme_stylebox_override("focus", KQUi.style_flat(Color(0.10, 0.135, 0.20, 0.82), 11, 16.0, 10.0, Color(1, 1, 1, 0.13), 1))
+		b.pressed.connect(func(): _on_quality_preset(q))
+		qrow.add_child(b)
+	var desc := PanelContainer.new()
+	desc.add_theme_stylebox_override("panel", KQUi.style_flat(Color(1, 1, 1, 0.035), 12, 14.0, 10.0, KQUi.C_BORDER, 1))
+	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(desc)
+	var dv := KQUi.vbox(4)
+	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desc.add_child(dv)
+	var preset_rows: Array = [
+		["ultra", "极致", "100% 分辨率 · 4× MSAA · Glow / SSAO / 阴影 / 粒子全开"],
+		["high", "高（默认）", "100% 分辨率 · 2× MSAA · Glow / SSAO / 阴影 / 粒子全开"],
+		["medium", "中", "86% 渲染分辨率 · 关闭 MSAA 与 SSAO · 保留 Glow / 阴影 / 粒子"],
+		["low", "低", "70% 渲染分辨率 · 关闭 MSAA / Glow / SSAO / 阴影 / 粒子"],
+	]
+	for pr in preset_rows:
+		var is_cur: bool = str(pr[0]) == cur_q
+		var rl := KQUi.label(("▸ " if is_cur else "   ") + str(pr[1]) + "：" + str(pr[2]), 12.2, (Color("#ffe0b0") if is_cur else Color("#aab4c6")), true, false)
+		dv.add_child(rl)
+
+	# ---- display
+	var dhead := KQUi.hbox(7)
+	dhead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
+	dhead.add_child(KQUi.label("显示", 15, Color("#ffe2c2"), false, true, true))
+	dhead.add_child(KQUi.ornament_rule(true, 1.5))
+	body.add_child(dhead)
+	var drow := KQUi.hbox(8)
+	body.add_child(drow)
+	drow.add_child(_crpg_toggle_btn("全屏显示", bool(s.get("fullscreen", false)), func(): _crpg_toggle_setting("fullscreen")))
+	drow.add_child(_crpg_toggle_btn("垂直同步 V-Sync", bool(s.get("vsync", true)), func(): _crpg_toggle_setting("vsync")))
+
+	# ---- effect toggles
+	var ehead := KQUi.hbox(7)
+	ehead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
+	ehead.add_child(KQUi.label("特效微调", 15, Color("#ffe2c2"), false, true, true))
+	ehead.add_child(KQUi.ornament_rule(true, 1.5))
+	body.add_child(ehead)
+	body.add_child(KQUi.label("高 / 中 / 极致档可单独开关；「低」档会强制全部关闭（按钮仍保留你的偏好，切回高档即恢复）。", 11.5, KQUi.C_MUTED, true))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	body.add_child(grid)
+	grid.add_child(_crpg_toggle_btn("辉光 Glow", bool(s.get("glow", true)), func(): _crpg_toggle_setting("glow")))
+	grid.add_child(_crpg_toggle_btn("环境遮蔽 SSAO", bool(s.get("ssao", true)), func(): _crpg_toggle_setting("ssao")))
+	grid.add_child(_crpg_toggle_btn("实时阴影 Shadows", bool(s.get("shadows", true)), func(): _crpg_toggle_setting("shadows")))
+	grid.add_child(_crpg_toggle_btn("GPU 粒子 Particles", bool(s.get("particles", true)), func(): _crpg_toggle_setting("particles")))
+	var cur_txt := "当前：%s · 全屏 %s · 垂直同步 %s · Glow %s · SSAO %s · 阴影 %s · 粒子 %s" % [
+		str(CRPG_QUALITY_NAMES.get(cur_q, cur_q)),
+		"开" if bool(s.get("fullscreen", false)) else "关",
+		"开" if bool(s.get("vsync", true)) else "关",
+		"开" if bool(s.get("glow", true)) else "关",
+		"开" if bool(s.get("ssao", true)) else "关",
+		"开" if bool(s.get("shadows", true)) else "关",
+		"开" if bool(s.get("particles", true)) else "关",
+	]
+	var cur_l := KQUi.label(cur_txt, 11.5, Color("#a9d7ff"), true)
+	body.add_child(cur_l)
+
+	# ---- footer
+	var foot: HBoxContainer = m.footer
+	foot.add_child(KQUi.label("设置自动保存 · 随时可在这里或顶栏「画质」再改", 11.5, KQUi.C_MUTED, false))
+	foot.add_child(KQUi.spacer(true))
+	var reset_b := KQUi.button("恢复默认", false, true, true)
+	reset_b.pressed.connect(func():
+		save["settings"] = _default_save()["settings"]
+		_apply_settings(true)
+		show_settings_modal())
+	foot.add_child(reset_b)
+	var done_b := KQUi.button("完成", true, true, false)
+	done_b.pressed.connect(func():
+		settings_open = false
+		_modal_close())
+	foot.add_child(done_b)
+
+# ============================================================ campaign screen (5 stages)
+func _stage_progress(idx: int) -> int:
+	var stage: Dictionary = DataStore.campaign()[idx]
+	var mq: Array = save.get("mastered_questions", [])
+	var n: int = 0
+	for tid in stage.get("threads", []):
+		if mq.has(str(tid)):
+			n += 1
+	return n
+
+func _next_thread_for_stage(idx: int) -> int:
+	var stage: Dictionary = DataStore.campaign()[idx]
+	var th: Array = stage.get("threads", [])
+	var mq: Array = save.get("mastered_questions", [])
+	for j in range(th.size()):
+		if not mq.has(str(th[j])):
+			return j
+	return 0
+
+func _enter_stage(idx: int, thread_idx: int = -1, fresh: bool = false) -> void:
+	active_stage_idx = clampi(idx, 0, DataStore.campaign().size() - 1)
+	var stage: Dictionary = DataStore.campaign()[active_stage_idx]
+	var threads: Array = _stage_threads(stage)
+	if thread_idx < 0:
+		thread_idx = _next_thread_for_stage(active_stage_idx)
+	studio_thread_idx = clampi(thread_idx, 0, maxi(0, threads.size() - 1))
+	var d: Dictionary = save.get("studio_draft", {})
+	var default_mode: String = str(stage.get("defaultMode", "Reply"))
+	if fresh:
+		studio_text = ""
+		studio_mode = default_mode
+	elif int(d.get("stage", -1)) == active_stage_idx and int(d.get("thread", -1)) == studio_thread_idx:
+		studio_text = str(d.get("text", ""))
+		var dm: String = str(d.get("mode", ""))
+		studio_mode = dm if dm != "" else default_mode
+	else:
+		studio_text = ""
+		studio_mode = default_mode
+	var modes: Array = stage.get("modes", [])
+	if not modes.is_empty() and not modes.has(studio_mode):
+		studio_mode = default_mode
+	d["stage"] = active_stage_idx
+	d["thread"] = studio_thread_idx
+	d["text"] = studio_text
+	d["mode"] = studio_mode
+	save["studio_draft"] = d
+	write_save()
+	show_screen("studio", {"stage": active_stage_idx, "thread": studio_thread_idx, "fresh": false, "_prepared": true})
+
+func _build_campaign() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_host.add_child(root)
+
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_theme_constant_override("margin_left", 22)
+	mc.add_theme_constant_override("margin_right", 22)
+	mc.add_theme_constant_override("margin_top", 76)
+	mc.add_theme_constant_override("margin_bottom", 14)
+	root.add_child(mc)
+	var v := KQUi.vbox(10)
+	mc.add_child(v)
+	var camp: Array = DataStore.campaign()
+	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
+
+	# ---- persona strip (visible values + progress) ----
+	var strip := PanelContainer.new()
+	var strip_sb := KQUi.style_flat(Color(0.032, 0.048, 0.082, 0.88), 16, 16.0, 11.0, Color(1, 0.82, 0.52, 0.20), 1)
+	strip_sb.border_width_top = 2
+	strip_sb.border_color = Color(1, 0.82, 0.52, 0.34)
+	KQUi.shadow(strip_sb, Color(0, 0, 0, 0.30), 10, Vector2(0, 4))
+	strip.add_theme_stylebox_override("panel", strip_sb)
+	v.add_child(strip)
+	var sh := KQUi.hbox(14)
+	strip.add_child(sh)
+	var av_box := PanelContainer.new()
+	var av_sb := KQUi.style_flat(Color(1, 0.55, 0.25, 0.20), 35, 3.0, 3.0, Color(1, 0.78, 0.48, 0.65), 2)
+	av_box.add_theme_stylebox_override("panel", av_sb)
+	av_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	av_box.add_child(_avatar_tex(str(save.get("avatar", "user_op")), 64))
+	sh.add_child(av_box)
+	var nv := KQUi.vbox(2)
+	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh.add_child(nv)
+	var nh := KQUi.hbox(8)
+	nh.add_child(KQUi.label(str(save.user), 21, KQUi.C_TEXT, false, true, true))
+	var lvp := KQUi.pill("Lv.%d · %s" % [int(lv.idx), str(lv.title)], KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.12), 11)
+	lvp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nh.add_child(lvp)
+	nv.add_child(nh)
+	nv.add_child(KQUi.label("虚拟学者人设 · 刚入坑的橘猫写手 · 5 大社区传送门", 12, KQUi.C_MUTED, false))
+	var tag_row := KQUi.hbox(6)
+	tag_row.add_child(KQUi.pill("5 关闯关", Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
+	tag_row.add_child(KQUi.pill("12 徽章", Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
+	tag_row.add_child(KQUi.pill("%d 张词汇卡" % save.word_cards.size(), Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
+	nv.add_child(tag_row)
+
+	var vsep := ColorRect.new()
+	vsep.color = Color(1, 1, 1, 0.09)
+	vsep.custom_minimum_size = Vector2(1, 56)
+	vsep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sh.add_child(vsep)
+
+	# stat blocks
+	var next_karma_txt: String = "已满级" if int(lv.next) < 0 else "%d / %d" % [int(save.karma), int(lv.next)]
+	sh.add_child(_strip_stat("KARMA", str(int(save.karma)), next_karma_txt, KQUi.C_ORANGE_LIGHT, _level_frac()))
+	sh.add_child(_strip_stat("完成进度", "%d / 5" % _mastered_count(), "已答对 %d / 20 题" % save.get("mastered_questions", []).size(), KQUi.C_GREEN, float(_mastered_count()) / 5.0))
+	sh.add_child(_strip_stat("平均最佳分", str(_avg_best()) if _avg_best() > 0 else "—", "最高分 %d" % _max_best_score(), KQUi.C_GOLD, float(_avg_best()) / 100.0))
+	sh.add_child(_strip_stat("连续写作", "%d 天" % int(save.get("streak", 0)), "最长 %d 天 · 今日已写" % int(save.get("best_streak", 0)), KQUi.C_BLUE, clampf(float(save.streak) / 3.0, 0.0, 1.0)))
+
+	var btn_v := KQUi.vbox(6)
+	btn_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	sh.add_child(btn_v)
+	var next_idx: int = _next_stage_to_play()
+	var go_b := KQUi.button(("继续写作 →" if int(save.stats.submissions) > 0 else "开始第一关 →") if next_idx >= 0 else "全部掌握 ✓", true if next_idx >= 0 else false, false)
+	go_b.disabled = next_idx < 0
+	if next_idx >= 0:
+		go_b.pressed.connect(func(): _enter_stage(next_idx, _next_thread_for_stage(next_idx), false))
+	btn_v.add_child(go_b)
+	var small_row := KQUi.hbox(4)
+	var per_b := KQUi.link_button("人设", 12.5, KQUi.C_MUTED)
+	per_b.pressed.connect(show_persona_modal)
+	small_row.add_child(per_b)
+	small_row.add_child(KQUi.label("·", 12, KQUi.C_DIM, false))
+	var tut_b := KQUi.link_button("4 步教程", 12.5, KQUi.C_MUTED)
+	tut_b.pressed.connect(show_tutorial)
+	small_row.add_child(tut_b)
+	btn_v.add_child(small_row)
+
+	# ---- 3D map viewport area (transparent; portals render behind UI) ----
+	var map_area := Control.new()
+	map_area.custom_minimum_size = Vector2(0, 260)
+	map_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(map_area)
+
+	var map_tag := KQUi.panel(Color(0.028, 0.043, 0.075, 0.80), 13, 13.0, 8.0, Color(1, 0.82, 0.52, 0.22), 1)
+	map_tag.offset_left = 0.0
+	map_tag.offset_top = 4.0
+	map_tag.offset_right = 340.0
+	map_tag.offset_bottom = 74.0
+	map_area.add_child(map_tag)
+	var mtv := KQUi.vbox(1)
+	map_tag.add_child(mtv)
+	mtv.add_child(KQUi.label("◆ 3D 传送门群岛 · COMPASS RING", 12.5, KQUi.C_ORANGE_LIGHT, false, true))
+	mtv.add_child(KQUi.label("5 座社区岛由小路相连；移动鼠标可轻微旋转沙盘。", 11.5, KQUi.C_MUTED, true))
+
+	var legend := KQUi.panel(Color(0.028, 0.043, 0.075, 0.80), 13, 13.0, 8.0, Color(1, 0.82, 0.52, 0.22), 1)
+	legend.anchor_left = 1.0
+	legend.anchor_right = 1.0
+	legend.offset_left = -338.0
+	legend.offset_right = 0.0
+	legend.offset_top = 4.0
+	legend.offset_bottom = 72.0
+	map_area.add_child(legend)
+	var lgv := KQUi.vbox(4)
+	legend.add_child(lgv)
+	lgv.add_child(KQUi.label("图例与快捷入口", 11.5, KQUi.C_DIM, false, true))
+	var lgr := KQUi.hbox(10)
+	for item in [["● 可挑战/进行中", KQUi.C_ORANGE_LIGHT], ["● 已掌握", KQUi.C_GREEN], ["● 未解锁", Color("#7a8496")]]:
+		lgr.add_child(KQUi.label(str(item[0]), 11.5, item[1], false))
+	lgv.add_child(lgr)
+
+	# ---- 5 stage cards ----
+	var row := KQUi.hbox(10)
+	v.add_child(row)
+	for i in range(camp.size()):
+		row.add_child(_stage_card(i, camp[i]))
+
+func _max_best_score() -> int:
+	var m: int = 0
+	for i in range(5):
+		m = maxi(m, int(_stage_rec(i).get("best", 0)))
+	return m
+
+func _strip_stat(caption: String, value: String, sub: String, accent: Color, frac: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := KQUi.style_flat(Color(1, 1, 1, 0.038), 12, 12.0, 8.0, Color(accent.r, accent.g, accent.b, 0.20), 1)
+	sb.border_width_top = 2
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.55)
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = Vector2(146, 0)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := KQUi.vbox(1)
+	p.add_child(v)
+	v.add_child(KQUi.label(caption, 10, KQUi.C_MUTED, false, true))
+	v.add_child(KQUi.label(value, 21, accent, false, true, true))
+	var sl := KQUi.label(sub, 10.5, KQUi.C_MUTED, false)
+	sl.clip_text = true
+	v.add_child(sl)
+	v.add_child(KQUi.progress(clampf(frac, 0.0, 1.0) * 100.0, 100.0, accent, 4.0))
+	return p
+
+func _stage_card(i: int, st: Dictionary) -> PanelContainer:
+	var sub: Dictionary = DataStore.get_sub(str(st.get("id", "")))
+	var accent: Color = _sub_color(str(st.get("id", "")))
+	var rec: Dictionary = _stage_rec(i)
+	var unlocked: bool = _stage_unlocked(st)
+	var mastered: bool = bool(rec.get("mastered", false))
+	var attempts: int = int(rec.get("attempts", 0))
+	var best: int = int(rec.get("best", 0))
+	var progress: int = _stage_progress(i)
+	var border_n: Color = Color(accent.r, accent.g, accent.b, 0.55) if unlocked else Color(1, 1, 1, 0.09)
+	var sb := KQUi.style_flat(Color(0.042, 0.058, 0.095, 0.91), 16, 13.0, 11.0, border_n, 1)
+	sb.border_width_top = 3
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.80) if unlocked else Color(1, 1, 1, 0.12)
+	if unlocked:
+		sb.shadow_color = Color(accent.r, accent.g, accent.b, 0.22)
+		sb.shadow_size = 12
+		sb.shadow_offset = Vector2(0, 4)
+	else:
+		sb.shadow_color = Color(0, 0, 0, 0.28)
+		sb.shadow_size = 8
+		sb.shadow_offset = Vector2(0, 3)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.custom_minimum_size = Vector2(0, 252)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	if not unlocked:
+		p.modulate = Color(0.80, 0.84, 0.92, 0.90)
+	var v := KQUi.vbox(5)
+	p.add_child(v)
+
+	var top := KQUi.hbox(7)
+	v.add_child(top)
+	top.add_child(KQUi.badge_dot(str(i + 1), accent if unlocked else Color("#586174"), 30, 13))
+	top.add_child(KQUi.spacer(true))
+	if not unlocked:
+		top.add_child(KQUi.pill("需 %d Karma" % int(st.get("unlockAt", 0)), Color("#9aa5b8"), Color(1, 1, 1, 0.06), 10))
+	elif mastered:
+		top.add_child(KQUi.pill("已掌握", KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.14), 10))
+	elif attempts > 0:
+		top.add_child(KQUi.pill("进行中", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.15), 10))
+	else:
+		top.add_child(KQUi.pill("可挑战", accent, Color(accent.r, accent.g, accent.b, 0.16), 10))
+
+	v.add_child(KQUi.label(str(st.get("name", "")), 17, KQUi.C_TEXT if unlocked else Color("#a6afbf"), false, true, true))
+	var tag := KQUi.label(str(st.get("tagline", "")), 11.5, KQUi.C_MUTED, true)
+	tag.custom_minimum_size.y = 31
+	if not unlocked:
+		tag.modulate = Color(1, 1, 1, 0.65)
+	v.add_child(tag)
+
+	var th: Array = st.get("threads", [])
+	for k in range(mini(2, th.size())):
+		var post: Dictionary = DataStore.get_post(str(th[k]))
+		var tl := KQUi.label("›  " + _clip(str(post.get("title", "")), 39), 11, Color("#98a4b8"), false)
+		tl.clip_text = true
+		tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if not unlocked:
+			tl.modulate = Color(1, 1, 1, 0.55)
+		v.add_child(tl)
+	v.add_child(KQUi.spacer(false))
+	v.add_child(KQUi.ornament_rule(true, 1.2))
+
+	var pr := KQUi.hbox(7)
+	pr.add_child(KQUi.label("答对 %d/4" % progress, 11, KQUi.C_MUTED, false))
+	var bar := KQUi.progress(float(progress), 4.0, accent if unlocked else Color("#5c6678"), 5.0)
+	pr.add_child(bar)
+	v.add_child(pr)
+
+	var sr := KQUi.hbox(6)
+	sr.add_child(KQUi.label("最佳 %s" % ((str(best) + " 分") if best > 0 else "—"), 12.5, accent if unlocked else KQUi.C_DIM, false, true))
+	sr.add_child(KQUi.spacer(true))
+	sr.add_child(KQUi.label("提交 %d 次" % attempts, 10.5, KQUi.C_DIM, false))
+	v.add_child(sr)
+
+	var br := KQUi.hbox(6)
+	var start_b := KQUi.button("开始本关" if attempts == 0 else ("再练一次" if mastered else "继续写作"), unlocked, true)
+	start_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if unlocked:
+		start_b.pressed.connect(func(): _on_stage_start(i))
+	else:
+		start_b.text = "未解锁"
+		start_b.disabled = true
+	br.add_child(start_b)
+	var rules_b := KQUi.button("规则", false, true, true)
+	rules_b.pressed.connect(func(): show_stage_modal(i))
+	br.add_child(rules_b)
+	v.add_child(br)
+	if unlocked:
+		KQUi.hover_lift(p, border_n, Color(accent.r, accent.g, accent.b, 0.95), sb, 1.035)
+	return p
+
+func _on_stage_start(idx: int) -> void:
+	var st: Dictionary = DataStore.campaign()[idx]
+	if not _stage_unlocked(st):
+		show_toast("还差 %d Karma 才能解锁 %s。" % [maxi(0, int(st.get("unlockAt", 0)) - int(save.karma)), str(st.get("name", ""))])
+		return
+	_enter_stage(idx, _next_thread_for_stage(idx), false)
+
+func show_stage_modal(idx: int) -> void:
+	var st: Dictionary = DataStore.campaign()[idx]
+	var sub: Dictionary = DataStore.get_sub(str(st.get("id", "")))
+	var accent: Color = _sub_color(str(st.get("id", "")))
+	var m: Dictionary = _modal_begin("%s · 第 %d 关" % [str(st.get("name", "")), idx + 1], 720.0, 560.0, "STAGE RULES")
+	var body: VBoxContainer = m.body
+	body.add_child(KQUi.label(str(st.get("tagline", "")), 15, accent, true, true, true))
+	body.add_child(KQUi.label(str(st.get("desc", "")), 13.5, KQUi.C_MUTED, true))
+	var rules: Array = st.get("rules", [])
+	if rules.is_empty():
+		rules = sub.get("rules", [])
+	if not rules.is_empty():
+		body.add_child(KQUi.label("社区规则", 14, KQUi.C_TEXT, false, true))
+		for r in rules:
+			body.add_child(KQUi.label("• " + str(r), 13, Color("#cfd6e2"), true))
+	var fa := KQUi.hbox(12)
+	body.add_child(fa)
+	var fv := KQUi.vbox(4)
+	fv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fv.add_child(KQUi.label("评分重点 Focus", 13.5, KQUi.C_GREEN, false, true))
+	for f in sub.get("focus", []):
+		fv.add_child(KQUi.label("✓ " + str(f), 12.5, Color("#cfe8dd"), true))
+	fa.add_child(fv)
+	var av := KQUi.vbox(4)
+	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	av.add_child(KQUi.label("避免 Avoid", 13.5, KQUi.C_RED, false, true))
+	for a in sub.get("avoid", []):
+		av.add_child(KQUi.label("× " + str(a), 12.5, Color("#f3c1bd"), true))
+	fa.add_child(av)
+	var badge: Dictionary = DataStore.get_badge(str(st.get("badgeId", "")))
+	if not badge.is_empty():
+		body.add_child(KQUi.pill("通关徽章：%s — %s" % [str(badge.get("name", "")), str(badge.get("desc", ""))], KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.10), 11))
+	var tips: Array = st.get("tips", [])
+	if not tips.is_empty():
+		var tip_p := KQUi.panel(Color(1, 1, 1, 0.04), 11, 12.0, 9.0, KQUi.C_BORDER, 1)
+		tip_p.add_child(KQUi.label("小贴士：" + str(tips[0]), 12.5, KQUi.C_MUTED, true))
+		body.add_child(tip_p)
+	var footer: HBoxContainer = m.footer
+	var unlocked: bool = _stage_unlocked(st)
+	var start_b := KQUi.button("开始写作 →" if unlocked else "需要 %d Karma 解锁" % int(st.get("unlockAt", 0)), true if unlocked else false)
+	start_b.disabled = not unlocked
+	if unlocked:
+		start_b.pressed.connect(func():
+			_modal_close()
+			_enter_stage(idx, _next_thread_for_stage(idx), false)
+		)
+	footer.add_child(start_b)
+	var close_b := KQUi.button("关闭", false)
+	close_b.pressed.connect(_modal_close)
+	footer.add_child(close_b)
+
+# ============================================================ studio screen
+func _build_studio(arg: Dictionary) -> void:
+	var camp: Array = DataStore.campaign()
+	if not bool(arg.get("_prepared", false)):
+		var idx: int = clampi(int(arg.get("stage", active_stage_idx)), 0, camp.size() - 1)
+		active_stage_idx = idx
+		var st0: Dictionary = camp[idx]
+		var th0: Array = _stage_threads(st0)
+		var d: Dictionary = save.get("studio_draft", {})
+		var want_thread: int = int(arg.get("thread", studio_thread_idx))
+		var fresh: bool = bool(arg.get("fresh", false))
+		if fresh or int(d.get("stage", -1)) != active_stage_idx:
+			studio_thread_idx = clampi(want_thread, 0, maxi(0, th0.size() - 1))
+			studio_text = ""
+			studio_mode = str(st0.get("defaultMode", "Reply"))
+		else:
+			studio_thread_idx = clampi(want_thread, 0, maxi(0, th0.size() - 1))
+			studio_text = str(d.get("text", ""))
+			var dm: String = str(d.get("mode", ""))
+			studio_mode = dm if dm != "" else str(st0.get("defaultMode", "Reply"))
+		var modes0: Array = st0.get("modes", [])
+		if not modes0.is_empty() and not modes0.has(studio_mode):
+			studio_mode = str(st0.get("defaultMode", "Reply"))
+	var stage: Dictionary = camp[active_stage_idx]
+	var threads: Array = _stage_threads(stage)
+	if threads.is_empty():
+		var msg := KQUi.label("没有题目数据。", 16, KQUi.C_MUTED, true)
+		screen_host.add_child(msg)
+		return
+	studio_thread_idx = clampi(studio_thread_idx, 0, threads.size() - 1)
+	var post: Dictionary = threads[studio_thread_idx]
+	var sub_id: String = str(post.get("sub", stage.get("id", "")))
+	var sub: Dictionary = DataStore.get_sub(sub_id)
+	var accent: Color = _sub_color(sub_id)
+	var rubric: String = str(sub.get("rubric", "general"))
+	var modes: Array = stage.get("modes", [])
+	if modes.is_empty():
+		modes = [str(stage.get("defaultMode", "Reply"))]
+	if not modes.has(studio_mode):
+		studio_mode = str(modes[0])
+
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_host.add_child(root)
+	var shade := _gradient_rect(Color(0.015, 0.025, 0.048, 0.90), Color(0.018, 0.03, 0.056, 0.58), Color(0.02, 0.03, 0.05, 0.16))
+	shade.anchor_left = 0.0
+	shade.anchor_right = 1.0
+	shade.anchor_top = 0.0
+	shade.anchor_bottom = 1.0
+	shade.offset_top = 63.0
+	root.add_child(shade)
+
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_theme_constant_override("margin_left", 20)
+	mc.add_theme_constant_override("margin_right", 20)
+	mc.add_theme_constant_override("margin_top", 74)
+	mc.add_theme_constant_override("margin_bottom", 12)
+	root.add_child(mc)
+	var v := KQUi.vbox(9)
+	mc.add_child(v)
+
+	# top bar
+	var top := KQUi.hbox(9)
+	v.add_child(top)
+	var back := KQUi.link_button("← 返回闯关", 13.5, KQUi.C_MUTED)
+	back.pressed.connect(func():
+		_save_studio_draft()
+		show_screen("campaign")
+	)
+	top.add_child(back)
+	top.add_child(KQUi.pill("第 %d 关 · %s" % [active_stage_idx + 1, str(stage.get("short", stage.get("name", "")))], accent, Color(accent.r, accent.g, accent.b, 0.13), 11))
+	top.add_child(KQUi.pill("题目 %d / %d" % [studio_thread_idx + 1, threads.size()], Color("#e7ddcf"), Color(1, 1, 1, 0.055), 11))
+	top.add_child(KQUi.spacer(true))
+	top.add_child(KQUi.label("写作模式", 12, KQUi.C_DIM, false))
+	var mode_opt: OptionButton = KQUi.option_button(modes, modes.find(studio_mode))
+	mode_opt.custom_minimum_size.x = 152
+	mode_opt.item_selected.connect(func(idx_m: int):
+		studio_mode = str(modes[idx_m])
+		_save_studio_draft()
+		show_toast("已切换到模式：" + studio_mode)
+	)
+	top.add_child(mode_opt)
+	var switch_b := KQUi.button("换一题 ↻", false, true)
+	switch_b.pressed.connect(_switch_studio_thread)
+	top.add_child(switch_b)
+	var tut_b := KQUi.button("4 步教程", false, true, true)
+	tut_b.pressed.connect(show_tutorial)
+	top.add_child(tut_b)
+
+	var body := KQUi.hbox(12)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body)
+
+	# ---------------- left: editor (dark walnut frame holding a parchment manuscript sheet) ----------------
+	var left_frame := PanelContainer.new()
+	var lfsb := KQUi.style_flat(Color(0.070, 0.052, 0.038, 0.96), 18, 13.0, 12.0, Color(1, 0.82, 0.52, 0.42), 1)
+	lfsb.border_width_top = 2
+	lfsb.border_color = Color(1, 0.82, 0.52, 0.58)
+	KQUi.shadow(lfsb, Color(0, 0, 0, 0.42), 14, Vector2(0, 6))
+	left_frame.add_theme_stylebox_override("panel", lfsb)
+	left_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(left_frame)
+	var lv := KQUi.vbox(8)
+	left_frame.add_child(lv)
+	var lhead := KQUi.hbox(8)
+	lv.add_child(lhead)
+	lhead.add_child(KQUi.label("◆ Writing Studio · 写作台", 16, Color("#ffe0b8"), false, true, true))
+	lhead.add_child(KQUi.pill("英文回复", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.18), 10))
+	lhead.add_child(KQUi.spacer(true))
+	lhead.add_child(KQUi.label("目标 100–130 词 · 最少 20 词才能提交", 12, Color("#b8a48c"), false))
+	prompt_lbl = KQUi.label(str(post.get("title", "")), 16, Color("#f7ead8"), true, true, true)
+	lv.add_child(prompt_lbl)
+	var sheet := PanelContainer.new()
+	var sheet_sb := KQUi.style_flat(Color("#d9c5a0"), 12, 3.0, 3.0, Color("#8a6636"), 1)
+	KQUi.shadow(sheet_sb, Color(0, 0, 0, 0.50), 14, Vector2(0, 6))
+	sheet.add_theme_stylebox_override("panel", sheet_sb)
+	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lv.add_child(sheet)
+	var editor: TextEdit = KQUi.text_edit(studio_text, Vector2(0, 110))
+	editor.placeholder_text = "Write your reply in English…  Tip: claim first, then evidence, then a one-line takeaway."
+	editor.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	editor.text_changed.connect(_on_editor_changed)
+	editor_ref = editor
+	sheet.add_child(editor)
+
+	var bottom := KQUi.hbox(9)
+	lv.add_child(bottom)
+	word_lbl = KQUi.label("0 / 100 词", 14, Color("#ffcf87"), false, true)
+	word_lbl.custom_minimum_size.x = 108
+	bottom.add_child(word_lbl)
+	word_bar = KQUi.progress(0.0, 100.0, KQUi.C_ORANGE, 7.0)
+	word_bar.custom_minimum_size = Vector2(150, 8)
+	word_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bottom.add_child(word_bar)
+	bottom.add_child(KQUi.spacer(true))
+	studio_meta_lbl = KQUi.label("草稿自动保存", 11.5, Color("#b8a48c"), false)
+	bottom.add_child(studio_meta_lbl)
+	var clear_b := KQUi.button("清空", false, true, true)
+	clear_b.pressed.connect(_clear_editor)
+	bottom.add_child(clear_b)
+	var submit_b := KQUi.button("Submit 提交评分 →", true)
+	submit_b.custom_minimum_size = Vector2(176, 42)
+	submit_b.add_theme_font_size_override("font_size", 14)
+	submit_b.pressed.connect(_submit_studio)
+	bottom.add_child(submit_b)
+
+	anad_lbl = KQUi.label("ANAD 校准参考：中位数 366 词 / 17.7 句 · 本关目标 100–130 词", 11.5, Color("#b8a48c"), true)
+	lv.add_child(anad_lbl)
+
+	# ---------------- right: prompt / rubric / scaffolds / phrase bank ----------------
+	var right_sc := ScrollContainer.new()
+	right_sc.custom_minimum_size = Vector2(436, 0)
+	right_sc.size_flags_horizontal = Control.SIZE_FILL
+	right_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(right_sc)
+	var rv := KQUi.vbox(9)
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rv.custom_minimum_size.x = 10
+	right_sc.add_child(rv)
+
+	# post preview card
+	var post_p := KQUi.panel(Color(0.030, 0.044, 0.076, 0.94), 14, 14.0, 11.0, Color(1, 0.82, 0.52, 0.24), 1)
+	rv.add_child(post_p)
+	var pv := KQUi.vbox(5)
+	post_p.add_child(pv)
+	var pr_top := KQUi.hbox(7)
+	pr_top.add_child(KQUi.pill(str(sub.get("name", sub_id)), accent, Color(accent.r, accent.g, accent.b, 0.13), 10))
+	pr_top.add_child(KQUi.label("原帖 · %s" % str(post.get("flair", "Discussion")), 11.5, KQUi.C_MUTED, false))
+	pr_top.add_child(KQUi.spacer(true))
+	pr_top.add_child(KQUi.label("▲ %d" % int(post.get("score", 0)), 11.5, KQUi.C_ORANGE_LIGHT, false, true))
+	pv.add_child(pr_top)
+	pv.add_child(KQUi.label(str(post.get("title", "")), 15, KQUi.C_TEXT, true, true))
+	var body_arr: Array = post.get("body", [])
+	for k in range(mini(2, body_arr.size())):
+		var bl := KQUi.label(str(body_arr[k]), 12, KQUi.C_MUTED, true)
+		pv.add_child(bl)
+	var pf := KQUi.hbox(8)
+	var author_id: String = str(post.get("author", ""))
+	var authors: Dictionary = DataStore.authors()
+	var author_name: String = str(authors.get(author_id, {}).get("name", author_id))
+	pf.add_child(KQUi.label("u/%s · %s 小时前" % [author_name, str(post.get("hours", post.get("time", "")))], 11, KQUi.C_DIM, false))
+	pf.add_child(KQUi.spacer(true))
+	var full_b := KQUi.link_button("打开原帖与评论 →", 12, accent)
+	full_b.pressed.connect(func(): show_post_modal(str(post.get("id", ""))))
+	pf.add_child(full_b)
+	pv.add_child(pf)
+
+	# rubric card
+	var rub_p := KQUi.panel(Color(0.030, 0.044, 0.076, 0.94), 14, 14.0, 11.0, Color(1, 0.82, 0.52, 0.20), 1)
+	rv.add_child(rub_p)
+	var rub_v := KQUi.vbox(4)
+	rub_p.add_child(rub_v)
+	rub_v.add_child(KQUi.label("评分重点 · RUBRIC", 12, KQUi.C_ORANGE_LIGHT, false, true))
+	var rs: String = _text_of(sub.get("ruleSummary", sub.get("tagline", "")))
+	if rs != "":
+		rub_v.add_child(KQUi.label(rs, 12, KQUi.C_MUTED, true))
+	for f in sub.get("focus", []):
+		rub_v.add_child(KQUi.label("✓ " + str(f), 12, Color("#cfe8dd"), true))
+	if not sub.get("avoid", []).is_empty():
+		var avoid_parts: Array = []
+		for av in sub.get("avoid", []):
+			avoid_parts.append(str(av))
+		rub_v.add_child(KQUi.label("避免：" + "、".join(PackedStringArray(avoid_parts)), 11.5, Color("#e7b1ac"), true))
+
+	# scaffolds
+	var sc_data: Array = sub.get("scaffold", [])
+	if not sc_data.is_empty():
+		var sc_p := KQUi.panel(Color(0.030, 0.044, 0.076, 0.94), 14, 14.0, 11.0, Color(1, 0.82, 0.52, 0.20), 1)
+		rv.add_child(sc_p)
+		var scv := KQUi.vbox(6)
+		sc_p.add_child(scv)
+		scv.add_child(KQUi.label("1-2-3 模板 · 点一下插入到光标", 12, KQUi.C_ORANGE_LIGHT, false, true))
+		var shown_sc: int = 0
+		for sc in sc_data:
+			if shown_sc >= 4:
+				break
+			shown_sc += 1
+			var rowp := KQUi.panel(Color(1, 1, 1, 0.035), 10, 10.0, 7.0, Color(1, 1, 1, 0.06), 1)
+			scv.add_child(rowp)
+			var srow := KQUi.hbox(8)
+			rowp.add_child(srow)
+			var stv := KQUi.vbox(1)
+			stv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			srow.add_child(stv)
+			stv.add_child(KQUi.label("%s · %s" % [str(sc.get("label", "Template")), str(sc.get("zh", ""))], 12.5, KQUi.C_TEXT, false, true))
+			var hint: String = str(sc.get("hint", sc.get("ex", "")))
+			if hint != "":
+				stv.add_child(KQUi.label(hint, 11.5, KQUi.C_MUTED, true))
+			var ins_text: String = str(sc.get("insert", sc.get("ex", "")))
+			var ins_b := KQUi.button("插入", false, true, true)
+			ins_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ins_b.pressed.connect(_insert_text.bind(ins_text))
+			srow.add_child(ins_b)
+
+	# phrase bank
+	var pool: Dictionary = DataStore.upgrade_pool()
+	var ups: Array = pool.get(rubric, pool.get("general", []))
+	if not ups.is_empty():
+		var up_p := KQUi.panel(Color(0.030, 0.044, 0.076, 0.94), 14, 14.0, 11.0, Color(1, 0.82, 0.52, 0.20), 1)
+		rv.add_child(up_p)
+		var upv := KQUi.vbox(6)
+		up_p.add_child(upv)
+		upv.add_child(KQUi.label("升级短语 · 点击插入（提交后前 2 个收入卡片册）", 12, KQUi.C_ORANGE_LIGHT, false, true))
+		var flow := KQUi.hflow(6, 6)
+		upv.add_child(flow)
+		for k in range(mini(7, ups.size())):
+			var up: Dictionary = ups[k]
+			var phrase: String = str(up.get("phrase", ""))
+			var ph_b := KQUi.button(phrase, false, true, true)
+			ph_b.tooltip_text = "%s\n%s" % [str(up.get("zh", "")), str(up.get("ex", ""))]
+			ph_b.pressed.connect(_insert_text.bind(phrase + " "))
+			flow.add_child(ph_b)
+
+	_refresh_editor_stats()
+
+func _refresh_editor_stats() -> void:
+	var words: int = KQGrader.word_count(studio_text)
+	if word_lbl != null:
+		if words >= 100 and words <= 130:
+			word_lbl.text = "%d 词 · 达标 ✓" % words
+			word_lbl.add_theme_color_override("font_color", KQUi.C_GREEN)
+		elif words > 130:
+			word_lbl.text = "%d / 100 词" % words
+			word_lbl.add_theme_color_override("font_color", KQUi.C_GOLD)
+		else:
+			word_lbl.text = "%d / 100 词" % words
+			word_lbl.add_theme_color_override("font_color", KQUi.C_ORANGE_LIGHT)
+	if word_bar != null:
+		word_bar.value = clampf(float(words) / 100.0 * 100.0, 0.0, 100.0)
+		var col: Color = KQUi.C_GREEN if words >= 100 else KQUi.C_ORANGE
+		word_bar.add_theme_stylebox_override("fill", KQUi.style_flat(col, 4, 0.0, 0.0))
+	if anad_lbl != null:
+		if words == 0:
+			anad_lbl.text = "ANAD 校准参考：中位数 366 词 / 17.7 句 · 本关目标 100–130 词"
+			anad_lbl.add_theme_color_override("font_color", KQUi.C_DIM)
+		else:
+			var sents: Array = KQGrader.split_sentences(studio_text)
+			var ns: int = sents.size()
+			var avg: float = float(words) / float(maxi(1, ns))
+			var pctl: int = int(round(KQGrader.anad_percentile("sent", float(ns))))
+			anad_lbl.text = "ANAD 语料校准：当前 %d 词 / %d 句 · 平均 %.1f 词每句 · 句数分位 P%d（参考中位数 17.7 句）" % [words, ns, avg, pctl]
+			anad_lbl.add_theme_color_override("font_color", Color("#97a4ba"))
+
+func _on_editor_changed() -> void:
+	if editor_ref == null:
+		return
+	studio_text = editor_ref.text
+	studio_dirty = true
+	studio_save_timer = 0.0
+	_refresh_editor_stats()
+
+func _save_studio_draft() -> void:
+	if current_screen != "studio":
+		return
+	if editor_ref != null:
+		studio_text = editor_ref.text
+	studio_dirty = false
+	studio_save_timer = 0.0
+	var d: Dictionary = save.get("studio_draft", {})
+	if int(d.get("stage", -1)) != active_stage_idx or int(d.get("thread", -1)) != studio_thread_idx:
+		d = {"stage": active_stage_idx, "thread": studio_thread_idx, "text": studio_text, "mode": studio_mode}
+	else:
+		d["text"] = studio_text
+		d["mode"] = studio_mode
+	save["studio_draft"] = d
+	write_save()
+	if studio_meta_lbl != null:
+		studio_meta_lbl.text = "草稿已保存 %s" % Time.get_time_string_from_system().substr(0, 5)
+
+func _insert_text(insert: String) -> void:
+	if editor_ref == null:
+		return
+	editor_ref.insert_text_at_caret(insert)
+	editor_ref.grab_focus()
+	_on_editor_changed()
+
+func _clear_editor() -> void:
+	if editor_ref == null:
+		return
+	editor_ref.text = ""
+	_on_editor_changed()
+	editor_ref.grab_focus()
+	show_toast("写作台已清空（草稿稍后自动保存）。")
+
+func _switch_studio_thread() -> void:
+	var th: Array = _stage_threads(DataStore.campaign()[active_stage_idx])
+	if th.size() <= 1:
+		return
+	if editor_ref != null:
+		studio_text = editor_ref.text
+	studio_thread_idx = (studio_thread_idx + 1) % th.size()
+	var d: Dictionary = save.get("studio_draft", {})
+	d["stage"] = active_stage_idx
+	d["thread"] = studio_thread_idx
+	d["text"] = studio_text
+	d["mode"] = studio_mode
+	save["studio_draft"] = d
+	write_save()
+	show_screen("studio", {"stage": active_stage_idx, "thread": studio_thread_idx, "fresh": false, "_prepared": true, "keep_text": true})
+	show_toast("已换到题目 %d / %d，草稿保留。" % [studio_thread_idx + 1, th.size()])
+
+# ============================================================ submit + grading + result
+func _submit_studio() -> void:
+	if editor_ref == null:
+		return
+	var text: String = editor_ref.text.strip_edges()
+	var words: int = KQGrader.word_count(text)
+	if words < 20:
+		show_toast("至少写 20 个英文单词再提交（目标 100+ 词）。")
+		return
+	var camp: Array = DataStore.campaign()
+	var stage: Dictionary = camp[active_stage_idx]
+	var threads: Array = _stage_threads(stage)
+	if studio_thread_idx >= threads.size():
+		studio_thread_idx = 0
+	var post: Dictionary = threads[studio_thread_idx]
+	var sub_id: String = str(post.get("sub", stage.get("id", "")))
+	var keywords: Array = post.get("keywords", [])
+	var ctx: Dictionary = {"keywords": keywords, "title": str(post.get("title", "")), "mode": studio_mode}
+	var result: Dictionary = KQGrader.grade(sub_id, studio_mode, text, ctx)
+	var score: int = int(result.get("score", 0))
+	var idx: int = active_stage_idx
+	var rec: Dictionary = _stage_rec(idx)
+	rec["attempts"] = int(rec.get("attempts", 0)) + 1
+	rec["best"] = maxi(int(rec.get("best", 0)), score)
+	rec["last_text"] = text
+	rec["last_words"] = words
+	rec["last_score"] = score
+	rec["last_mode"] = studio_mode
+	rec["task_id"] = str(post.get("id", ""))
+	rec["updated"] = today_str()
+	var fb: Array = []
+	for it in result.get("issues", []):
+		if fb.size() >= 5:
+			break
+		fb.append("%s → %s" % [str(it.get("excerpt", "")), str(it.get("suggestion", ""))])
+	rec["last_feedback"] = fb
+	if score >= 85:
+		rec["mastered"] = true
+		var mq: Array = save.get("mastered_questions", [])
+		if not mq.has(str(post.get("id", ""))):
+			mq.append(str(post.get("id", "")))
+		save["mastered_questions"] = mq
+	save.stages[str(idx)] = rec
+
+	save["karma"] = int(save.get("karma", 0)) + int(result.get("karma", 0))
+	save["coins"] = int(save.get("coins", 0)) + int(result.get("coins", 0))
+	save["xp"] = int(save.get("xp", 0)) + int(result.get("xp", 0))
+	var stats: Dictionary = save.get("stats", {})
+	stats["submissions"] = int(stats.get("submissions", 0)) + 1
+	stats["total_words"] = int(stats.get("total_words", 0)) + words
+	stats["sum_score"] = int(stats.get("sum_score", 0)) + score
+	if bool(result.get("modWarning", false)):
+		stats["warnings"] = int(stats.get("warnings", 0)) + 1
+	save["stats"] = stats
+
+	# streak
+	var today: String = today_str()
+	var last: String = str(save.get("last_day", ""))
+	if last != today:
+		var yday: String = Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) - 86400)
+		if last == yday:
+			save["streak"] = int(save.get("streak", 0)) + 1
+		else:
+			save["streak"] = 1
+		save["last_day"] = today
+		save["best_streak"] = maxi(int(save.get("best_streak", 0)), int(save.get("streak", 0)))
+
+	# collect word cards (first 2 upgrade phrases)
+	var cards: Dictionary = save.get("word_cards", {})
+	var added_cards: Array = []
+	var up_arr: Array = result.get("upgrades", [])
+	for k in range(mini(2, up_arr.size())):
+		var up: Dictionary = up_arr[k]
+		var ph: String = str(up.get("phrase", ""))
+		if ph == "":
+			continue
+		var key: String = ph.to_lower()
+		if cards.has(key):
+			continue
+		cards[key] = {"phrase": ph, "zh": str(up.get("zh", "")), "why": str(up.get("why", "")), "ex": str(up.get("ex", "")), "source": str(stage.get("name", "")), "added": today}
+		added_cards.append(ph)
+	save["word_cards"] = cards
+	result["added_cards"] = added_cards
+
+	save["first_mission_done"] = true
+	save["tutorial_seen"] = true
+	studio_text = text
+	var d: Dictionary = save.get("studio_draft", {})
+	d["stage"] = idx
+	d["thread"] = studio_thread_idx
+	d["text"] = text
+	d["mode"] = studio_mode
+	save["studio_draft"] = d
+	var new_badges: Array = _check_badges()
+	save["studio_draft"] = d
+	write_save()
+	refresh_header()
+	# update autosave label behind result modal
+	var saved_label_text: String = "草稿已保存 %s" % Time.get_time_string_from_system().substr(0, 5)
+	if studio_meta_lbl != null:
+		studio_meta_lbl.text = saved_label_text
+	_show_result(result, stage, post, new_badges)
+
+func _badge_conditions() -> Dictionary:
+	var stats: Dictionary = save.get("stats", {})
+	var mastered_count: int = 0
+	var ge80: int = 0
+	for i in range(5):
+		var rec: Dictionary = _stage_rec(i)
+		if bool(rec.get("mastered", false)):
+			mastered_count += 1
+		if int(rec.get("best", 0)) >= 80:
+			ge80 += 1
+	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
+	return {
+		"first_reply": int(stats.get("submissions", 0)) >= 1,
+		"historian": bool(_stage_rec(0).get("mastered", false)),
+		"diplomat": bool(_stage_rec(1).get("mastered", false)) and int(stats.get("warnings", 0)) == 0,
+		"judge": bool(_stage_rec(2).get("mastered", false)),
+		"explainer": bool(_stage_rec(3).get("mastered", false)),
+		"meme_archivist": bool(_stage_rec(4).get("mastered", false)),
+		"wordsmith": save.get("word_cards", {}).size() >= 15,
+		"streak3": maxi(int(save.get("streak", 0)), int(save.get("best_streak", 0))) >= 3,
+		"karma100": int(save.get("karma", 0)) >= 100,
+		"explorer": mastered_count >= 5,
+		"polymath": ge80 >= 3,
+		"level5": int(lv.idx) >= 5
+	}
+
+func _check_badges() -> Array:
+	var cond: Dictionary = _badge_conditions()
+	var earned: Array = save.get("badges", [])
+	var new_list: Array = []
+	for b in DataStore.badges():
+		var id: String = str(b.get("id", ""))
+		if bool(cond.get(id, false)) and not earned.has(id):
+			earned.append(id)
+			new_list.append(b)
+	save["badges"] = earned
+	return new_list
+
+func _score_color(score: int) -> Color:
+	if score >= 85:
+		return KQUi.C_GREEN
+	if score >= 70:
+		return KQUi.C_GOLD
+	if score >= 55:
+		return KQUi.C_ORANGE_LIGHT
+	return KQUi.C_RED
+
+func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_badges: Array) -> void:
+	var camp: Array = DataStore.campaign()
+	var score: int = int(result.get("score", 0))
+	var col: Color = _score_color(score)
+	var m: Dictionary = _modal_begin("提交评分结果", 936.0, 736.0, "GRADING RESULT")
+	var body: VBoxContainer = m.body
+
+	var top := KQUi.hbox(16)
+	body.add_child(top)
+	var ring := KQRing.new()
+	ring.custom_minimum_size = Vector2(116, 116)
+	ring.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	ring.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ring.ring_color = col
+	ring.set_value(float(score), str(score), "/ 100")
+	top.add_child(ring)
+	var iv := KQUi.vbox(5)
+	top.add_child(iv)
+	var pill_row := KQUi.hflow(6, 6)
+	pill_row.add_child(KQUi.pill(str(result.get("grade_label", "")), col, Color(col.r, col.g, col.b, 0.15), 11))
+	pill_row.add_child(KQUi.pill("第 %d 关 · %s" % [active_stage_idx + 1, str(stage.get("name", ""))], KQUi.C_TEXT, Color(1, 1, 1, 0.06), 11))
+	pill_row.add_child(KQUi.pill(str(result.get("mode", studio_mode)), KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.13), 11))
+	pill_row.add_child(KQUi.pill("好评重点达成 %d / %d" % [_count_good_checks(result), result.get("checks", []).size()], Color("#cfe8dd"), Color(0.3, 0.83, 0.6, 0.10), 11))
+	iv.add_child(pill_row)
+	iv.add_child(KQUi.label(str(post.get("title", "")), 18, KQUi.C_TEXT, true, true, true))
+	iv.add_child(KQUi.label("%d 词 · %d 句 · 平均 %.1f 词/句 · 本篇最佳 %d 分 · 提交 %d 次" % [int(result.get("word_count", 0)), int(result.get("sentence_count", 0)), float(result.get("avg_sentence", 0.0)), int(_stage_rec(active_stage_idx).get("best", 0)), int(_stage_rec(active_stage_idx).get("attempts", 0))], 12, KQUi.C_MUTED, false))
+	var reward_row := KQUi.hflow(6, 6)
+	reward_row.add_child(KQUi.pill("+%d Karma" % int(result.get("karma", 0)), KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.15), 11))
+	reward_row.add_child(KQUi.pill("+%d XP" % int(result.get("xp", 0)), KQUi.C_BLUE, Color(0.4, 0.65, 1.0, 0.13), 11))
+	reward_row.add_child(KQUi.pill("+%d 羽毛" % int(result.get("coins", 0)), KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.11), 11))
+	iv.add_child(reward_row)
+
+	if not new_badges.is_empty():
+		var nb_row := KQUi.hflow(6, 6)
+		for nb in new_badges:
+			nb_row.add_child(KQUi.pill("★ 新徽章 · %s" % str(nb.get("name", "")), Color("#1b1206"), Color("#ffc857"), 11))
+		body.add_child(nb_row)
+	elif not result.get("added_cards", []).is_empty():
+		var card_row := KQUi.hflow(6, 6)
+		card_row.add_child(KQUi.label("新词汇卡：", 12, KQUi.C_MUTED, false))
+		for ph in result.get("added_cards", []):
+			card_row.add_child(KQUi.pill("+ " + str(ph), KQUi.C_PURPLE, Color(0.69, 0.55, 1.0, 0.13), 11))
+		body.add_child(card_row)
+
+	body.add_child(KQUi.line_sep())
+	var cols := KQUi.hbox(12)
+	body.add_child(cols)
+
+	# left column: strengths & issues
+	var left_v := KQUi.vbox(6)
+	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_v.size_flags_stretch_ratio = 1.08
+	cols.add_child(left_v)
+	var strengths: Array = result.get("strengths", [])
+	left_v.add_child(KQUi.label("做得好的地方", 14, KQUi.C_GREEN, false, true))
+	var s_shown: int = 0
+	for s in strengths:
+		if s_shown >= 4:
+			break
+		s_shown += 1
+		left_v.add_child(KQUi.label("• " + str(s), 12.5, Color("#cfe8dd"), true))
+	var issues: Array = result.get("issues", [])
+	left_v.add_child(KQUi.vsep(2))
+	left_v.add_child(KQUi.label("逐条修改建议（%d 条）" % issues.size(), 14, KQUi.C_TEXT, false, true))
+	if issues.is_empty():
+		left_v.add_child(KQUi.label("没有发现明显问题，表达已经很干净。可以再打磨一个升级短语，冲 90+。", 12.5, Color("#cfe8dd"), true))
+	else:
+		var shown_i: int = 0
+		for it in issues:
+			if shown_i >= 7:
+				break
+			shown_i += 1
+			var ip := KQUi.panel(Color(1, 1, 1, 0.035), 10, 11.0, 8.0, Color(1, 1, 1, 0.07), 1)
+			left_v.add_child(ip)
+			var bb: String = "[color=#ff9f8f][b]%s[/b][/color] → [color=#9fe8c8]%s[/color]" % [_bb_escape(str(it.get("excerpt", ""))), _bb_escape(str(it.get("suggestion", "")))]
+			var expl: String = str(it.get("explanation", ""))
+			if expl != "":
+				bb += "\n[color=#8f9bb0]%s[/color]" % _bb_escape(expl)
+			ip.add_child(KQUi.rich(bb, 12.5))
+		if issues.size() > 7:
+			left_v.add_child(KQUi.label("… 另有 %d 条，可点「再改一版」继续打磨。" % (issues.size() - 7), 11.5, KQUi.C_DIM, true))
+
+	# right column: upgrades & revision
+	var right_v := KQUi.vbox(6)
+	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right_v)
+	right_v.add_child(KQUi.label("升级短语 · 学会就能加分", 14, KQUi.C_ORANGE_LIGHT, false, true))
+	var ups: Array = result.get("upgrades", [])
+	for k in range(mini(3, ups.size())):
+		var up: Dictionary = ups[k]
+		var up_p := KQUi.panel(Color(1, 1, 1, 0.035), 10, 11.0, 8.0, Color(1, 0.55, 0.25, 0.18), 1)
+		right_v.add_child(up_p)
+		var upv := KQUi.vbox(2)
+		up_p.add_child(upv)
+		upv.add_child(KQUi.label(str(up.get("phrase", "")), 14.5, Color("#ffc78f"), true, true, true))
+		upv.add_child(KQUi.label(str(up.get("zh", "")), 12, KQUi.C_TEXT, true))
+		upv.add_child(KQUi.label(str(up.get("why", "")), 11.5, KQUi.C_MUTED, true))
+		if str(up.get("ex", "")) != "":
+			upv.add_child(KQUi.label("e.g. " + str(up.get("ex", "")), 11.5, Color("#9aa6bb"), true))
+	right_v.add_child(KQUi.vsep(2))
+	right_v.add_child(KQUi.label("修改稿预览（本地修正拼写 / 大小写 / 句末标点）", 13, KQUi.C_TEXT, false, true))
+	var rev_p := KQUi.panel(Color(0.02, 0.03, 0.055, 0.85), 10, 11.0, 9.0, KQUi.C_BORDER, 1)
+	right_v.add_child(rev_p)
+	var rev_txt: String = str(result.get("revision", ""))
+	var rev_l := KQUi.label(rev_txt if rev_txt != "" else "（空）", 12, Color("#c9d2e0"), true)
+	rev_p.add_child(rev_l)
+	var rev_btns := KQUi.hbox(6)
+	right_v.add_child(rev_btns)
+	var copy_b := KQUi.button("复制修改稿", false, true)
+	copy_b.pressed.connect(func():
+		DisplayServer.clipboard_set(rev_txt)
+		show_toast("修改稿已复制到剪贴板。")
+	)
+	rev_btns.add_child(copy_b)
+	var rewrite_b := KQUi.button("用修改稿重写", false, true)
+	rewrite_b.pressed.connect(func(): _on_result_rewrite(rev_txt))
+	rev_btns.add_child(rewrite_b)
+
+	# footer buttons
+	var footer: HBoxContainer = m.footer
+	var next_idx: int = -1
+	for i in range(active_stage_idx + 1, camp.size()):
+		if _stage_unlocked(camp[i]):
+			next_idx = i
+			break
+	if next_idx >= 0:
+		var next_b := KQUi.button("继续下一关 · %s →" % str(camp[next_idx].get("short", camp[next_idx].get("name", ""))), true)
+		next_b.pressed.connect(func():
+			_modal_close()
+			_enter_stage(next_idx, _next_thread_for_stage(next_idx), false)
+		)
+		footer.add_child(next_b)
+	else:
+		var camp_b := KQUi.button("返回闯关页 →", true)
+		camp_b.pressed.connect(func():
+			_modal_close()
+			show_screen("campaign")
+		)
+		footer.add_child(camp_b)
+	var mastered_now: bool = bool(_stage_rec(active_stage_idx).get("mastered", false))
+	var claimed_now: bool = bool(save.get("crpg", {}).get("claimed", {}).get(str(active_stage_idx), false))
+	if mastered_now and not claimed_now:
+		var claim_b := KQUi.button("回五门广场找导师领赏 →", false)
+		claim_b.pressed.connect(func():
+			_modal_close()
+			_crpg_go_camp_for_stage(active_stage_idx)
+		)
+		footer.add_child(claim_b)
+	var again_b := KQUi.button("再改一版", false)
+	again_b.pressed.connect(func():
+		_modal_close()
+		if editor_ref != null:
+			editor_ref.grab_focus()
+		show_toast("继续打磨：改完再点 Submit，最佳分只升不降。")
+	)
+	footer.add_child(again_b)
+	footer.add_child(KQUi.spacer(true))
+	var close_b := KQUi.button("留在本关", false, true, true)
+	close_b.pressed.connect(_modal_close)
+	footer.add_child(close_b)
+
+func _count_good_checks(result: Dictionary) -> int:
+	var n: int = 0
+	for c in result.get("checks", []):
+		if float(c.get("frac", 0.0)) >= 0.72:
+			n += 1
+	return n
+
+func _on_result_rewrite(revision: String) -> void:
+	if editor_ref == null:
+		_modal_close()
+		return
+	editor_ref.text = revision
+	_on_editor_changed()
+	_save_studio_draft()
+	_modal_close()
+	show_toast("修改稿已填入写作台，可以继续润色再提交。")
+	editor_ref.grab_focus()
+
+func _bb_escape(s: String) -> String:
+	return s.replace("[", "[lb]")
+
+# ============================================================ archive screen
+func _card_count_by_sub(sub_id: String) -> int:
+	var n: int = 0
+	for p in DataStore.posts():
+		if str(p.get("sub", "")) == sub_id:
+			n += 1
+	return n
+
+func _build_archive() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_host.add_child(root)
+	var shade := _gradient_rect(Color(0.015, 0.025, 0.048, 0.88), Color(0.018, 0.03, 0.056, 0.56), Color(0.02, 0.03, 0.05, 0.0))
+	shade.anchor_left = 0.0
+	shade.anchor_right = 0.68
+	shade.anchor_top = 0.0
+	shade.anchor_bottom = 1.0
+	shade.offset_top = 63.0
+	root.add_child(shade)
+
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_theme_constant_override("margin_left", 22)
+	mc.add_theme_constant_override("margin_right", 22)
+	mc.add_theme_constant_override("margin_top", 76)
+	mc.add_theme_constant_override("margin_bottom", 14)
+	root.add_child(mc)
+	var v := KQUi.vbox(10)
+	mc.add_child(v)
+
+	# header
+	var head := KQUi.hbox(10)
+	v.add_child(head)
+	var abar := ColorRect.new()
+	abar.color = Color("#ffb35c")
+	abar.custom_minimum_size = Vector2(4, 28)
+	abar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(abar)
+	head.add_child(KQUi.label("档案室", 29, KQUi.C_TEXT, false, true, true))
+	head.add_child(KQUi.label("·  Archive", 16, KQUi.C_MUTED, false, false, true))
+	var sum_pill := KQUi.pill("20 道游戏原帖 · 20,274 条 MADOC 数据", KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.10), 11)
+	sum_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(sum_pill)
+	head.add_child(KQUi.spacer(true))
+	var per_b := KQUi.button("虚拟人设", false, true, true)
+	per_b.pressed.connect(show_persona_modal)
+	head.add_child(per_b)
+	var tut_b := KQUi.button("4 步教程", false, true, true)
+	tut_b.pressed.connect(show_tutorial)
+	head.add_child(tut_b)
+
+	var body := KQUi.hbox(12)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body)
+
+	# left column: tabs + scroll content
+	var left := KQUi.vbox(9)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.48
+	body.add_child(left)
+
+	var tabs := KQUi.hbox(7)
+	left.add_child(tabs)
+	tabs.add_child(_archive_tab_btn("原帖 · 20", "posts"))
+	tabs.add_child(_archive_tab_btn("笔记本 · %d" % int(save.stats.get("submissions", 0)), "notebook"))
+	tabs.add_child(_archive_tab_btn("单词卡片 · %d" % save.word_cards.size(), "cards"))
+	tabs.add_child(_archive_tab_btn("徽章 · %d/12" % save.get("badges", []).size(), "badges"))
+	tabs.add_child(KQUi.spacer(true))
+	tabs.add_child(KQUi.label("每天都能回来复习", 11.5, KQUi.C_DIM, false))
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(sc)
+	var content := KQUi.vbox(10)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.custom_minimum_size.x = 10
+	sc.add_child(content)
+	match archive_tab:
+		"notebook":
+			_archive_notebook_tab(content)
+		"cards":
+			_archive_cards_tab(content)
+		"badges":
+			_archive_badges_tab(content)
+		_:
+			_archive_posts_tab(content)
+
+	# right column: transparent 3D showcase with caption
+	var right := Control.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 1.0
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(right)
+	var cap := KQUi.panel(Color(0.035, 0.05, 0.085, 0.80), 16, 16.0, 13.0, Color(1, 0.82, 0.52, 0.22), 1)
+	cap.anchor_left = 0.0
+	cap.anchor_right = 1.0
+	cap.anchor_top = 1.0
+	cap.anchor_bottom = 1.0
+	cap.offset_left = 6.0
+	cap.offset_right = 0.0
+	cap.offset_top = -152.0
+	cap.offset_bottom = 0.0
+	right.add_child(cap)
+	var cv := KQUi.vbox(5)
+	cap.add_child(cv)
+	var ch := KQUi.hbox(9)
+	ch.add_child(_avatar_tex("npc_teacher", 38))
+	var cn := KQUi.vbox(0)
+	cn.add_child(KQUi.label("◆ 3D 档案星环 · ARCHIVE ORBIT", 13.5, Color("#ffe1c2"), false, true))
+	cn.add_child(KQUi.label("Godot 4 Forward+ · 2K PBR · Blender 高模 GLB", 11, KQUi.C_DIM, false))
+	ch.add_child(cn)
+	cv.add_child(ch)
+	cv.add_child(KQUi.label("十一本彩书绕着水晶与金环缓慢公转，十一张羊皮浮页漂浮在浮岛四周。移动鼠标可轻微转动视角。", 12, KQUi.C_MUTED, true))
+
+func _archive_tab_btn(text: String, tab: String) -> Button:
+	var active: bool = archive_tab == tab
+	var b: Button = KQUi.button(text, active, false)
+	b.add_theme_font_size_override("font_size", 13.5)
+	b.pressed.connect(func():
+		archive_tab = tab
+		show_screen("archive")
+	)
+	return b
+
+# ---------------- archive: posts tab
+func _archive_posts_tab(content: VBoxContainer) -> void:
+	var filter_row := KQUi.hflow(7, 7)
+	content.add_child(filter_row)
+	var total_all: bool = archive_sub_filter == "all" or archive_sub_filter == ""
+	var all_b := KQUi.button("全部 · %d" % DataStore.posts().size(), total_all, true)
+	all_b.pressed.connect(func():
+		archive_sub_filter = "all"
+		show_screen("archive")
+	)
+	filter_row.add_child(all_b)
+	for sid in DataStore.sub_order:
+		var count: int = _card_count_by_sub(str(sid))
+		if count <= 0:
+			continue
+		var sb := KQUi.button("%s · %d" % [str(DataStore.get_sub(str(sid)).get("short", sid)), count], archive_sub_filter == str(sid), true)
+		sb.pressed.connect(func():
+			archive_sub_filter = str(sid)
+			show_screen("archive")
+		)
+		filter_row.add_child(sb)
+	content.add_child(KQUi.label("游戏内原帖：来自 R/AskHistorians、R/NeutralPolitics、R/AmITheAsshole、R/ExplainLikeImFive、R/HistoryMemes 的 20 道深度帖，含正文与评论区。点「以此帖写作」可直接进入对应关卡。", 12.5, KQUi.C_MUTED, true))
+	var posts: Array = DataStore.posts()
+	var shown: int = 0
+	for p in posts:
+		if not total_all and str(p.get("sub", "")) != archive_sub_filter:
+			continue
+		shown += 1
+		content.add_child(_post_list_card(p))
+	if shown == 0:
+		content.add_child(KQUi.label("这里还没有帖子。", 13, KQUi.C_MUTED, true))
+
+func _post_list_card(p: Dictionary) -> PanelContainer:
+	var sub_id: String = str(p.get("sub", ""))
+	var sub: Dictionary = DataStore.get_sub(sub_id)
+	var accent: Color = _sub_color(sub_id)
+	var card := PanelContainer.new()
+	var csb := KQUi.style_flat(Color(0.042, 0.058, 0.096, 0.88), 14, 15.0, 12.0, Color(accent.r, accent.g, accent.b, 0.24), 1)
+	csb.border_width_top = 2
+	csb.border_color = Color(accent.r, accent.g, accent.b, 0.48)
+	KQUi.shadow(csb, Color(0, 0, 0, 0.24), 8, Vector2(0, 3))
+	card.add_theme_stylebox_override("panel", csb)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	KQUi.hover_lift(card, Color(accent.r, accent.g, accent.b, 0.24), Color(accent.r, accent.g, accent.b, 0.85), csb, 1.025)
+	var v := KQUi.vbox(5)
+	card.add_child(v)
+	var top := KQUi.hbox(7)
+	v.add_child(top)
+	top.add_child(KQUi.pill(str(sub.get("name", sub_id)), accent, Color(accent.r, accent.g, accent.b, 0.13), 10))
+	top.add_child(KQUi.pill(str(p.get("flair", "Discussion")), Color("#d5dbe8"), Color(1, 1, 1, 0.055), 10))
+	var authors: Dictionary = DataStore.authors()
+	var author_id: String = str(p.get("author", ""))
+	var aname: String = str(authors.get(author_id, {}).get("name", author_id))
+	top.add_child(KQUi.label("u/%s · %s 小时前 · ▲ %d" % [aname, str(p.get("hours", p.get("time", ""))), int(p.get("score", 0))], 11.5, KQUi.C_MUTED, false))
+	top.add_child(KQUi.spacer(true))
+	var n_comments: int = 0
+	for c in p.get("comments", []):
+		n_comments += 1 + c.get("replies", []).size()
+	top.add_child(KQUi.label("%d 条评论" % n_comments, 11.5, KQUi.C_DIM, false))
+	v.add_child(KQUi.label(str(p.get("title", "")), 16, KQUi.C_TEXT, true, true, true))
+	var body_arr: Array = p.get("body", [])
+	if not body_arr.is_empty():
+		v.add_child(KQUi.label(_clip(str(body_arr[0]), 170), 12, KQUi.C_MUTED, true))
+	var kw_row := KQUi.hflow(5, 5)
+	var kws: Array = p.get("keywords", [])
+	for k in range(mini(4, kws.size())):
+		kw_row.add_child(KQUi.pill("#" + str(kws[k]), Color("#a9b5c8"), Color(1, 1, 1, 0.045), 10))
+	v.add_child(kw_row)
+	var acts := KQUi.hbox(7)
+	v.add_child(acts)
+	var open_b := KQUi.button("打开原帖与评论 →", true, true)
+	open_b.pressed.connect(func(): show_post_modal(str(p.get("id", ""))))
+	acts.add_child(open_b)
+	var write_b := KQUi.button("以此帖开始写作 →", false, true)
+	write_b.pressed.connect(func(): _enter_post_studio(str(p.get("id", ""))))
+	acts.add_child(write_b)
+	acts.add_child(KQUi.spacer(true))
+	_panel_click(card, func(): show_post_modal(str(p.get("id", ""))))
+	return card
+
+# ---------------- archive: notebook tab
+func _archive_notebook_tab(content: VBoxContainer) -> void:
+	var stats_row := KQUi.hbox(8)
+	content.add_child(stats_row)
+	var st: Dictionary = save.get("stats", {})
+	var subs_n: int = int(st.get("submissions", 0))
+	var avg: int = int(round(float(st.get("sum_score", 0)) / float(maxi(1, subs_n)))) if subs_n > 0 else 0
+	stats_row.add_child(_mini_stat("总提交", str(subs_n), KQUi.C_ORANGE_LIGHT))
+	stats_row.add_child(_mini_stat("累计英文词数", str(int(st.get("total_words", 0))), KQUi.C_BLUE))
+	stats_row.add_child(_mini_stat("平均得分", str(avg) if subs_n > 0 else "—", KQUi.C_GOLD))
+	stats_row.add_child(_mini_stat("已答对题数", "%d / 20" % save.get("mastered_questions", []).size(), KQUi.C_GREEN))
+	content.add_child(KQUi.label("笔记本：每一关的最近草稿、最佳分数和逐条修改建议都会留在这里。", 12.5, KQUi.C_MUTED, true))
+	var camp: Array = DataStore.campaign()
+	for i in range(camp.size()):
+		var stage: Dictionary = camp[i]
+		var rec: Dictionary = _stage_rec(i)
+		var accent: Color = _sub_color(str(stage.get("id", "")))
+		var unlocked: bool = _stage_unlocked(stage)
+		var card := PanelContainer.new()
+		var csb := KQUi.style_flat(Color(0.042, 0.058, 0.096, 0.88), 14, 15.0, 12.0, Color(accent.r, accent.g, accent.b, 0.22), 1)
+		csb.border_width_top = 2
+		csb.border_color = Color(accent.r, accent.g, accent.b, 0.45)
+		KQUi.shadow(csb, Color(0, 0, 0, 0.22), 8, Vector2(0, 3))
+		card.add_theme_stylebox_override("panel", csb)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		content.add_child(card)
+		var v := KQUi.vbox(6)
+		card.add_child(v)
+		var top := KQUi.hbox(8)
+		v.add_child(top)
+		top.add_child(KQUi.badge_dot(str(i + 1), accent if unlocked else Color("#5b6476"), 30, 13))
+		var nv := KQUi.vbox(1)
+		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(nv)
+		nv.add_child(KQUi.label(str(stage.get("name", "")), 15.5, KQUi.C_TEXT, false, true))
+		nv.add_child(KQUi.label("答对 %d/4 题 · 提交 %d 次 · 最佳 %s" % [_stage_progress(i), int(rec.get("attempts", 0)), (str(int(rec.get("best", 0))) + " 分") if int(rec.get("best", 0)) > 0 else "—"], 11.5, KQUi.C_MUTED, false))
+		if bool(rec.get("mastered", false)):
+			top.add_child(KQUi.pill("已掌握", KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.13), 10))
+		elif not unlocked:
+			top.add_child(KQUi.pill("需 %d Karma" % int(stage.get("unlockAt", 0)), KQUi.C_MUTED, Color(1, 1, 1, 0.06), 10))
+		elif int(rec.get("attempts", 0)) > 0:
+			top.add_child(KQUi.pill("进行中", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.14), 10))
+		var go_b := KQUi.button("打开本关 →" if unlocked else "未解锁", unlocked, true)
+		go_b.disabled = not unlocked
+		if unlocked:
+			go_b.pressed.connect(func():
+				_enter_stage(i, _next_thread_for_stage(i), false)
+			)
+		top.add_child(go_b)
+		if int(rec.get("attempts", 0)) == 0:
+			v.add_child(KQUi.label("这一页还是空白。完成一次 Submit 后，这里会出现你的最近提交和修改建议。", 12, KQUi.C_DIM, true))
+		else:
+			var meta: String = "上次 %d 分 · %d 词 · %s · 更新于 %s" % [int(rec.get("last_score", 0)), int(rec.get("last_words", 0)), str(rec.get("last_mode", "")), str(rec.get("updated", ""))]
+			v.add_child(KQUi.label(meta, 11.5, KQUi.C_DIM, false))
+			var excerpt_p := KQUi.panel(Color(0.02, 0.03, 0.052, 0.7), 10, 11.0, 8.0, Color(1, 1, 1, 0.06), 1)
+			excerpt_p.add_child(KQUi.label(_clip(str(rec.get("last_text", "")), 330), 12, Color("#c6cfdd"), true))
+			v.add_child(excerpt_p)
+			var fb: Array = rec.get("last_feedback", [])
+			if not fb.is_empty():
+				v.add_child(KQUi.label("上次修改建议：", 12, KQUi.C_ORANGE_LIGHT, false, true))
+				for f in fb:
+					v.add_child(KQUi.label("• " + str(f), 11.5, KQUi.C_MUTED, true))
+
+func _mini_stat(caption: String, value: String, accent: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := KQUi.style_flat(Color(1, 1, 1, 0.038), 11, 12.0, 8.0, Color(accent.r, accent.g, accent.b, 0.22), 1)
+	sb.border_width_top = 2
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.55)
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := KQUi.vbox(1)
+	p.add_child(v)
+	v.add_child(KQUi.label(caption, 10.5, KQUi.C_MUTED, false))
+	v.add_child(KQUi.label(value, 20, accent, false, true, true))
+	return p
+
+# ---------------- archive: word cards tab
+func _archive_cards_tab(content: VBoxContainer) -> void:
+	var cards: Dictionary = save.get("word_cards", {})
+	var mastered: Array = save.get("cards_mastered", [])
+	var n_all: int = cards.size()
+	var n_mastered: int = 0
+	for k in cards.keys():
+		if mastered.has(str(k)):
+			n_mastered += 1
+	var top_p := KQUi.panel(Color(0.042, 0.058, 0.096, 0.86), 14, 14.0, 11.0, Color(0.69, 0.55, 1.0, 0.24), 1)
+	content.add_child(top_p)
+	var tv := KQUi.vbox(5)
+	top_p.add_child(tv)
+	var th := KQUi.hbox(8)
+	tv.add_child(th)
+	th.add_child(KQUi.label("单词卡片册", 15.5, KQUi.C_TEXT, false, true))
+	th.add_child(KQUi.pill("已收集 %d 张" % n_all, KQUi.C_PURPLE, Color(0.69, 0.55, 1.0, 0.14), 10))
+	th.add_child(KQUi.pill("已掌握 %d 张" % n_mastered, KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.12), 10))
+	th.add_child(KQUi.spacer(true))
+	th.add_child(KQUi.label("Wordsmith 徽章：收集 15 张（还差 %d 张）" % maxi(0, 15 - n_all), 11.5, KQUi.C_MUTED, false))
+	tv.add_child(KQUi.progress(float(mini(n_all, 15)), 15.0, KQUi.C_PURPLE, 6.0))
+	var frow := KQUi.hbox(6)
+	tv.add_child(frow)
+	for spec in [["all", "全部"], ["unmastered", "待复习"], ["mastered", "已掌握"]]:
+		var fb := KQUi.button(str(spec[1]), archive_card_filter == str(spec[0]), true)
+		fb.pressed.connect(func():
+			archive_card_filter = str(spec[0])
+			show_screen("archive")
+		)
+		frow.add_child(fb)
+	content.add_child(KQUi.label("提交答案后，评分里出现的升级短语会按前 2 个自动收入卡片册。点击「标记已掌握」把学熟的短语归档。", 12.5, KQUi.C_MUTED, true))
+	if n_all == 0:
+		var empty_p := KQUi.panel(Color(0.045, 0.062, 0.102, 0.74), 14, 16.0, 18.0, KQUi.C_BORDER, 1)
+		content.add_child(empty_p)
+		var ev := KQUi.vbox(8)
+		empty_p.add_child(ev)
+		ev.add_child(KQUi.label("卡片册还是空的。", 16, KQUi.C_TEXT, false, true))
+		ev.add_child(KQUi.label("去第一关写一段 100 词的英文回复并提交，系统会把适合你的升级短语做成卡片。", 12.5, KQUi.C_MUTED, true))
+		var go := KQUi.button("去第一关写作 →", true, true)
+		go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		go.pressed.connect(func(): _enter_stage(0, 0, false))
+		ev.add_child(go)
+		return
+	var grid := KQUi.hflow(9, 9)
+	content.add_child(grid)
+	var keys: Array = cards.keys()
+	keys.sort()
+	for key in keys:
+		var is_m: bool = mastered.has(str(key))
+		if archive_card_filter == "mastered" and not is_m:
+			continue
+		if archive_card_filter == "unmastered" and is_m:
+			continue
+		var c: Dictionary = cards[key]
+		var card := KQUi.panel(Color(0.05, 0.066, 0.108, 0.86), 13, 13.0, 11.0, Color(0.69, 0.55, 1.0, 0.30) if is_m else Color(1, 1, 1, 0.10), 1)
+		card.custom_minimum_size = Vector2(258, 0)
+		grid.add_child(card)
+		var cv := KQUi.vbox(4)
+		card.add_child(cv)
+		cv.add_child(KQUi.label(str(c.get("phrase", "")), 15.5, Color("#ffc78f") if not is_m else KQUi.C_GREEN, true, true, true))
+		if str(c.get("zh", "")) != "":
+			cv.add_child(KQUi.label(str(c.get("zh", "")), 12.5, KQUi.C_TEXT, true))
+		if str(c.get("why", "")) != "":
+			cv.add_child(KQUi.label(str(c.get("why", "")), 11.5, KQUi.C_MUTED, true))
+		if str(c.get("ex", "")) != "":
+			cv.add_child(KQUi.label("e.g. " + str(c.get("ex", "")), 11.5, Color("#9aa6bb"), true))
+		var foot := KQUi.hbox(6)
+		cv.add_child(foot)
+		foot.add_child(KQUi.label(str(c.get("source", "")), 10.5, KQUi.C_DIM, false))
+		foot.add_child(KQUi.spacer(true))
+		var mb := KQUi.button("已掌握 ✓" if is_m else "标记已掌握", is_m, true, false)
+		mb.pressed.connect(func():
+			_toggle_card_mastered(str(key))
+		)
+		foot.add_child(mb)
+
+func _toggle_card_mastered(key: String) -> void:
+	var arr: Array = save.get("cards_mastered", [])
+	if arr.has(key):
+		arr.erase(key)
+		show_toast("已把 «%s» 移回待复习。" % key)
+	else:
+		arr.append(key)
+		show_toast("已掌握 «%s»。" % key)
+	save["cards_mastered"] = arr
+	write_save()
+	if current_screen == "archive" and archive_tab == "cards":
+		show_screen("archive")
+
+# ---------------- archive: badges tab
+func _archive_badges_tab(content: VBoxContainer) -> void:
+	var earned: Array = save.get("badges", [])
+	var sum_p := KQUi.panel(Color(0.045, 0.062, 0.102, 0.80), 14, 14.0, 11.0, KQUi.C_BORDER, 1)
+	content.add_child(sum_p)
+	var sv := KQUi.vbox(4)
+	sum_p.add_child(sv)
+	var sh := KQUi.hbox(8)
+	sv.add_child(sh)
+	sh.add_child(KQUi.label("徽章墙 · %d / 12" % earned.size(), 15.5, KQUi.C_TEXT, false, true))
+	sh.add_child(KQUi.spacer(true))
+	sh.add_child(KQUi.label("85 分以上拿关卡徽章；Karma 解锁新社区。", 11.5, KQUi.C_MUTED, false))
+	sv.add_child(KQUi.progress(float(earned.size()), 12.0, KQUi.C_GOLD, 6.0))
+	content.add_child(KQUi.label("已获得的徽章会点亮为金色，未获得的显示解锁条件。", 12.5, KQUi.C_MUTED, true))
+	var grid := KQUi.hflow(9, 9)
+	content.add_child(grid)
+	for b in DataStore.badges():
+		var id: String = str(b.get("id", ""))
+		var got: bool = earned.has(id)
+		var accent: Color = KQUi.C_GOLD if got else Color("#5a6478")
+		var card := KQUi.panel(Color(0.05, 0.066, 0.108, 0.86) if got else Color(0.04, 0.052, 0.082, 0.72), 13, 13.0, 11.0, Color(accent.r, accent.g, accent.b, 0.38), 1)
+		card.custom_minimum_size = Vector2(258, 0)
+		grid.add_child(card)
+		var cv := KQUi.vbox(5)
+		card.add_child(cv)
+		var top := KQUi.hbox(8)
+		cv.add_child(top)
+		top.add_child(KQUi.badge_dot("★" if got else "·", accent, 30, 15 if got else 18))
+		var nv := KQUi.vbox(0)
+		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(nv)
+		nv.add_child(KQUi.label(str(b.get("name", "")), 14.5, KQUi.C_TEXT if got else Color("#9aa5b8"), false, true))
+		nv.add_child(KQUi.label(str(b.get("desc", "")), 11.5, KQUi.C_MUTED, true))
+		var st := KQUi.hbox(6)
+		cv.add_child(st)
+		if got:
+			st.add_child(KQUi.pill("已获得", KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.12), 10))
+		else:
+			st.add_child(KQUi.pill("未解锁", Color("#8a95a8"), Color(1, 1, 1, 0.055), 10))
+			st.add_child(KQUi.spacer(true))
+			st.add_child(KQUi.label(_badge_hint(id), 10.5, KQUi.C_DIM, false))
+
+func _badge_hint(id: String) -> String:
+	match id:
+		"first_reply": return "任意提交一次"
+		"historian": return "第 1 关 85+"
+		"diplomat": return "第 2 关 85+ 且无语气警告"
+		"judge": return "第 3 关 85+"
+		"explainer": return "第 4 关 85+"
+		"meme_archivist": return "第 5 关 85+"
+		"wordsmith": return "收集 15 张卡片"
+		"streak3": return "连续 3 天写作"
+		"karma100": return "Karma 达到 100"
+		"explorer": return "5 个社区各 85+"
+		"polymath": return "3 个社区 80+"
+		"level5": return "达到 Lv.5"
+	return ""
+
+# ============================================================ real threads screen (20,274 posts)
+func _build_real() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_host.add_child(root)
+	var shade := _gradient_rect(Color(0.015, 0.025, 0.048, 0.88), Color(0.018, 0.03, 0.056, 0.56), Color(0.02, 0.03, 0.05, 0.0))
+	shade.anchor_left = 0.0
+	shade.anchor_right = 0.68
+	shade.anchor_top = 0.0
+	shade.anchor_bottom = 1.0
+	shade.offset_top = 63.0
+	root.add_child(shade)
+
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_theme_constant_override("margin_left", 22)
+	mc.add_theme_constant_override("margin_right", 22)
+	mc.add_theme_constant_override("margin_top", 76)
+	mc.add_theme_constant_override("margin_bottom", 14)
+	root.add_child(mc)
+	var v := KQUi.vbox(9)
+	mc.add_child(v)
+
+	var head := KQUi.hbox(10)
+	v.add_child(head)
+	var rbar := ColorRect.new()
+	rbar.color = Color("#6bb0ff")
+	rbar.custom_minimum_size = Vector2(4, 28)
+	rbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(rbar)
+	head.add_child(KQUi.label("真实原帖库", 29, KQUi.C_TEXT, false, true, true))
+	head.add_child(KQUi.label("·  Real threads", 16, KQUi.C_MUTED, false, false, true))
+	var meta: Dictionary = DataStore.real_meta
+	var total_n: int = DataStore.real_items.size()
+	var red_n: int = 0
+	var blue_n: int = 0
+	for it in DataStore.real_items:
+		if str(it.get("source", "")) == "Reddit":
+			red_n += 1
+		else:
+			blue_n += 1
+	var tp := KQUi.pill("%d 条 MADOC 原帖 · Reddit %d / Bluesky %d" % [total_n, red_n, blue_n], KQUi.C_BLUE, Color(0.4, 0.65, 1.0, 0.12), 11)
+	tp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(tp)
+	head.add_child(KQUi.spacer(true))
+	var back_a := KQUi.button("打开档案室 →", false, true, true)
+	back_a.pressed.connect(func(): show_screen("archive"))
+	head.add_child(back_a)
+
+	var body := KQUi.hbox(12)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body)
+
+	var left := KQUi.vbox(8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.55
+	body.add_child(left)
+
+	# filter panel
+	var fp := KQUi.panel(Color(0.040, 0.056, 0.092, 0.88), 13, 13.0, 9.0, Color(0.45, 0.68, 1.0, 0.24), 1)
+	left.add_child(fp)
+	var fv := KQUi.vbox(7)
+	fp.add_child(fv)
+	var frow := KQUi.hbox(7)
+	fv.add_child(frow)
+	var source_labels: Array = ["全部来源", "Reddit (%d)" % red_n, "Bluesky (%d)" % blue_n]
+	var src_opt: OptionButton = KQUi.option_button(source_labels, real_source_idx)
+	src_opt.custom_minimum_size.x = 150
+	src_opt.item_selected.connect(func(idx: int):
+		real_source_idx = idx
+		_refresh_real_list(true)
+	)
+	frow.add_child(src_opt)
+	var topic_labels: Array = ["全部话题"]
+	var torder: Array = DataStore.topic_order()
+	for t in torder:
+		topic_labels.append(str(t))
+	var t_idx: int = clampi(real_topic_idx, 0, topic_labels.size() - 1)
+	var topic_opt: OptionButton = KQUi.option_button(topic_labels, t_idx)
+	topic_opt.custom_minimum_size.x = 186
+	topic_opt.item_selected.connect(func(idx: int):
+		real_topic_idx = idx
+		_refresh_real_list(true)
+	)
+	frow.add_child(topic_opt)
+	real_search_edit = KQUi.line_edit("搜索标题 / 正文 / 社区…", 220.0)
+	real_search_edit.text = real_query
+	real_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	real_search_edit.text_submitted.connect(func(t: String):
+		real_query = t.strip_edges()
+		_refresh_real_list(true)
+	)
+	frow.add_child(real_search_edit)
+	var search_b := KQUi.button("搜索", true, true)
+	search_b.pressed.connect(func():
+		real_query = real_search_edit.text.strip_edges()
+		_refresh_real_list(true)
+	)
+	frow.add_child(search_b)
+	var reset_b := KQUi.button("重置", false, true, true)
+	reset_b.pressed.connect(func():
+		real_source_idx = 0
+		real_topic_idx = 0
+		real_query = ""
+		show_screen("real")
+	)
+	frow.add_child(reset_b)
+	var note_row := KQUi.hbox(8)
+	fv.add_child(note_row)
+	note_row.add_child(KQUi.label("数据来源：MADOC（CC BY 4.0，Zenodo）· 纯阅读、不计分 · 174 条 Reddit + 20,100 条 Bluesky 原帖", 11.5, KQUi.C_DIM, false))
+	note_row.add_child(KQUi.spacer(true))
+	real_count_lbl = KQUi.label("", 11.5, KQUi.C_ORANGE_LIGHT, false, true)
+	note_row.add_child(real_count_lbl)
+
+	var list_sc := ScrollContainer.new()
+	list_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(list_sc)
+	real_list_box = KQUi.vbox(8)
+	real_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	real_list_box.custom_minimum_size.x = 10
+	list_sc.add_child(real_list_box)
+	real_more_btn = KQUi.button("加载更多", false, false)
+	real_more_btn.pressed.connect(func():
+		real_shown += 30
+		_refresh_real_list(false)
+	)
+	left.add_child(real_more_btn)
+
+	# right column transparent 3D + caption
+	var right := Control.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 1.0
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(right)
+	var cap := KQUi.panel(Color(0.035, 0.05, 0.085, 0.80), 16, 16.0, 13.0, Color(0.45, 0.68, 1.0, 0.24), 1)
+	cap.anchor_left = 0.0
+	cap.anchor_right = 1.0
+	cap.anchor_top = 1.0
+	cap.anchor_bottom = 1.0
+	cap.offset_left = 6.0
+	cap.offset_right = 0.0
+	cap.offset_top = -160.0
+	cap.offset_bottom = 0.0
+	right.add_child(cap)
+	var cv := KQUi.vbox(5)
+	cap.add_child(cv)
+	var ch := KQUi.hbox(9)
+	ch.add_child(_avatar_tex("npc_memeuser", 38))
+	var cn := KQUi.vbox(0)
+	cn.add_child(KQUi.label("◆ 3D 档案星环 · 阅读模式", 13.5, Color("#ffe1c2"), false, true))
+	cn.add_child(KQUi.label("任意标题都能点「阅读全文」查看正文", 11, KQUi.C_DIM, false))
+	ch.add_child(cn)
+	cv.add_child(ch)
+	real_side_lbl = KQUi.label("正在显示 0 条。", 12, KQUi.C_MUTED, true)
+	cv.add_child(real_side_lbl)
+	cv.add_child(KQUi.label("这些是 MADOC 数据集收录的真实帖子，与档案室的 20 道游戏精编帖分开存放。", 11.5, KQUi.C_DIM, true))
+
+	_refresh_real_list(true)
+
+func _refresh_real_list(reset_shown: bool) -> void:
+	if real_list_box == null or not is_instance_valid(real_list_box):
+		return
+	if reset_shown:
+		real_shown = 30
+	var src_names: Array = ["All", "Reddit", "Bluesky"]
+	var src: String = str(src_names[clampi(real_source_idx, 0, 2)])
+	var torder: Array = DataStore.topic_order()
+	var topic: String = "All"
+	if real_topic_idx > 0 and real_topic_idx - 1 < torder.size():
+		topic = str(torder[real_topic_idx - 1])
+	var q: String = real_query.to_lower()
+	real_filtered = []
+	for it in DataStore.real_items:
+		if src != "All" and str(it.get("source", "")) != src:
+			continue
+		if topic != "All":
+			var tarr = it.get("topics", [])
+			if typeof(tarr) == TYPE_ARRAY:
+				if not tarr.has(topic):
+					continue
+			elif str(tarr).find(topic) < 0:
+				continue
+		if q != "":
+			var hay: String = (str(it.get("title", "")) + " " + str(it.get("body", "")) + " " + str(it.get("community", ""))).to_lower()
+			if hay.find(q) < 0:
+				continue
+		real_filtered.append(it)
+	KQUi.clear_children(real_list_box)
+	var upto: int = mini(real_shown, real_filtered.size())
+	for i in range(upto):
+		real_list_box.add_child(_real_card(real_filtered[i]))
+	if real_filtered.is_empty():
+		var empty_p := KQUi.panel(Color(0.045, 0.062, 0.102, 0.74), 13, 15.0, 18.0, KQUi.C_BORDER, 1)
+		real_list_box.add_child(empty_p)
+		var ev := KQUi.vbox(6)
+		empty_p.add_child(ev)
+		ev.add_child(KQUi.label("没有匹配的原帖。", 15, KQUi.C_TEXT, false, true))
+		ev.add_child(KQUi.label("试试更短的关键词，或点「重置」回到全部 20,274 条。", 12.5, KQUi.C_MUTED, true))
+		var rb := KQUi.button("重置筛选", true, true)
+		rb.pressed.connect(func():
+			real_source_idx = 0
+			real_topic_idx = 0
+			real_query = ""
+			show_screen("real")
+		)
+		ev.add_child(rb)
+	if real_count_lbl != null:
+		real_count_lbl.text = "筛选命中 %d 条 · 已显示 %d 条" % [real_filtered.size(), upto]
+	if real_more_btn != null:
+		var more: int = real_filtered.size() - upto
+		real_more_btn.visible = more > 0
+		real_more_btn.text = "加载更多（还有 %d 条）" % more
+	if real_side_lbl != null:
+		real_side_lbl.text = "当前筛选：%d 条原帖（%s）· 纯阅读不计分。" % [real_filtered.size(), ("全部来源" if src == "All" else src)]
+
+func _real_card(it: Dictionary) -> PanelContainer:
+	var src: String = str(it.get("source", "Bluesky"))
+	var src_col: Color = Color("#ff8a4c") if src == "Reddit" else Color("#5fa8ff")
+	var card := PanelContainer.new()
+	var rsb := KQUi.style_flat(Color(0.042, 0.058, 0.096, 0.88), 13, 14.0, 10.0, Color(src_col.r, src_col.g, src_col.b, 0.26), 1)
+	rsb.border_width_left = 3
+	rsb.border_color = Color(src_col.r, src_col.g, src_col.b, 0.55)
+	KQUi.shadow(rsb, Color(0, 0, 0, 0.22), 7, Vector2(0, 3))
+	card.add_theme_stylebox_override("panel", rsb)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	KQUi.hover_lift(card, Color(src_col.r, src_col.g, src_col.b, 0.26), Color(src_col.r, src_col.g, src_col.b, 0.85), rsb, 1.022)
+	var v := KQUi.vbox(4)
+	card.add_child(v)
+	var top := KQUi.hbox(7)
+	v.add_child(top)
+	top.add_child(KQUi.pill(src, src_col, Color(src_col.r, src_col.g, src_col.b, 0.14), 10))
+	top.add_child(KQUi.pill("c/" + str(it.get("community", "bluesky")), Color("#d5dbe8"), Color(1, 1, 1, 0.05), 10))
+	top.add_child(KQUi.label("%s · %d 词" % [str(it.get("date", "")), int(it.get("words", 0))], 11, KQUi.C_DIM, false))
+	var body: String = str(it.get("body", "")).strip_edges()
+	if body == "":
+		top.add_child(KQUi.pill("仅标题", Color("#9aa6bb"), Color(1, 1, 1, 0.05), 10))
+	top.add_child(KQUi.spacer(true))
+	var read_b := KQUi.link_button("阅读全文 →", 12, src_col)
+	read_b.pressed.connect(func(): show_real_modal(it))
+	top.add_child(read_b)
+	var title: String = str(it.get("title", "")).strip_edges()
+	if title == "":
+		title = "（无标题）"
+	var tl := KQUi.label(title, 15, KQUi.C_TEXT, true, true, true)
+	tl.max_lines_visible = 2
+	tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	v.add_child(tl)
+	if body != "":
+		var sn := KQUi.label(_clip(body.replace("\n", " "), 170), 12, KQUi.C_MUTED, true)
+		sn.max_lines_visible = 2
+		sn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		v.add_child(sn)
+	var bottom := KQUi.hflow(5, 5)
+	v.add_child(bottom)
+	var topics = it.get("topics", [])
+	if typeof(topics) == TYPE_ARRAY:
+		for k in range(mini(3, topics.size())):
+			bottom.add_child(KQUi.pill("#" + str(topics[k]), Color("#9aa6bb"), Color(1, 1, 1, 0.04), 10))
+	_panel_click(card, func(): show_real_modal(it))
+	return card
+
+func show_real_modal(it: Dictionary) -> void:
+	var src: String = str(it.get("source", "Bluesky"))
+	var m: Dictionary = _modal_begin(str(it.get("title", "（无标题）")), 860.0, 560.0, src.to_upper() + " · REAL THREAD")
+	var body: VBoxContainer = m.body
+	var meta_row := KQUi.hflow(6, 6)
+	meta_row.add_child(KQUi.pill(src, Color("#ff8a4c") if src == "Reddit" else Color("#5fa8ff"), Color(1, 1, 1, 0.06), 10))
+	meta_row.add_child(KQUi.pill("c/" + str(it.get("community", "bluesky")), Color("#d5dbe8"), Color(1, 1, 1, 0.05), 10))
+	meta_row.add_child(KQUi.pill(str(it.get("date", "")), KQUi.C_MUTED, Color(1, 1, 1, 0.05), 10))
+	meta_row.add_child(KQUi.pill("%d 词 · %d 字符" % [int(it.get("words", 0)), int(it.get("chars", 0))], KQUi.C_MUTED, Color(1, 1, 1, 0.05), 10))
+	body.add_child(meta_row)
+	var topics = it.get("topics", [])
+	if typeof(topics) == TYPE_ARRAY and not topics.is_empty():
+		var tr := KQUi.hflow(5, 5)
+		for t in topics:
+			tr.add_child(KQUi.pill("#" + str(t), Color("#9aa6bb"), Color(1, 1, 1, 0.04), 10))
+		body.add_child(tr)
+	var txt: String = str(it.get("body", "")).strip_edges()
+	if txt == "":
+		body.add_child(KQUi.label("（MADOC 数据集收录了这条原帖的标题与元数据，正文为空。纯阅读、不计分。）", 13, KQUi.C_MUTED, true))
+	else:
+		for para in txt.split("\n"):
+			if str(para).strip_edges() != "":
+				body.add_child(KQUi.label(str(para), 13.5, Color("#d2d8e3"), true))
+	body.add_child(KQUi.label("真实原帖仅提供标题/正文与话题标签；纯阅读，不计分，也不计入游戏进度。需要带评论的深度帖可去「档案室」看 20 道游戏原帖。", 11.5, KQUi.C_DIM, true))
+	var footer: HBoxContainer = m.footer
+	var arch_b := KQUi.button("打开档案室 →", false, true)
+	arch_b.pressed.connect(func():
+		_modal_close()
+		show_screen("archive")
+	)
+	footer.add_child(arch_b)
+	footer.add_child(KQUi.spacer(true))
+	var close_b := KQUi.button("关闭", false)
+	close_b.pressed.connect(_modal_close)
+	footer.add_child(close_b)
+
+func _add_comments(parent: VBoxContainer, comments: Array, depth: int) -> void:
+	if depth > 3:
+		return
+	for c in comments:
+		if typeof(c) != TYPE_DICTIONARY:
+			continue
+		var authors: Dictionary = DataStore.authors()
+		var aid: String = str(c.get("author", ""))
+		var aname: String = str(authors.get(aid, {}).get("name", aid))
+		var p := KQUi.panel(Color(1, 1, 1, 0.04) if depth == 0 else Color(1, 1, 1, 0.025), 10, 11.0, 8.0, Color(1, 1, 1, 0.065), 1)
+		parent.add_child(p)
+		var cv := KQUi.vbox(3)
+		p.add_child(cv)
+		var h := KQUi.hbox(7)
+		cv.add_child(h)
+		h.add_child(KQUi.label("u/" + aname, 12, KQUi.C_ORANGE_LIGHT if depth == 0 else KQUi.C_MUTED, false, true))
+		h.add_child(KQUi.label("▲ %s" % str(c.get("votes", 0)), 11, KQUi.C_DIM, false))
+		if depth > 0:
+			h.add_child(KQUi.label("回复", 10.5, KQUi.C_DIM, false))
+		cv.add_child(KQUi.label(str(c.get("text", "")), 12.5, Color("#d2d8e3") if depth == 0 else KQUi.C_MUTED, true))
+		var replies = c.get("replies", [])
+		if typeof(replies) == TYPE_ARRAY and not replies.is_empty():
+			var mc := MarginContainer.new()
+			mc.add_theme_constant_override("margin_left", 24)
+			mc.add_theme_constant_override("margin_top", 5)
+			cv.add_child(mc)
+			var rv := KQUi.vbox(5)
+			rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mc.add_child(rv)
+			_add_comments(rv, replies, depth + 1)
+
+func _stage_index_for_post(post_id: String) -> int:
+	var camp: Array = DataStore.campaign()
+	for i in range(camp.size()):
+		for tid in camp[i].get("threads", []):
+			if str(tid) == post_id:
+				return i
+	return -1
+
+func _enter_post_studio(post_id: String) -> void:
+	var camp: Array = DataStore.campaign()
+	for i in range(camp.size()):
+		var th: Array = camp[i].get("threads", [])
+		for j in range(th.size()):
+			if str(th[j]) == post_id:
+				if not _stage_unlocked(camp[i]):
+					show_toast("%s 尚未解锁：需要 %d Karma。" % [str(camp[i].get("name", "")), int(camp[i].get("unlockAt", 0))])
+					return
+				_enter_stage(i, j, false)
+				return
+
+func show_post_modal(post_id: String) -> void:
+	var p: Dictionary = DataStore.get_post(post_id)
+	if p.is_empty():
+		return
+	var sub: Dictionary = DataStore.get_sub(str(p.get("sub", "")))
+	var accent: Color = _sub_color(str(p.get("sub", "")))
+	var m: Dictionary = _modal_begin(str(p.get("title", "")), 860.0, 690.0, "GAME THREAD · 原帖与评论")
+	var body: VBoxContainer = m.body
+	var meta_row := KQUi.hflow(6, 6)
+	meta_row.add_child(KQUi.pill(str(sub.get("name", "")), accent, Color(accent.r, accent.g, accent.b, 0.14), 10))
+	meta_row.add_child(KQUi.pill(str(p.get("flair", "Discussion")), Color("#d5dbe8"), Color(1, 1, 1, 0.05), 10))
+	var authors: Dictionary = DataStore.authors()
+	var aid: String = str(p.get("author", ""))
+	meta_row.add_child(KQUi.pill("u/" + str(authors.get(aid, {}).get("name", aid)), KQUi.C_MUTED, Color(1, 1, 1, 0.05), 10))
+	meta_row.add_child(KQUi.pill("%s 小时前 · ▲ %d 赞" % [str(p.get("hours", p.get("time", ""))), int(p.get("score", 0))], KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.12), 10))
+	body.add_child(meta_row)
+	var bp: Array = p.get("body", [])
+	for para in bp:
+		body.add_child(KQUi.label(str(para), 13.5, Color("#d2d8e3"), true))
+	var kw: Array = p.get("keywords", [])
+	if not kw.is_empty():
+		var kr := KQUi.hflow(5, 5)
+		for k in kw:
+			kr.add_child(KQUi.pill("#" + str(k), Color("#9aa6bb"), Color(1, 1, 1, 0.04), 10))
+		body.add_child(kr)
+	body.add_child(KQUi.line_sep())
+	var comments: Array = p.get("comments", [])
+	body.add_child(KQUi.label("评论区 · %d 条主楼评论（含嵌套回复）" % comments.size(), 14, KQUi.C_TEXT, false, true))
+	_add_comments(body, comments, 0)
+
+	var footer: HBoxContainer = m.footer
+	var si: int = _stage_index_for_post(post_id)
+	var unlocked: bool = si >= 0 and _stage_unlocked(DataStore.campaign()[si])
+	if si >= 0:
+		var go_b := KQUi.button("以此帖开始写作 →" if unlocked else "需要 %d Karma 解锁" % int(DataStore.campaign()[si].get("unlockAt", 0)), unlocked, false)
+		go_b.disabled = not unlocked
+		if unlocked:
+			go_b.pressed.connect(func():
+				_modal_close()
+				_enter_post_studio(post_id)
+			)
+		footer.add_child(go_b)
+	footer.add_child(KQUi.spacer(true))
+	var close_b := KQUi.button("关闭", false)
+	close_b.pressed.connect(_modal_close)
+	footer.add_child(close_b)
+
+# ---- end of Game.gd

@@ -1,0 +1,11 @@
+import fs from "node:fs";
+const html=fs.readFileSync("D:/KarmaQuill-godot/ref/karma-and-quill.html","utf8");
+const script=[...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)][0][2]; const lines=script.split("\n");
+const line=lines[3908]; const j=JSON.parse(line.replace(/^const REAL_DATA = /,"").replace(/;\s*$/,""));
+console.log("top keys",Object.keys(j),"meta",JSON.stringify(j.meta).slice(0,1200));
+console.log("items",j.items.length,"item keys",Object.keys(j.items[0]));
+console.log("sample reddit",JSON.stringify(j.items.find(x=>x.source==='Reddit')).slice(0,900));
+console.log("sample bluesky",JSON.stringify(j.items.find(x=>x.source==='Bluesky')).slice(0,700));
+const src={}; for(const it of j.items) src[it.source||'?']=(src[it.source||'?']||0)+1; console.log("sources",src);
+const comm={}; for(const it of j.items) comm[it.community||it.sub||'?']=(comm[it.community||it.sub||'?']||0)+1; console.log("communities",Object.entries(comm).slice(0,30));
+const topics={}; for(const it of j.items) topics[it.topic||'?']=(topics[it.topic||'?']||0)+1; console.log("topics",Object.keys(topics).length,Object.entries(topics).slice(0,30));

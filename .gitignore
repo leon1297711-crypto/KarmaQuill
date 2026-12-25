@@ -1,0 +1,9 @@
+# 大型二进制与生成物不入 git（v3.1 完整备份见 backup/v3.1_before_v4/）
+.godot/
+.cache/
+assets/
+ref/
+build/
+backup/
+docs/screenshots/
+*.log

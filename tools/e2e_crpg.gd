@@ -1,0 +1,335 @@
+extends SceneTree
+## Real-window end-to-end test (v3.1 CRPG) using genuine mouse events through the viewport,
+## so HUD occlusion / hit-testing / click-to-move / NPC interaction are actually exercised.
+## Usage: godot --path D:/KarmaQuill-godot --resolution 1440x860 --script res://tools/e2e_crpg.gd
+
+var game: Node
+var main: Node
+var fails: int = 0
+var passes: int = 0
+
+func _initialize() -> void:
+	main = load("res://scenes/Main.tscn").instantiate()
+	root.add_child(main)
+	await _frames(10)
+	game = main.get_node("UI/Game")
+	game.save = game._default_save()
+	game.refresh_header()
+	game.show_screen("launch")
+	await _frames(8)
+
+	# ============ 1. launch CTA -> tutorial -> adventure (real clicks)
+	var lb: Button = _find_button(game, "进入五门广场")
+	_check(lb != null, "launch CTA exists")
+	await _click_control(lb)
+	await _frames(4)
+	_check(game.current_screen == "launch" and game.overlay_host.get_child_count() > 0, "launch CTA opens tutorial")
+	var tb: Button = _find_button(game.overlay_host, "进入五门广场")
+	await _click_control(tb)
+	await _frames(6)
+	_check(game.current_screen == "adventure", "tutorial CTA enters adventure (got %s)" % game.current_screen)
+	await _frames(10)
+
+	var w = game.crpg_world
+	var cam: Camera3D = game.scene3d.get_camera()
+	_check(w != null and bool(w.active) and cam != null, "3D world + camera active")
+
+	# ============ 2. hover + click NPC hit-test baseline (before moving)
+	var ada_id: String = "npc_historian"
+	var ada_xz: Vector2 = w.get_npc_xz(ada_id)
+	var ada_scr: Vector2 = cam.unproject_position(Vector3(ada_xz.x, 1.05, ada_xz.y))
+	print("[e2e] ada screen pos=", ada_scr, " viewport=", root.get_visible_rect().size)
+	await _move_mouse(ada_scr)
+	await _frames(4)
+	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("左键交谈"), "hover tooltip over NPC (text=%s)" % game.crpg_tooltip_lbl.text)
+
+	# ============ 3. left-click ground -> click-to-move (spot clear of pickups/NPCs)
+	var gtarget := Vector2(1.8, 4.5)
+	var gscr: Vector2 = cam.unproject_position(Vector3(gtarget.x, 0.035, gtarget.y))
+	print("[e2e] ground click screen pos=", gscr)
+	var before: Vector2 = w.get_player_xz()
+	await _click_canvas(gscr)
+	await _frames(3)
+	_check(bool(w.has_target), "ground left-click sets walk target")
+	await create_timer(0.3).timeout
+	await _frames(2)
+	var mid: Vector2 = w.get_player_xz()
+	_check(mid.distance_to(before) > 0.5, "player is visibly moving after 0.3s (moved %.2f units)" % mid.distance_to(before))
+	await create_timer(0.5).timeout
+	await _frames(3)
+	var fin: Vector2 = w.get_player_xz()
+	_check(fin.distance_to(gtarget) < 0.25, "player arrived near clicked ground point %s (at %s)" % [str(gtarget), str(fin)])
+	_check(not bool(w.has_target), "walk target cleared at arrival")
+
+	# ============ 4. left-click NPC -> auto-walk -> dialogue opens
+	await _move_mouse(ada_scr)
+	await _frames(3)
+	_check(game.crpg_tooltip.visible, "hover reticle over NPC from new position")
+	await _click_canvas(ada_scr)
+	await _frames(8)
+	_check(bool(w.has_target) or bool(game.crpg_dialog_open), "clicking distant NPC starts walking or opens dialogue")
+	await create_timer(3.3).timeout
+	await _frames(6)
+	_check(bool(game.crpg_dialog_open) and game.crpg_dialog.visible, "walking to NPC auto-opens dialogue")
+	_check(game.crpg_dialog_npc == ada_id, "dialogue is with historian (got %s)" % str(game.crpg_dialog_npc))
+	_check(game.save.crpg.met.has(ada_id), "first meet recorded for historian")
+	_check(int(game.save.karma) == 1, "first meet reward karma == 1 (got %d)" % int(game.save.karma))
+	var dlg_rect: Rect2 = game.crpg_dialog.get_global_rect()
+	print("[e2e] dialogue rect=", dlg_rect)
+
+	# clicking inside dialogue body must NOT walk the player / close dialogue
+	var p_pre: Vector2 = w.get_player_xz()
+	var body_click := Vector2(dlg_rect.position.x + dlg_rect.size.x - 60.0, dlg_rect.position.y + 52.0)
+	await _click_canvas(body_click)
+	await _frames(3)
+	_check(bool(game.crpg_dialog_open) and not bool(w.has_target), "clicking dialogue panel body does not leak to the 3D world")
+
+	# ============ 5. real click "接取委托" -> studio
+	var take_b: Button = _find_button(game.crpg_dialog, "接取委托")
+	_check(take_b != null, "dialogue shows 接取委托 button")
+	await _click_control(take_b)
+	await _frames(6)
+	_check(game.current_screen == "studio" and game.active_stage_idx == 0, "接取委托 opens stage 0 studio (got %s)" % game.current_screen)
+	game._demo_fill_text()
+	await _frames(3)
+
+	# ============ 6. submit -> result -> "回五门广场找导师领赏"
+	var submit_b: Button = _find_button(game, "Submit 提交评分")
+	_check(submit_b != null, "Submit button present")
+	await _click_control(submit_b)
+	await _frames(4)
+	await create_timer(0.3).timeout
+	await _frames(3)
+	_check(game.overlay_host.get_child_count() > 0, "result modal opened")
+	_check(bool(game.save.stages["0"].get("mastered", false)), "stage 0 mastered after submit")
+	_check(game._crpg_stage_state(0) == "ready", "stage 0 state ready after mastery")
+	var claim_cta: Button = _find_button(game.overlay_host, "回五门广场找导师领赏")
+	_check(claim_cta != null, "result modal offers 回五门广场找导师领赏")
+	await _click_control(claim_cta)
+	await _frames(8)
+	_check(game.current_screen == "adventure", "claim CTA returns to adventure")
+	_check(bool(game.crpg_dialog_open) and game.crpg_dialog_npc == ada_id, "claim CTA warps to historian and opens dialogue")
+	_check(game._crpg_stage_state(0) == "ready", "stage 0 ready at NPC")
+
+	# ============ 7. claim quest reward via real click
+	var k1: int = int(game.save.karma)
+	var c1: int = int(game.save.coins)
+	var x1: int = int(game.save.xp)
+	var claim_b: Button = _find_button(game.crpg_dialog, "领取通关奖励")
+	_check(claim_b != null, "dialogue offers 领取通关奖励")
+	await _click_control(claim_b)
+	await _frames(6)
+	_check(bool(game.save.crpg.claimed.get("0", false)), "quest claimed saved")
+	_check(int(game.save.karma) == k1 + 15 and int(game.save.coins) == c1 + 8 and int(game.save.xp) == x1 + 25, "claim reward +15/+8/+25 (got +%d/+%d/+%d)" % [int(game.save.karma) - k1, int(game.save.coins) - c1, int(game.save.xp) - x1])
+	_check(_find_button(game.crpg_dialog, "再写一版 · 打开写作台") != null, "dialogue refreshed to claimed state")
+	var leave_b: Button = _find_button(game.crpg_dialog, "离开")
+	await _click_control(leave_b)
+	await _frames(4)
+	_check(not bool(game.crpg_dialog_open), "离开 closes dialogue")
+
+	# ============ 8. minimap click moves the player
+	w.stop()
+	var mm = game.crpg_minimap
+	var mm_rect: Rect2 = mm.get_global_rect()
+	var mm_pt: Vector2 = mm_rect.position + mm.world_to_map(Vector2(2.0, 5.0))
+	await _click_canvas(mm_pt)
+	await _frames(4)
+	_check(bool(w.has_target), "minimap left-click sets walk target")
+	var mt: Vector3 = w.target
+	_check(Vector2(mt.x, mt.z).distance_to(Vector2(2.0, 5.0)) < 0.6, "minimap click target near (2,5) (got %s)" % str(Vector2(mt.x, mt.z)))
+	w.stop()
+	await _frames(2)
+
+	# ============ 9. pickup via real click
+	w.warp_to(Vector2(-2.7, 3.95))
+	await _frames(4)
+	w.stop()
+	var pk_xz: Vector2 = w.get_pickup_xz("page_1")
+	var pk_scr: Vector2 = cam.unproject_position(Vector3(pk_xz.x, 0.035 + 0.55, pk_xz.y))
+	await _move_mouse(pk_scr)
+	await _frames(4)
+	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("左键拾取"), "hover tooltip over page (text=%s)" % game.crpg_tooltip_lbl.text)
+	var k2: int = int(game.save.karma)
+	var c2: int = int(game.save.coins)
+	var x2: int = int(game.save.xp)
+	await _click_canvas(pk_scr)
+	await _frames(5)
+	_check(bool(game.save.crpg.pages.get("page_1", false)), "page_1 collected by real click")
+	_check(int(game.save.karma) == k2 + 2 and int(game.save.coins) == c2 + 3 and int(game.save.xp) == x2 + 4, "page reward +2/+3/+4 (got +%d/+%d/+%d)" % [int(game.save.karma) - k2, int(game.save.coins) - c2, int(game.save.xp) - x2])
+	var pk_taken: bool = false
+	for pk in w.pickups:
+		if str(pk["id"]) == "page_1" and bool(pk["taken"]):
+			pk_taken = true
+	_check(pk_taken and not bool(w.has_target), "page hidden in 3D and no stray target")
+
+	# ============ 10. settings modal via real header click
+	var qbtn: Button = _find_header_button("画质")
+	_check(qbtn != null, "header 画质 button exists")
+	await _click_control(qbtn)
+	await _frames(5)
+	_check(game.overlay_host.get_child_count() > 0, "settings modal opened by header click")
+	var ub: Button = _find_button(game.overlay_host, "极致")
+	_check(ub != null, "settings has 极致 preset")
+	await _click_control(ub)
+	await _frames(5)
+	_check(str(game.save.settings.quality) == "ultra", "ultra preset saved")
+	_check(str(game.scene3d._quality.get("quality", "")) == "ultra", "Scene3D applied ultra")
+	var sb: Button = _find_button(game.overlay_host, "环境遮蔽")
+	await _click_control(sb)
+	await _frames(5)
+	_check(not bool(game.save.settings.ssao) and not bool(game.scene3d._q_ssao), "SSAO toggle applied off")
+	var db: Button = _find_button(game.overlay_host, "完成")
+	await _click_control(db)
+	await _frames(4)
+	_check(game.overlay_host.get_child_count() == 0, "完成 closes settings modal")
+	game.save.settings = game._default_save()["settings"]
+	game._apply_settings(true)
+	await _frames(3)
+
+	# ============ 11. header nav clicks after archive/real/home returns
+	var h_arch: Button = _find_header_button("档案室")
+	await _click_control(h_arch)
+	await _frames(6)
+	_check(game.current_screen == "archive", "header 档案室 click works (got %s)" % game.current_screen)
+	var h_adv: Button = _find_header_button("冒险")
+	await _click_control(h_adv)
+	await _frames(6)
+	_check(game.current_screen == "adventure", "header 冒险 click returns to adventure")
+	var h_home: Button = _find_header_button("启动台")
+	await _click_control(h_home)
+	await _frames(6)
+	_check(game.current_screen == "home", "header 启动台 click works (got %s)" % game.current_screen)
+
+	# home feature card: click near top-right (not on the link) to verify whole-card click
+	var card_label: Label = _find_label(game.screen_host, "冒险 · 五门广场")
+	_check(card_label != null, "home feature card label exists")
+	if card_label != null:
+		var card: Control = _find_ancestor_panel(card_label)
+		if card != null:
+			var cr: Rect2 = card.get_global_rect()
+			var pt := Vector2(cr.position.x + cr.size.x - 26.0, cr.position.y + 46.0)
+			await _click_canvas(pt)
+			await _frames(6)
+			_check(game.current_screen == "adventure", "clicking home feature card (top-right) enters adventure (got %s)" % game.current_screen)
+	# home banner: click label centre "快速开始 · 五门广场"
+	await _click_control(_find_header_button("启动台"))
+	await _frames(6)
+	var banner_label: Label = _find_label_prefix(game.screen_host, "快速开始")
+	if banner_label != null:
+		var bcard: Control = _find_ancestor_panel(banner_label)
+		for i in range(3):
+			if bcard != null and bcard.get_parent() is PanelContainer:
+				bcard = bcard.get_parent()
+		var lr: Rect2 = banner_label.get_global_rect()
+		print("[e2e] banner label rect=", lr, " panel=", (bcard.get_global_rect() if bcard != null else Rect2()))
+		await _click_canvas(lr.get_center())
+		await _frames(6)
+		_check(game.current_screen == "adventure", "clicking home banner text enters adventure (got %s)" % game.current_screen)
+	else:
+		_fail("home banner label 快速开始 not found")
+
+	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
+	quit(1 if fails > 0 else 0)
+
+# ------------------------------------------------------------ input helpers
+func _canvas_to_window(c: Vector2) -> Vector2:
+	return root.get_final_transform() * c
+
+func _push_motion(canvas_pos: Vector2) -> void:
+	var wp: Vector2 = _canvas_to_window(canvas_pos)
+	var mm := InputEventMouseMotion.new()
+	mm.position = wp
+	mm.global_position = wp
+	mm.relative = Vector2(3, 3)
+	root.push_input(mm)
+
+func _move_mouse(canvas_pos: Vector2) -> void:
+	_push_motion(canvas_pos)
+	await _frames(1)
+
+func _click_canvas(canvas_pos: Vector2) -> void:
+	var wp: Vector2 = _canvas_to_window(canvas_pos)
+	_push_motion(canvas_pos)
+	await _frames(1)
+	var mb := InputEventMouseButton.new()
+	mb.position = wp
+	mb.global_position = wp
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = true
+	mb.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(mb)
+	await _frames(1)
+	var mu := InputEventMouseButton.new()
+	mu.position = wp
+	mu.global_position = wp
+	mu.button_index = MOUSE_BUTTON_LEFT
+	mu.pressed = false
+	root.push_input(mu)
+	await _frames(1)
+
+func _click_control(ctrl: Control) -> void:
+	if ctrl == null:
+		_fail("click target is null")
+		return
+	var r: Rect2 = ctrl.get_global_rect()
+	await _click_canvas(r.get_center())
+
+# ------------------------------------------------------------ find helpers
+func _find_button(node: Node, prefix: String) -> Button:
+	if node is Button:
+		var b: Button = node
+		if b.is_visible_in_tree() and not b.disabled:
+			var txt: String = b.text.replace("×", "").strip_edges()
+			if txt.begins_with(prefix):
+				return b
+	for c in node.get_children():
+		var r: Button = _find_button(c, prefix)
+		if r != null:
+			return r
+	return null
+
+func _find_header_button(prefix: String) -> Button:
+	return _find_button(game.header, prefix)
+
+func _find_label(node: Node, text: String) -> Label:
+	if node is Label and node.is_visible_in_tree() and node.text == text:
+		return node
+	for c in node.get_children():
+		var r: Label = _find_label(c, text)
+		if r != null:
+			return r
+	return null
+
+func _find_label_prefix(node: Node, prefix: String) -> Label:
+	if node is Label and node.is_visible_in_tree() and node.text.begins_with(prefix):
+		return node
+	for c in node.get_children():
+		var r: Label = _find_label_prefix(c, prefix)
+		if r != null:
+			return r
+	return null
+
+func _find_ancestor_panel(node: Node) -> Control:
+	var cur: Node = node
+	for i in range(8):
+		cur = cur.get_parent()
+		if cur == null:
+			return null
+		if cur is PanelContainer:
+			return cur
+	return null
+
+func _frames(n: int) -> void:
+	for i in range(n):
+		await process_frame
+
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		passes += 1
+		print("[e2e] PASS " + label)
+	else:
+		_fail(label)
+
+func _fail(label: String) -> void:
+	fails += 1
+	print("[e2e] FAIL " + label)

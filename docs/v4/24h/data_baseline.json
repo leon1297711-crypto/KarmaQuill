@@ -1,0 +1,55 @@
+{
+  "created": "2026-12-25T22:52:28+08:00",
+  "project": "D:\\KarmaQuill-godot",
+  "immutable": {
+    "data/game_data.json": {
+      "sha256": "ee5b0fdf2579dc538f645442a2910ad2d87432bc1fbd28d7866c7ddceadf48a8",
+      "size": 118374
+    },
+    "data/real_data.json": {
+      "sha256": "24346a760d3ac0e04e789e0d7b4df1ff5efad5828dc0ce709672321dab6283d9",
+      "size": 8030377
+    },
+    "data/data_manifest.json": {
+      "sha256": "98850638a75bbac0b1d85e8dfdd8b7abf898eeae8b77c3ba635adee2aeb75fec",
+      "size": 3859
+    }
+  },
+  "protected": {
+    "build/KarmaQuill_save.json": {
+      "sha256": "b0fbd53ae1d564fa113a2089e5146170ffed5839190b8041be323a575ac7d4e2",
+      "size": 2099,
+      "note": "用户真实存档；自动化期间永不覆盖/删除；若用户自己游玩导致哈希变化只告警不判失败"
+    }
+  },
+  "counts": {
+    "subs": 5,
+    "posts": 20,
+    "campaign": 5,
+    "threads_per_stage": [
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "questions_total": 20,
+    "task_pool": 17,
+    "badges": 12,
+    "tutorial_steps": 4,
+    "upgrade_pool_keys": 6,
+    "real_items": 20274,
+    "real_reddit": 174,
+    "real_bluesky": 20100,
+    "crpg_npcs": 5,
+    "crpg_pickups": 5,
+    "crpg_tutorial_steps": 4
+  },
+  "backup": "backup/v3.1_before_v4",
+  "notes": [
+    "data/game_data.json、data/real_data.json、data/data_manifest.json 为不可变数据，v4 任何一轮不得改动（哈希必须一致）。",
+    "data/crpg_data.json 允许扩展，但 5 NPC / 5 书页 / 原有文案不得删除。",
+    "assets/models 下现有 v3.0 三个 GLB 保留原文件名，v4 新模型使用新文件名（*_painted.glb / town / hall），不覆盖旧文件。",
+    "v3.1 完整可运行版本已备份到 backup/v3.1_before_v4/build/（KarmaQuill.exe + .pck + 使用说明 + 用户存档副本）。"
+  ]
+}

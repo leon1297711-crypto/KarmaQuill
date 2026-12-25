@@ -1,0 +1,157 @@
+{
+  "version": "1.5.0",
+  "source_html_sha256": "9499b8fdf65bb455d5244670089a7f13f544258364805432c152544c82e81338",
+  "extracted_at": "2026-12-25T10:18:34.873Z",
+  "game_threads": 20,
+  "real_items": 20274,
+  "reddit": 174,
+  "bluesky": 20100,
+  "stages": 5,
+  "task_pool": 17,
+  "badges": 12,
+  "authors": 40,
+  "files": {
+    "game_data.json": 118374,
+    "real_data.json": 8030377
+  },
+  "real_meta": {
+    "dataset": "MADOC",
+    "license": "CC BY 4.0",
+    "url": "https://zenodo.org/records/14637314",
+    "imported": 20274,
+    "screenedFiles": 4,
+    "files": [
+      {
+        "community": "milliondollarextreme",
+        "rows": 1286148,
+        "posts": 68505,
+        "kept": 87,
+        "note": "Everyday questions and advice threads: films, games, music, books, food, work, health, hobbies and life."
+      },
+      {
+        "community": "MensRights",
+        "rows": 3110425,
+        "posts": 147990,
+        "kept": 51,
+        "note": "Civil discussion and advice threads: books, writing, family, education, work, health and everyday life."
+      },
+      {
+        "community": "CringeAnarchy",
+        "rows": 6445396,
+        "posts": 194936,
+        "kept": 36,
+        "note": "Harmless everyday, film, game, internet, school, art and tech posts only; hateful and context-dependent memes removed."
+      },
+      {
+        "community": "bluesky",
+        "label": "bluesky_madoc.parquet",
+        "rows": 2814352,
+        "posts": 910376,
+        "kept": 20100,
+        "note": "Everyday English posts; links, @handles and #hashtags stripped; safety + readability screened, ranked by everyday-topic quality."
+      }
+    ],
+    "sources": [
+      {
+        "key": "Reddit",
+        "label": "Reddit",
+        "n": 174
+      },
+      {
+        "key": "Bluesky",
+        "label": "Bluesky",
+        "n": 20100
+      }
+    ],
+    "topicOrder": [
+      "Life & Everyday",
+      "Family & Friends",
+      "Work & Career",
+      "Education",
+      "Books & Writing",
+      "Movies & TV",
+      "Music",
+      "Gaming",
+      "Hobbies & Art",
+      "Tech & Internet",
+      "Food & Cooking",
+      "Home & DIY",
+      "Money & Shopping",
+      "Travel & Places",
+      "Cars & Transport",
+      "Health & Body",
+      "Pets & Animals",
+      "Sports",
+      "Science & Nature",
+      "Language",
+      "Society & Ideas",
+      "Hypotheticals"
+    ],
+    "topicCounts": {
+      "Life & Everyday": 8360,
+      "Science & Nature": 2367,
+      "Society & Ideas": 2395,
+      "Family & Friends": 3407,
+      "Gaming": 1564,
+      "Books & Writing": 2493,
+      "Travel & Places": 2068,
+      "Work & Career": 2934,
+      "Home & DIY": 2610,
+      "Health & Body": 1706,
+      "Movies & TV": 2117,
+      "Cars & Transport": 1164,
+      "Tech & Internet": 1970,
+      "Language": 576,
+      "Education": 1172,
+      "Sports": 1563,
+      "Pets & Animals": 1979,
+      "Food & Cooking": 1983,
+      "Hobbies & Art": 1785,
+      "Money & Shopping": 1480,
+      "Music": 1192,
+      "Hypotheticals": 14
+    }
+  },
+  "campaign": [
+    {
+      "id": "askhistorians",
+      "idx": 1,
+      "name": "r/AskHistorians",
+      "unlockAt": 0,
+      "threads": 4,
+      "badgeId": "historian"
+    },
+    {
+      "id": "neutralpolitics",
+      "idx": 2,
+      "name": "r/NeutralPolitics",
+      "unlockAt": 0,
+      "threads": 4,
+      "badgeId": "diplomat"
+    },
+    {
+      "id": "amitheasshole",
+      "idx": 3,
+      "name": "r/AmITheAsshole",
+      "unlockAt": 0,
+      "threads": 4,
+      "badgeId": "judge"
+    },
+    {
+      "id": "explainlikeimfive",
+      "idx": 4,
+      "name": "r/ExplainLikeImFive",
+      "unlockAt": 120,
+      "threads": 4,
+      "badgeId": "explainer"
+    },
+    {
+      "id": "historymemes",
+      "idx": 5,
+      "name": "r/HistoryMemes",
+      "unlockAt": 420,
+      "threads": 4,
+      "badgeId": "meme_archivist"
+    }
+  ]
+}
