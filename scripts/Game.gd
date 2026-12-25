@@ -116,9 +116,11 @@ func _ready() -> void:
 	set_process(true)
 
 func _build_ui() -> void:
-	# cinematic vignette over the 3D scene (behind every widget)
+	# cinematic vignette over the 3D scene (behind every widget) — v4 ink-green vignette
 	var vig := TextureRect.new()
-	if ResourceLoader.exists("res://assets/ui/vignette.png"):
+	if ResourceLoader.exists("res://assets/ui_v4/vignette.png"):
+		vig.texture = KQUiV4.load_tex("vignette.png")
+	elif ResourceLoader.exists("res://assets/ui/vignette.png"):
 		vig.texture = load("res://assets/ui/vignette.png")
 	vig.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	vig.stretch_mode = TextureRect.STRETCH_SCALE
@@ -127,9 +129,9 @@ func _build_ui() -> void:
 	add_child(vig)
 
 	header = PanelContainer.new()
-	var hsb := KQUi.style_flat(Color(0.026, 0.038, 0.064, 0.93), 0, 20.0, 8.0, Color(1, 0.78, 0.48, 0.22), 0)
-	hsb.border_width_bottom = 1
-	hsb.shadow_color = Color(0, 0, 0, 0.38)
+	var hsb := KQUi.style_flat(Color(0.059, 0.086, 0.075, 0.975), 0, 20.0, 8.0, Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.50), 0)
+	hsb.border_width_bottom = 2
+	hsb.shadow_color = Color(0.02, 0.03, 0.025, 0.45)
 	hsb.shadow_size = 10
 	hsb.shadow_offset = Vector2(0, 4)
 	header.add_theme_stylebox_override("panel", hsb)
@@ -140,13 +142,17 @@ func _build_ui() -> void:
 	header.offset_bottom = 64.0
 	add_child(header)
 	_build_header_contents()
-	var hline := KQUi.ornament_rule(true, 2.0)
+	var hline := TextureRect.new()
+	hline.texture = KQUiV4.load_tex("divider_ochre.png")
+	hline.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hline.stretch_mode = TextureRect.STRETCH_SCALE
+	hline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hline.anchor_right = 1.0
 	hline.offset_left = 0.0
 	hline.offset_right = 0.0
-	hline.offset_top = 63.0
+	hline.offset_top = 61.0
 	hline.offset_bottom = 65.0
-	hline.modulate = Color(1, 1, 1, 0.75)
+	hline.modulate = Color(1, 1, 1, 0.55)
 	add_child(hline)
 
 	screen_host = Control.new()
@@ -160,7 +166,7 @@ func _build_ui() -> void:
 	add_child(overlay_host)
 
 	toast_panel = PanelContainer.new()
-	toast_panel.add_theme_stylebox_override("panel", KQUi.style_flat(Color(0.045, 0.06, 0.095, 0.97), 12, 20.0, 10.0, Color(1, 0.5, 0.25, 0.5), 1))
+	toast_panel.add_theme_stylebox_override("panel", _v4_tex_style("paper_dark.png", 36.0, 24.0, 10.0, 24.0, 10.0))
 	toast_panel.anchor_left = 0.5
 	toast_panel.anchor_right = 0.5
 	toast_panel.anchor_top = 1.0
@@ -170,7 +176,7 @@ func _build_ui() -> void:
 	toast_panel.offset_top = -66.0
 	toast_panel.offset_bottom = -22.0
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toast_label = KQUi.label("", 13, KQUi.C_TEXT, true, false)
+	toast_label = KQUi.label("", 13, KQUiV4.C_PAPER_LIGHT, true, false)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	toast_panel.add_child(toast_label)
@@ -321,9 +327,9 @@ func _build_header_contents() -> void:
 	brand.add_theme_constant_override("icon_max_width", 32)
 	brand.add_theme_font_override("font", KQUi.font_serif_bold())
 	brand.add_theme_font_size_override("font_size", 21)
-	brand.add_theme_color_override("font_color", Color("#ffe1c4"))
-	brand.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	brand.add_theme_color_override("font_pressed_color", KQUi.C_ORANGE_LIGHT)
+	brand.add_theme_color_override("font_color", KQUiV4.C_PAPER_LIGHT)
+	brand.add_theme_color_override("font_hover_color", Color("#fff8ea"))
+	brand.add_theme_color_override("font_pressed_color", KQUiV4.C_OCHRE_LIGHT)
 	brand.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	brand.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	brand.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
@@ -332,7 +338,7 @@ func _build_header_contents() -> void:
 	hb.add_child(brand)
 
 	var sep := ColorRect.new()
-	sep.color = Color(1, 1, 1, 0.10)
+	sep.color = Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.38)
 	sep.custom_minimum_size = Vector2(1, 26)
 	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(sep)
@@ -340,21 +346,21 @@ func _build_header_contents() -> void:
 	var nav_specs: Array = [["adventure", "冒险"], ["home", "启动台"], ["campaign", "闯关"], ["archive", "档案室"], ["real", "原帖库"]]
 	for spec in nav_specs:
 		var key: String = str(spec[0])
-		var nb: Button = KQUi.button(str(spec[1]), false, false, true)
+		var nb: KQInkButton = KQUiV4.ink_button(str(spec[1]), "secondary", true)
 		nb.add_theme_font_size_override("font_size", 14)
 		nb.pressed.connect(_on_nav_pressed.bind(key))
 		hb.add_child(nb)
 		nav_buttons[key] = nb
 	hb.add_child(KQUi.spacer(true))
 
-	# stat pills
-	hdr_level_lbl = _make_header_pill(hb, "● Lv.0 · Lurker", Color("#ffd7a8"), Color(1, 0.45, 0.2, 0.13), Color(1, 0.5, 0.25, 0.28))
-	hdr_karma_lbl = _make_header_pill(hb, "● Karma 0", Color("#ffd27a"), Color(1, 0.78, 0.3, 0.11), Color(1, 0.78, 0.3, 0.26))
-	hdr_streak_lbl = _make_header_pill(hb, "● 连续 0 天", Color("#9fe8c8"), Color(0.3, 0.85, 0.6, 0.11), Color(0.3, 0.85, 0.6, 0.26))
+	# stat pills (v4 ink-green plates with ochre / mist edges)
+	hdr_level_lbl = _make_header_pill(hb, "● Lv.0 · Lurker", KQUiV4.C_PAPER_LIGHT, KQUiV4.C_PAPER_LIGHT, Color(0, 0, 0, 0))
+	hdr_karma_lbl = _make_header_pill(hb, "● Karma 0", KQUiV4.C_OCHRE_LIGHT, KQUiV4.C_OCHRE_LIGHT, Color(0, 0, 0, 0))
+	hdr_streak_lbl = _make_header_pill(hb, "● 连续 0 天", Color("#7fc8b0"), Color("#7fc8b0"), Color(0, 0, 0, 0))
 
 	# help + graphics settings buttons (compact, always reachable)
 	hb.add_child(_make_tool_btn("?", "玩法指南 · 4 步教程", show_tutorial, 34.0))
-	hb.add_child(_make_tool_btn("画质", "画面与画质设置", show_settings_modal, 52.0))
+	hb.add_child(_make_tool_btn("画质", "画面与画质设置", show_settings_modal, 56.0))
 
 	var av_b := Button.new()
 	av_b.flat = false
@@ -363,32 +369,25 @@ func _build_header_contents() -> void:
 	av_b.custom_minimum_size = Vector2(42, 42)
 	av_b.expand_icon = true
 	av_b.tooltip_text = "虚拟学者人设"
-	av_b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 1, 1, 0.06), 12, 4.0, 4.0, KQUi.C_BORDER_STRONG, 1))
-	av_b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 1, 1, 0.12), 12, 4.0, 4.0, Color(1, 0.55, 0.28, 0.6), 1))
-	av_b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(1, 1, 1, 0.15), 12, 4.0, 4.0, Color(1, 0.55, 0.28, 0.8), 1))
+	av_b.add_theme_stylebox_override("normal", KQUi.style_flat(KQUiV4.C_DEEP, 21, 4.0, 4.0, KQUiV4.C_OCHRE_LIGHT, 2))
+	av_b.add_theme_stylebox_override("hover", KQUi.style_flat(KQUiV4.C_NIGHT, 21, 4.0, 4.0, KQUiV4.C_LAMP, 2))
+	av_b.add_theme_stylebox_override("pressed", KQUi.style_flat(KQUiV4.C_DEEP, 21, 4.0, 4.0, KQUiV4.C_LAMP, 2))
 	av_b.pressed.connect(show_persona_modal)
 	hb.add_child(av_b)
 	hdr_avatar_btn = av_b
 
 func _make_tool_btn(text: String, tip: String, cb: Callable, width: float = 34.0) -> Button:
-	var b := Button.new()
-	b.text = text
+	var b: KQInkButton = KQUiV4.ink_button(text, "secondary", true)
 	b.tooltip_text = tip
-	b.focus_mode = Control.FOCUS_NONE
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.custom_minimum_size = Vector2(width, 36)
-	b.add_theme_font_override("font", KQUi.font_bold())
+	b.custom_minimum_size = Vector2(width, 34)
 	b.add_theme_font_size_override("font_size", 13)
-	b.add_theme_color_override("font_color", Color("#f3ddbd"))
-	b.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 1, 1, 0.05), 10, 8.0, 6.0, Color(1, 0.78, 0.48, 0.26), 1))
-	b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 0.85, 0.55, 0.14), 10, 8.0, 6.0, Color(1, 0.78, 0.48, 0.62), 1))
-	b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(1, 0.75, 0.4, 0.22), 10, 8.0, 6.0, Color(1, 0.78, 0.48, 0.85), 1))
 	b.pressed.connect(cb)
 	return b
 
-func _make_header_pill(parent: HBoxContainer, text: String, fg: Color, bg: Color, border: Color) -> Label:
-	var p := KQUi.panel(bg, 13, 11.0, 5.0, border, 1)
+func _make_header_pill(parent: HBoxContainer, text: String, fg: Color, _bg: Color, _border: Color) -> Label:
+	var p := PanelContainer.new()
+	var sb := KQUi.style_flat(Color(0.086, 0.122, 0.106, 0.94), 8, 11.0, 5.0, Color(fg.r, fg.g, fg.b, 0.42), 1)
+	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := KQUi.label(text, 12, fg, false, true)
 	p.add_child(l)
@@ -419,10 +418,14 @@ func _set_active_nav(key: String) -> void:
 	for k in nav_buttons.keys():
 		var b: Button = nav_buttons[k]
 		var active: bool = str(k) == key
-		b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 0.5, 0.22, 0.17) if active else Color(0, 0, 0, 0), 9, 13.0, 8.0, Color(1, 0.78, 0.48, 0.55) if active else Color(0, 0, 0, 0), 1 if active else 0))
-		b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 0.5, 0.22, 0.20) if active else Color(1, 1, 1, 0.07), 9, 13.0, 8.0, Color(1, 0.78, 0.48, 0.6) if active else Color(1, 1, 1, 0.14), 1))
-		b.add_theme_color_override("font_color", Color("#ffe0bc") if active else KQUi.C_MUTED)
-		b.add_theme_color_override("font_hover_color", Color("#ffffff"))
+		if b is KQInkButton:
+			(b as KQInkButton).set_kind("primary" if active else "secondary")
+			b.add_theme_font_size_override("font_size", 14)
+			continue
+		b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.26) if active else Color(0, 0, 0, 0), 6, 13.0, 7.0, KQUiV4.C_OCHRE_LIGHT if active else Color(0, 0, 0, 0), 1 if active else 0))
+		b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.22), 6, 13.0, 7.0, Color(KQUiV4.C_OCHRE_LIGHT.r, KQUiV4.C_OCHRE_LIGHT.g, KQUiV4.C_OCHRE_LIGHT.b, 0.65), 1))
+		b.add_theme_color_override("font_color", KQUiV4.C_PAPER_LIGHT if active else KQUiV4.C_MUTED)
+		b.add_theme_color_override("font_hover_color", Color("#fff8ea"))
 
 # ============================================================ screen router
 func show_screen(name: String, arg: Dictionary = {}) -> void:
@@ -497,6 +500,8 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 			_build_real()
 		_:
 			show_screen("adventure")
+	if current_screen == name and screen_host != null:
+		_v4_reskin(screen_host, "dark" if name == "adventure" else "paper")
 
 # ============================================================ shared bits
 func show_toast(text: String, seconds: float = 2.6) -> void:
@@ -531,7 +536,510 @@ func _process(delta: float) -> void:
 			elif crpg_reward_time < 0.45 and crpg_reward_banner != null:
 				crpg_reward_banner.modulate.a = clampf(crpg_reward_time / 0.45, 0.0, 1.0)
 
+# ============================================================ v4 reskin helpers (R03)
+# One pass over a built screen/modal converts legacy v3 (navy/orange) widgets to the v4
+# oil-paint palette: dark panels become old-paper sheets (writing pages) or ink-green HUD
+# plates (adventure / modals), buttons use the R02 ink-button 9-slice art, labels are
+# re-inked for their new surface. Manual v4 widgets can set meta v4_skip_subtree / v4_done.
+const V4_SKIN_PAPER := "res://assets/ui_v4/paper_sheet.png"
+const V4_SKIN_PANEL := "res://assets/ui_v4/paper_panel.png"
+const V4_SKIN_DARK := "res://assets/ui_v4/paper_dark.png"
+const V4_BTN_DIR := "res://assets/ui_v4/"
+
+func _v4_bg_tint(c: Color) -> Color:
+	if c.a <= 0.001:
+		return Color(KQUiV4.C_DEEP.r, KQUiV4.C_DEEP.g, KQUiV4.C_DEEP.b, 0.0)
+	if c.r > c.g * 1.25 and c.r > 0.35:
+		return Color(KQUiV4.C_OCHRE_LIGHT.r, KQUiV4.C_OCHRE_LIGHT.g, KQUiV4.C_OCHRE_LIGHT.b, c.a)
+	var lum: float = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+	var k: float = clampf(lum * 2.2, 0.0, 1.0)
+	var base: Color = KQUiV4.C_DEEP.lerp(KQUiV4.C_NIGHT, k)
+	return Color(base.r, base.g, base.b, c.a)
+
+func _v4_is_palette_color(c: Color) -> bool:
+	for p in [KQUiV4.C_NIGHT, KQUiV4.C_DEEP, KQUiV4.C_PAPER, KQUiV4.C_PAPER_DARK, KQUiV4.C_PAPER_LIGHT,
+			KQUiV4.C_OCHRE, KQUiV4.C_OCHRE_LIGHT, KQUiV4.C_OCHRE_DARK, KQUiV4.C_RUST, KQUiV4.C_MIST,
+			KQUiV4.C_LAMP, KQUiV4.C_INK, KQUiV4.C_INK_SOFT, KQUiV4.C_BONE]:
+		if absf(c.r - p.r) < 0.025 and absf(c.g - p.g) < 0.025 and absf(c.b - p.b) < 0.025:
+			return true
+	return false
+
+func _v4_is_accent(c: Color) -> bool:
+	var mx: float = maxf(c.r, maxf(c.g, c.b))
+	var mn: float = minf(c.r, minf(c.g, c.b))
+	return (mx - mn) > 0.24 and (mx - mn) / maxf(mx, 0.001) > 0.28
+
+func _v4_accent(c: Color, on_paper: bool) -> Color:
+	if not _v4_is_accent(c):
+		return c
+	# warm: orange / gold / yellow
+	if c.r >= c.g and c.g >= c.b:
+		return Color("#8a4a1e") if on_paper else KQUiV4.C_OCHRE_LIGHT
+	# red / rust / purple
+	if c.r > c.g and c.b >= c.g * 0.80:
+		return Color("#7e2c24") if on_paper else Color("#d07a6a")
+	# green / teal
+	if c.g >= c.r and c.g >= c.b:
+		return Color("#1f6e59") if on_paper else Color("#58cfae")
+	# blue / cyan
+	return Color("#3c6470") if on_paper else KQUiV4.C_MIST
+
+func _v4_close(c: Color, p: Color) -> bool:
+	return absf(c.r - p.r) < 0.03 and absf(c.g - p.g) < 0.03 and absf(c.b - p.b) < 0.03
+
+func _v4_text_color(c: Color, on_paper: bool) -> Color:
+	if c.a < 0.05:
+		return c
+	# NOTE: legacy C_ORANGE_LIGHT (#ffb15c) is within 0.03 of palette C_LAMP (#ffb45a),
+	# so palette matching must never shield accent colours from being re-inked on paper.
+	if on_paper:
+		if _v4_close(c, KQUiV4.C_INK) or _v4_close(c, KQUiV4.C_INK_SOFT) or _v4_close(c, KQUiV4.C_OCHRE_DARK):
+			return c
+		if _v4_close(c, KQUiV4.C_PAPER) or _v4_close(c, KQUiV4.C_PAPER_DARK) or _v4_close(c, KQUiV4.C_PAPER_LIGHT) \
+				or _v4_close(c, KQUiV4.C_BONE) or _v4_close(c, KQUiV4.C_NIGHT) or _v4_close(c, KQUiV4.C_DEEP):
+			return KQUiV4.C_INK
+		if _v4_is_accent(c):
+			return _v4_accent(c, true)
+		var lum: float = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+		if lum > 0.74:
+			return KQUiV4.C_INK
+		if lum > 0.30:
+			return KQUiV4.C_INK_SOFT
+		return c
+	if _v4_close(c, KQUiV4.C_INK) or _v4_close(c, KQUiV4.C_INK_SOFT):
+		return KQUiV4.C_PAPER_LIGHT
+	if _v4_close(c, KQUiV4.C_PAPER) or _v4_close(c, KQUiV4.C_PAPER_DARK) or _v4_close(c, KQUiV4.C_PAPER_LIGHT) or _v4_close(c, KQUiV4.C_BONE):
+		return c
+	if _v4_is_accent(c):
+		return _v4_accent(c, false)
+	var lum2: float = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+	if lum2 < 0.22:
+		return KQUiV4.C_PAPER_LIGHT
+	if lum2 < 0.46:
+		return KQUiV4.C_MUTED
+	if lum2 < 0.66:
+		return KQUiV4.C_MUTED
+	return KQUiV4.C_BONE
+
+func _v4_badge_pair(c: Color) -> Array:
+	if c.r > c.g and c.b > c.g * 0.7:
+		return [KQUiV4.C_RUST, KQUiV4.C_PAPER_LIGHT]
+	if c.g >= c.r and c.g >= c.b and not (c.r > c.g * 0.92 and c.r > 0.6):
+		return [Color("#2f7a61"), KQUiV4.C_PAPER_LIGHT]
+	if c.b > c.r and c.b > c.g:
+		return [KQUiV4.C_MIST, KQUiV4.C_INK]
+	if maxf(c.r, maxf(c.g, c.b)) < 0.45:
+		return [Color("#4f625b"), KQUiV4.C_PAPER_LIGHT]
+	return [KQUiV4.C_OCHRE, KQUiV4.C_INK]
+
+func _v4_tex_style(tex_file: String, margin: float, l: float, t: float, r: float, b: float) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = KQUiV4.load_tex(tex_file)
+	sb.texture_margin_left = margin
+	sb.texture_margin_right = margin
+	sb.texture_margin_top = margin
+	sb.texture_margin_bottom = margin
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.content_margin_left = l
+	sb.content_margin_right = r
+	sb.content_margin_top = t
+	sb.content_margin_bottom = b
+	return sb
+
+func _v4_has_text_input(n: Node) -> bool:
+	for c in n.get_children():
+		if c is TextEdit:
+			return true
+		if _v4_has_text_input(c):
+			return true
+	return false
+
+func _v4_first_label_color(n: Node) -> Color:
+	for c in n.get_children():
+		if c is Label:
+			var c2: Color = (c as Label).get_theme_color("font_color")
+			if c2.a > 0.01:
+				return c2
+		var r: Color = _v4_first_label_color(c)
+		if r.a > 0.01:
+			return r
+	return Color(0, 0, 0, 0)
+
+func _v4_walk(node: Node, on_paper: bool, mode: String, force_fg: Variant = null) -> void:
+	if node.has_meta("v4_skip_subtree"):
+		return
+	if node.has_meta("v4_on_paper"):
+		on_paper = bool(node.get_meta("v4_on_paper"))
+	var done: bool = node.has_meta("v4_done")
+	var child_paper: bool = on_paper
+	var child_fg: Variant = force_fg
+	if node is KQPaperPanel:
+		done = true
+		child_paper = str(node.get("variant")) != "dark"
+		child_fg = null
+	elif node is KQInkButton or node is KQInkTabs or node is KQPortraitFrame or node is KQVoiceColumn or node is KQXPBar or node is KQDieRoll or node is KQSkillRow:
+		done = true
+	elif node is OptionButton:
+		if not done:
+			_v4_style_option(node as OptionButton)
+	elif node is Button:
+		if not done:
+			_v4_style_button(node as Button, on_paper)
+	elif node is PanelContainer or node is Panel:
+		if not done:
+			var res: Dictionary = _v4_style_panel(node as Control, on_paper, mode, force_fg)
+			child_paper = bool(res["on_paper"])
+			child_fg = res["fg"]
+	elif node is Label:
+		if not done:
+			var l: Label = node as Label
+			var col: Color = force_fg if (force_fg != null) else _v4_text_color(l.get_theme_color("font_color"), on_paper)
+			l.add_theme_color_override("font_color", col)
+	elif node is RichTextLabel:
+		if not done:
+			var rtl: RichTextLabel = node as RichTextLabel
+			var rc: Color = force_fg if (force_fg != null) else _v4_text_color(rtl.get_theme_color("default_color"), on_paper)
+			rtl.add_theme_color_override("default_color", rc)
+	elif node is ProgressBar:
+		_v4_style_progress(node as ProgressBar, on_paper)
+	elif node is LineEdit:
+		_v4_style_line_edit(node as LineEdit)
+	elif node is TextEdit:
+		var te: TextEdit = node as TextEdit
+		te.add_theme_color_override("caret_color", Color("#7a4a1f"))
+		te.add_theme_color_override("selection_color", Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.36))
+	elif node is ColorRect:
+		var cr: ColorRect = node as ColorRect
+		var cc: Color = cr.color
+		if cc.a < 0.015:
+			pass
+		elif _v4_is_accent(cc):
+			cr.color = _v4_accent(cc, on_paper)
+		elif cc.a < 0.35:
+			cr.color = Color(KQUiV4.C_INK.r, KQUiV4.C_INK.g, KQUiV4.C_INK.b, 0.22) if on_paper else Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, maxf(cc.a, 0.15))
+		elif cc.r < 0.2 and cc.g < 0.2 and cc.b < 0.25:
+			cr.color = Color(KQUiV4.C_DEEP.r, KQUiV4.C_DEEP.g, KQUiV4.C_DEEP.b, cc.a)
+	elif node is TextureRect:
+		_v4_style_tex_rect(node as TextureRect, on_paper)
+	for c in node.get_children():
+		_v4_walk(c, child_paper, mode, child_fg)
+
+func _v4_style_tex_rect(tr: TextureRect, on_paper: bool) -> void:
+	var tx: Texture2D = tr.texture
+	if tx is GradientTexture2D and tx.width == 256:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+		var mid: Color = Color(KQUiV4.C_OCHRE_DARK.r, KQUiV4.C_OCHRE_DARK.g, KQUiV4.C_OCHRE_DARK.b, 0.55) if on_paper else Color(KQUiV4.C_OCHRE_LIGHT.r, KQUiV4.C_OCHRE_LIGHT.g, KQUiV4.C_OCHRE_LIGHT.b, 0.75)
+		g.colors = PackedColorArray([Color(mid.r, mid.g, mid.b, 0.0), mid, Color(mid.r, mid.g, mid.b, 0.0)])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.width = 256
+		gt.height = 4
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(1, 0)
+		tr.texture = gt
+
+func _v4_style_progress(p: ProgressBar, on_paper: bool) -> void:
+	if p.has_meta("v4_done"):
+		return
+	var fill_c: Color = KQUiV4.C_OCHRE
+	var fsb: StyleBox = p.get_theme_stylebox("fill")
+	if fsb is StyleBoxFlat:
+		fill_c = _v4_accent((fsb as StyleBoxFlat).bg_color, on_paper)
+	var h: float = maxf(p.custom_minimum_size.y, 5.0)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.10, 0.09, 0.08, 0.17) if on_paper else Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.15)
+	bg.set_corner_radius_all(int(h * 0.5))
+	bg.content_margin_left = 0.0
+	bg.content_margin_right = 0.0
+	bg.content_margin_top = 0.0
+	bg.content_margin_bottom = 0.0
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_c
+	fill.set_corner_radius_all(int(h * 0.5))
+	fill.content_margin_left = 0.0
+	fill.content_margin_right = 0.0
+	fill.content_margin_top = 0.0
+	fill.content_margin_bottom = 0.0
+	p.add_theme_stylebox_override("background", bg)
+	p.add_theme_stylebox_override("fill", fill)
+	p.set_meta("v4_fill_color", fill_c)
+
+func _v4_style_line_edit(e: LineEdit) -> void:
+	if e.has_meta("v4_done"):
+		return
+	e.add_theme_font_override("font", KQUi.font_ui())
+	e.add_theme_color_override("font_color", KQUiV4.C_BONE)
+	e.add_theme_color_override("font_placeholder_color", Color("#9c9584"))
+	e.add_theme_color_override("caret_color", KQUiV4.C_OCHRE_LIGHT)
+	var n := KQUi.style_flat(Color(0.063, 0.094, 0.082, 0.94), 5, 12.0, 8.0, Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.50), 1)
+	var f := KQUi.style_flat(Color(0.075, 0.11, 0.096, 0.98), 5, 12.0, 8.0, KQUiV4.C_OCHRE_LIGHT, 1)
+	e.add_theme_stylebox_override("normal", n)
+	e.add_theme_stylebox_override("focus", f)
+	e.set_meta("v4_done", true)
+
+func _v4_btn_state_tex(kind: String, state_name: String) -> StyleBoxTexture:
+	var f: String = "btn_%s_%s.png" % [kind, state_name]
+	if not KQUiV4.has_tex(f):
+		f = "btn_%s_normal.png" % kind
+	var sb := StyleBoxTexture.new()
+	sb.texture = KQUiV4.load_tex(f)
+	sb.texture_margin_left = 20.0
+	sb.texture_margin_right = 20.0
+	sb.texture_margin_top = 16.0
+	sb.texture_margin_bottom = 16.0
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	return sb
+
+func _v4_apply_ink_skin(b: Button, kind: String, l: float, r: float, t: float, btm: float) -> void:
+	var pl: float = clampf(l, 16.0, 30.0)
+	var pr: float = clampf(r, 16.0, 30.0)
+	var pt: float = clampf(t, 5.0, 14.0)
+	var pb: float = clampf(btm, 5.0, 14.0)
+	for st in [["normal", pt], ["hover", pt], ["pressed", pt + 1.0], ["disabled", pt]]:
+		var sn: String = str(st[0])
+		var sb: StyleBoxTexture = _v4_btn_state_tex(kind if kind != "danger_ghost" else "ghost", sn)
+		sb.content_margin_left = pl
+		sb.content_margin_right = pr
+		sb.content_margin_top = float(st[1])
+		sb.content_margin_bottom = pb
+		if sn == "disabled":
+			sb.modulate_color = Color(1, 1, 1, 0.38)
+		b.add_theme_stylebox_override(sn, sb)
+		if sn == "hover":
+			b.add_theme_stylebox_override("focus", sb)
+	var fc: Color = KQUiV4.C_INK
+	var fch: Color = KQUiV4.C_INK
+	var fcp: Color = KQUiV4.C_INK
+	if kind == "secondary":
+		fc = KQUiV4.C_PAPER_LIGHT
+		fch = Color("#fff8ea")
+		fcp = KQUiV4.C_OCHRE_LIGHT
+	elif kind == "danger":
+		fc = KQUiV4.C_BONE
+		fch = Color("#fff8ea")
+		fcp = Color("#ffe3cf")
+	elif kind == "danger_ghost":
+		fc = Color("#7e2c24")
+		fch = KQUiV4.C_RUST
+		fcp = Color("#6a221b")
+	b.add_theme_color_override("font_color", fc)
+	b.add_theme_color_override("font_hover_color", fch)
+	b.add_theme_color_override("font_pressed_color", fcp)
+	b.add_theme_color_override("font_hover_pressed_color", fcp)
+	b.add_theme_color_override("font_focus_color", fc)
+	b.add_theme_color_override("font_disabled_color", Color(fc.r, fc.g, fc.b, 0.42))
+	b.set_meta("v4_done", true)
+
+func _v4_style_button(b: Button, on_paper: bool) -> void:
+	if b.has_meta("v4_done"):
+		return
+	var normal: StyleBox = b.get_theme_stylebox("normal")
+	# link / flat button
+	if b.flat or normal is StyleBoxEmpty or normal == null:
+		var lc0: Color = b.get_theme_color("font_color")
+		var lc_new: Color = _v4_text_color(lc0, on_paper)
+		if not on_paper and (0.2126 * lc0.r + 0.7152 * lc0.g + 0.0722 * lc0.b) < 0.42:
+			lc_new = KQUiV4.C_PAPER_LIGHT
+		b.add_theme_color_override("font_color", lc_new)
+		b.add_theme_color_override("font_hover_color", Color("#5a3512") if on_paper else KQUiV4.C_OCHRE_LIGHT)
+		b.add_theme_color_override("font_pressed_color", KQUiV4.C_OCHRE_DARK if on_paper else KQUiV4.C_PAPER_LIGHT)
+		b.set_meta("v4_done", true)
+		return
+	# icon-only buttons (avatar picker / header avatar)
+	if b.icon != null and b.text.strip_edges() == "":
+		var sel: bool = false
+		if normal is StyleBoxFlat:
+			var nsb: StyleBoxFlat = normal
+			sel = nsb.border_width_left >= 2 and _v4_is_accent(nsb.border_color)
+		b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.05), 8, 6.0, 6.0, KQUiV4.C_OCHRE_LIGHT if sel else Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.22), 2 if sel else 1))
+		b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.18), 8, 6.0, 6.0, KQUiV4.C_OCHRE_LIGHT, 2))
+		b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.28), 8, 6.0, 6.0, KQUiV4.C_OCHRE_LIGHT, 2))
+		b.set_meta("v4_done", true)
+		return
+	var pl: float = 16.0
+	var pr: float = 16.0
+	var pt: float = 9.0
+	var pb: float = 9.0
+	var bg_orig: Color = Color(0.1, 0.13, 0.2, 0.85)
+	if normal is StyleBoxFlat:
+		var nsb2: StyleBoxFlat = normal
+		bg_orig = nsb2.bg_color
+		pl = nsb2.content_margin_left
+		pr = nsb2.content_margin_right
+		pt = nsb2.content_margin_top
+		pb = nsb2.content_margin_bottom
+	var fc0: Color = b.get_theme_color("font_color")
+	var bg_lum: float = 0.2126 * bg_orig.r + 0.7152 * bg_orig.g + 0.0722 * bg_orig.b
+	var is_danger_txt: bool = fc0.r > 0.68 and fc0.g < 0.62 and fc0.b < 0.62 and (fc0.r - fc0.g) > 0.18
+	var is_danger_txt2: bool = ("重置" in b.text) or ("删除" in b.text)
+	var is_primary: bool = (bg_orig.a > 0.5 and bg_lum > 0.44 and _v4_is_accent(bg_orig)) or (bg_orig.a > 0.5 and bg_lum > 0.40 and fc0.r < 0.35 and fc0.g < 0.35 and fc0.b < 0.35)
+	if is_danger_txt2:
+		_v4_apply_ink_skin(b, "danger", pl, pr, pt, pb)
+		return
+	if is_danger_txt:
+		if bg_orig.a < 0.25:
+			_v4_apply_ink_skin(b, "danger_ghost", pl, pr, pt, pb)
+		else:
+			_v4_apply_ink_skin(b, "danger", pl, pr, pt, pb)
+		return
+	if is_primary:
+		_v4_apply_ink_skin(b, "primary", pl, pr, pt, pb)
+		return
+	if bg_orig.a < 0.09:
+		_v4_apply_ink_skin(b, "ghost" if on_paper else "secondary", pl, pr, pt, pb)
+		return
+	_v4_apply_ink_skin(b, "secondary", pl, pr, pt, pb)
+
+func _v4_style_option(o: OptionButton) -> void:
+	if o.has_meta("v4_done"):
+		return
+	o.add_theme_color_override("font_color", KQUiV4.C_BONE)
+	o.add_theme_color_override("font_hover_color", Color("#fff8ea"))
+	o.add_theme_color_override("font_pressed_color", KQUiV4.C_OCHRE_LIGHT)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var kind_s: String = "hover" if st == "focus" else st
+		var sb: StyleBoxTexture = _v4_btn_state_tex("secondary", kind_s)
+		sb.content_margin_left = 14.0
+		sb.content_margin_right = 28.0
+		sb.content_margin_top = 8.0
+		sb.content_margin_bottom = 8.0
+		o.add_theme_stylebox_override(st, sb)
+	o.set_meta("v4_done", true)
+
+func _v4_style_panel(c: Control, on_paper: bool, mode: String, fork_fg: Variant = null) -> Dictionary:
+	var sb0: StyleBox = c.get_theme_stylebox("panel")
+	if not (sb0 is StyleBoxFlat):
+		return {"on_paper": on_paper, "fg": fork_fg}
+	var sb: StyleBoxFlat = sb0
+	var bg: Color = sb.bg_color
+	var pl: float = sb.content_margin_left
+	var pr: float = sb.content_margin_right
+	var pt: float = sb.content_margin_top
+	var pb: float = sb.content_margin_bottom
+	var rad: int = sb.corner_radius_top_left
+	var has_border: bool = (sb.border_width_left + sb.border_width_right + sb.border_width_top + sb.border_width_bottom) > 0
+	var acc_orig: Color = sb.border_color if has_border else bg
+	var lum: float = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b
+	# ---- badge dot / avatar ring (round, almost no padding)
+	if rad >= 14 and pl <= 4.0 and pr <= 4.0 and pt <= 4.0 and pb <= 4.0:
+		var lc: Color = _v4_first_label_color(c)
+		if lc.a > 0.01:
+			var pair: Array = _v4_badge_pair(bg)
+			var nsb := StyleBoxFlat.new()
+			nsb.bg_color = pair[0]
+			nsb.set_corner_radius_all(maxi(rad, 10))
+			nsb.set_border_width_all(1)
+			nsb.border_color = Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.55)
+			nsb.content_margin_left = pl
+			nsb.content_margin_right = pr
+			nsb.content_margin_top = pt
+			nsb.content_margin_bottom = pb
+			c.add_theme_stylebox_override("panel", nsb)
+			c.set_meta("v4_done", true)
+			return {"on_paper": on_paper, "fg": pair[1]}
+		var rsb := StyleBoxFlat.new()
+		rsb.bg_color = KQUiV4.C_DEEP
+		rsb.set_corner_radius_all(rad)
+		rsb.set_border_width_all(2)
+		rsb.border_color = KQUiV4.C_OCHRE_DARK if on_paper else KQUiV4.C_OCHRE_LIGHT
+		rsb.content_margin_left = pl
+		rsb.content_margin_right = pr
+		rsb.content_margin_top = pt
+		rsb.content_margin_bottom = pb
+		c.add_theme_stylebox_override("panel", rsb)
+		c.set_meta("v4_done", true)
+		return {"on_paper": false, "fg": null}
+	# ---- pill / tag (small padding, rounded)
+	if pt <= 6.0 and pb <= 6.0 and pl >= 6.0 and pl <= 14.0 and pr >= 6.0 and pr <= 14.0 and rad <= 16:
+		var orig_fg: Color = _v4_first_label_color(c)
+		var fg2: Color = KQUiV4.C_PAPER_LIGHT
+		if orig_fg.a > 0.01 and _v4_is_accent(orig_fg):
+			fg2 = _v4_accent(orig_fg, false)
+		elif _v4_is_accent(bg):
+			fg2 = KQUiV4.C_OCHRE_LIGHT
+		var psb := StyleBoxFlat.new()
+		psb.bg_color = Color(0.095, 0.135, 0.12, 0.95)
+		psb.set_corner_radius_all(8)
+		psb.set_border_width_all(1)
+		psb.border_color = Color(KQUiV4.C_OCHRE_LIGHT.r, KQUiV4.C_OCHRE_LIGHT.g, KQUiV4.C_OCHRE_LIGHT.b, 0.45)
+		psb.content_margin_left = pl
+		psb.content_margin_right = pr
+		psb.content_margin_top = pt
+		psb.content_margin_bottom = pb
+		c.add_theme_stylebox_override("panel", psb)
+		c.set_meta("v4_done", true)
+		return {"on_paper": false, "fg": fg2}
+	# ---- translucent tint / inset row
+	if bg.a < 0.55:
+		if bg.a < 0.015:
+			return {"on_paper": on_paper, "fg": fork_fg}
+		var isb := StyleBoxFlat.new()
+		isb.set_corner_radius_all(5 if rad > 7 else rad)
+		isb.content_margin_left = pl
+		isb.content_margin_right = pr
+		isb.content_margin_top = pt
+		isb.content_margin_bottom = pb
+		if on_paper:
+			isb.bg_color = Color(0.42, 0.32, 0.19, 0.10)
+			if has_border or sb.border_width_left >= 2:
+				isb.set_border_width_all(1)
+				isb.border_color = Color(KQUiV4.C_OCHRE_DARK.r, KQUiV4.C_OCHRE_DARK.g, KQUiV4.C_OCHRE_DARK.b, 0.38)
+				if sb.border_width_left >= 2:
+					isb.border_width_left = 3
+					isb.border_color = Color(KQUiV4.C_OCHRE_DARK.r, KQUiV4.C_OCHRE_DARK.g, KQUiV4.C_OCHRE_DARK.b, 0.72)
+			c.add_theme_stylebox_override("panel", isb)
+			c.set_meta("v4_done", true)
+			return {"on_paper": true, "fg": null}
+		isb.bg_color = Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.055)
+		if has_border or sb.border_width_left >= 2:
+			isb.set_border_width_all(1)
+			isb.border_color = Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.15) if not _v4_is_accent(acc_orig) else _v4_accent(acc_orig, false)
+			if sb.border_width_left >= 2:
+				isb.border_width_left = 3
+				isb.border_color = _v4_accent(acc_orig, false) if _v4_is_accent(acc_orig) else KQUiV4.C_OCHRE
+		c.add_theme_stylebox_override("panel", isb)
+		c.set_meta("v4_done", true)
+		return {"on_paper": false, "fg": null}
+	# ---- light parchment flat (e.g. editor sheet) : keep / mark on paper
+	if lum > 0.55:
+		if _v4_has_text_input(c):
+			return {"on_paper": true, "fg": null}
+		var psb0 := _v4_tex_style("paper_sheet.png", 28.0, maxf(pl, 18.0), maxf(pt, 14.0), maxf(pr, 18.0), maxf(pb, 14.0))
+		c.add_theme_stylebox_override("panel", psb0)
+		c.set_meta("v4_done", true)
+		return {"on_paper": true, "fg": null}
+	# ---- dark panel
+	if _v4_has_text_input(c):
+		var dsb_te := _v4_tex_style("paper_dark.png", 36.0, maxf(pl, 14.0), maxf(pt, 12.0), maxf(pr, 14.0), maxf(pb, 12.0))
+		c.add_theme_stylebox_override("panel", dsb_te)
+		c.set_meta("v4_done", true)
+		return {"on_paper": false, "fg": null}
+	if mode == "paper":
+		var psb := _v4_tex_style("paper_sheet.png", 28.0, maxf(pl, 20.0), maxf(pt, 16.0), maxf(pr, 20.0), maxf(pb, 16.0))
+		c.add_theme_stylebox_override("panel", psb)
+		c.set_meta("v4_done", true)
+		return {"on_paper": true, "fg": null}
+	var dsb := _v4_tex_style("paper_dark.png", 36.0, maxf(pl, 14.0), maxf(pt, 12.0), maxf(pr, 14.0), maxf(pb, 12.0))
+	c.add_theme_stylebox_override("panel", dsb)
+	c.set_meta("v4_done", true)
+	return {"on_paper": false, "fg": null}
+
+func _v4_reskin(root: Node, mode: String = "paper") -> void:
+	if root == null:
+		return
+	_v4_walk(root, false, mode, null)
+
+func _v4_reskin_overlay() -> void:
+	if overlay_host != null and overlay_host.get_child_count() > 0:
+		_v4_reskin(overlay_host, "dark")
+
 func _gradient_rect(c1: Color, c2: Color, c3: Color, horizontal: bool = true) -> TextureRect:
+	c1 = _v4_bg_tint(c1)
+	c2 = _v4_bg_tint(c2)
+	c3 = _v4_bg_tint(c3)
 	var g := Gradient.new()
 	g.colors = PackedColorArray([c1, c2, c3])
 	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
@@ -632,15 +1140,16 @@ func _build_launch() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.set_meta("v4_skip_subtree", true)
 	screen_host.add_child(root)
 
-	var shade := _gradient_rect(Color(0.015, 0.025, 0.048, 0.88), Color(0.018, 0.03, 0.056, 0.58), Color(0.02, 0.03, 0.05, 0.0))
+	var shade := _gradient_rect(Color(0.063, 0.094, 0.082, 0.94), Color(0.114, 0.165, 0.149, 0.72), Color(0.114, 0.165, 0.149, 0.0))
 	shade.anchor_left = 0.0
-	shade.anchor_right = 0.62
+	shade.anchor_right = 0.66
 	shade.anchor_top = 0.0
 	shade.anchor_bottom = 1.0
 	root.add_child(shade)
-	var top_glow := _gradient_rect(Color(0.15, 0.22, 0.42, 0.30), Color(0.06, 0.09, 0.18, 0.10), Color(0.02, 0.03, 0.05, 0.0), false)
+	var top_glow := _gradient_rect(Color(0.72, 0.52, 0.27, 0.22), Color(0.72, 0.52, 0.27, 0.08), Color(0.11, 0.16, 0.14, 0.0), false)
 	top_glow.anchor_left = 0.0
 	top_glow.anchor_right = 1.0
 	top_glow.anchor_top = 0.0
@@ -662,8 +1171,8 @@ func _build_launch() -> void:
 	mc.add_child(left)
 
 	var kick_row := KQUi.hbox(8)
-	kick_row.add_child(KQUi.pill("REDDIT 社区写作 CRPG · GODOT 4 高清 3D 版", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.18, 0.16), 11))
-	kick_row.add_child(KQUi.pill("v3.1 CRPG", KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.12), 11))
+	kick_row.add_child(KQUiV4.pill("REDDIT 社区写作 CRPG · GODOT 4 高清 3D 版", KQUiV4.C_OCHRE_LIGHT, Color(0.07, 0.10, 0.09, 0.90), 11))
+	kick_row.add_child(KQUiV4.pill("v4.0 · 油画五门镇", KQUiV4.C_PAPER_LIGHT, Color(0.13, 0.19, 0.17, 0.90), 11))
 	left.add_child(kick_row)
 
 	var title := RichTextLabel.new()
@@ -676,45 +1185,45 @@ func _build_launch() -> void:
 	title.add_theme_font_override("bold_font", KQUi.font_serif_bold())
 	title.add_theme_font_size_override("normal_font_size", 72)
 	title.add_theme_font_size_override("bold_font_size", 72)
-	title.add_theme_color_override("default_color", KQUi.C_TEXT)
-	title.text = "[color=#ff9a52]Karma[/color] & Quill"
+	title.add_theme_color_override("default_color", KQUiV4.C_BONE)
+	title.text = "[color=#d6a565]Karma[/color] & Quill"
 	title.custom_minimum_size = Vector2(0, 92)
 	left.add_child(title)
 	var title_rule := KQUi.hbox(8)
-	var gold_diamond := KQUi.label("◆", 10, Color("#ffcf87"), false)
+	var gold_diamond := KQUi.label("◆", 10, KQUiV4.C_OCHRE_LIGHT, false)
 	gold_diamond.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title_rule.add_child(gold_diamond)
-	var rule_line := KQUi.ornament_rule(true, 2.0)
+	var rule_line: TextureRect = KQUiV4.divider(false, 2.0)
 	rule_line.custom_minimum_size.x = 300
 	rule_line.size_flags_horizontal = Control.SIZE_FILL
 	title_rule.add_child(rule_line)
 	title_rule.add_child(KQUi.spacer(true))
 	left.add_child(title_rule)
 
-	var sub := KQUi.label("在五门广场散步、找学者猫接委托，写下值得被点赞的回答。", 25, KQUi.C_TEXT, true, true)
+	var sub := KQUi.label("在五门镇的石板路上散步、找学者猫接委托，写下值得被点赞的回答。", 25, KQUiV4.C_PAPER_LIGHT, true, true, true)
 	left.add_child(sub)
 
-	var desc := KQUi.label("扮演一只刚入坑的橘猫写手：左键点地移动，和五位学者猫守望者对话接委托，进入 Writing Studio 写英文回帖，拿 0–100 分、Karma、墨币、词汇卡与徽章。广场上还散落着会发光的遗失书页，走过去就能拾取奖励——离线也能玩。", 15, KQUi.C_MUTED, true)
+	var desc := KQUi.label("扮演一只刚入坑的橘猫写手：左键点地移动，和五位学者猫守望者对话接委托，进入 Writing Studio 写英文回帖，拿 0–100 分、Karma、墨币、词汇卡与徽章。广场上还散落着会发光的遗失书页，走过去就能拾取奖励——离线也能玩。", 15, Color("#c9c1ac"), true)
 	desc.custom_minimum_size.y = 52
 	left.add_child(desc)
 
 	var pills := KQUi.hflow(8, 8)
 	for t in ["CRPG 点击移动 · 对话接委托", "5 大社区 · 20 道写作题", "本地离线评分", "20,274 条 MADOC 真实原帖"]:
-		pills.add_child(KQUi.pill(t, Color("#e7ddcf"), Color(1, 1, 1, 0.06), 11))
+		pills.add_child(KQUiV4.pill(t, KQUiV4.C_PAPER_LIGHT, Color(0.12, 0.17, 0.15, 0.86), 11))
 	left.add_child(pills)
 
 	left.add_child(KQUi.vsep(4))
 	var cta := KQUi.hbox(10)
-	var start_btn := KQUi.button("进入五门广场 →", true)
+	var start_btn: KQInkButton = KQUiV4.ink_button("进入五门广场 →", "primary")
 	start_btn.custom_minimum_size = Vector2(200, 52)
 	start_btn.add_theme_font_size_override("font_size", 16)
 	start_btn.pressed.connect(_on_launch_start)
 	cta.add_child(start_btn)
-	var tut_btn := KQUi.button("冒险指南", false)
+	var tut_btn: KQInkButton = KQUiV4.ink_button("冒险指南", "secondary")
 	tut_btn.custom_minimum_size = Vector2(112, 52)
 	tut_btn.pressed.connect(show_tutorial)
 	cta.add_child(tut_btn)
-	var real_btn := KQUi.button("先逛逛真实原帖", false)
+	var real_btn: KQInkButton = KQUiV4.ink_button("先逛逛真实原帖", "secondary")
 	real_btn.custom_minimum_size = Vector2(150, 52)
 	real_btn.pressed.connect(func(): show_screen("real"))
 	cta.add_child(real_btn)
@@ -727,37 +1236,37 @@ func _build_launch() -> void:
 	stats.add_child(_launch_stat("100+", "词最稳的回帖目标", 170))
 	left.add_child(stats)
 
-	# right bottom floating mentor card
-	var card := KQUi.panel(Color(0.035, 0.05, 0.085, 0.80), 18, 16.0, 13.0, Color(1, 0.82, 0.52, 0.24), 1)
+	# right bottom floating mentor card — old paper sheet on the oil-painted desk
+	var card: KQPaperPanel = KQUiV4.paper_panel("sheet", 20, 16)
 	card.anchor_left = 1.0
 	card.anchor_right = 1.0
 	card.anchor_top = 1.0
 	card.anchor_bottom = 1.0
-	card.offset_left = -366.0
+	card.offset_left = -372.0
 	card.offset_right = -28.0
-	card.offset_top = -170.0
-	card.offset_bottom = -26.0
+	card.offset_top = -204.0
+	card.offset_bottom = -24.0
 	root.add_child(card)
-	var cv := KQUi.vbox(7)
+	var cv := KQUi.vbox(6)
 	card.add_child(cv)
 	var ch := KQUi.hbox(10)
 	var mentor_ring := PanelContainer.new()
-	var mring := KQUi.style_flat(Color(1, 0.55, 0.25, 0.20), 24, 2.0, 2.0, Color(1, 0.78, 0.48, 0.65), 1)
+	var mring := KQUi.style_flat(KQUiV4.C_DEEP, 24, 2.0, 2.0, KQUiV4.C_OCHRE_DARK, 1)
 	mentor_ring.add_theme_stylebox_override("panel", mring)
 	mentor_ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mentor_ring.add_child(_avatar_tex("npc_historian", 42))
 	ch.add_child(mentor_ring)
 	var cv2 := KQUi.vbox(1)
-	cv2.add_child(KQUi.label("学者猫教授 · 写作导师", 14, Color("#ffe1c2"), false, true))
-	cv2.add_child(KQUi.label("别怕写不好，先写下第一句。", 12, KQUi.C_MUTED, true))
+	cv2.add_child(KQUi.label("学者猫教授 · 写作导师", 14, KQUiV4.C_INK, false, true))
+	cv2.add_child(KQUi.label("别怕写不好，先写下第一句。", 12, KQUiV4.C_INK_SOFT, true))
 	ch.add_child(cv2)
 	cv.add_child(ch)
-	cv.add_child(KQUi.ornament_rule(true, 1.5))
-	var tip := KQUi.label("左键点地面移动 → 点学者猫交谈 → 接委托写 100+ 词英文 → 回广场找导师领赏。第一次来先看冒险指南。", 12, KQUi.C_MUTED, true)
-	tip.custom_minimum_size.y = 34
+	cv.add_child(KQUiV4.divider(true, 8.0))
+	var tip := KQUi.label("左键点地面移动 → 点学者猫交谈 → 接委托写 100+ 词英文 → 回五门镇找导师领赏。第一次来先看冒险指南。", 12, KQUiV4.C_INK_SOFT, true)
+	tip.custom_minimum_size.y = 30
 	cv.add_child(tip)
 	var link_row := KQUi.hbox(8)
-	var tut_link := KQUi.link_button("打开冒险指南 →", 13, KQUi.C_ORANGE_LIGHT)
+	var tut_link: KQInkButton = KQUiV4.ink_button("打开冒险指南 →", "ghost", true)
 	tut_link.pressed.connect(show_tutorial)
 	link_row.add_child(tut_link)
 	cv.add_child(link_row)
@@ -765,9 +1274,9 @@ func _build_launch() -> void:
 func _launch_stat(big: String, small: String, width: float) -> VBoxContainer:
 	var v := KQUi.vbox(2)
 	v.custom_minimum_size.x = width
-	var num := KQUi.label(big, 28, Color("#ffc57d"), false, true, true)
+	var num := KQUi.label(big, 28, KQUiV4.C_OCHRE_LIGHT, false, true, true)
 	v.add_child(num)
-	var l := KQUi.label(small, 12, KQUi.C_MUTED, false)
+	var l := KQUi.label(small, 12, KQUiV4.C_MUTED, false)
 	l.clip_text = true
 	v.add_child(l)
 	return v
@@ -844,27 +1353,19 @@ func _build_home() -> void:
 	greet.add_child(persona_btn)
 	v.add_child(greet)
 
-	# quick start banner (custom art + ink typography)
-	var banner := Control.new()
+	# quick start banner — v4 old-paper case dossier card (replaces the bright v3 bitmap)
+	var banner: KQPaperPanel = KQUiV4.paper_panel("paper", 30, 20)
 	banner.custom_minimum_size = Vector2(0, 204)
 	banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var btex := TextureRect.new()
-	if ResourceLoader.exists("res://assets/ui/banner_quickstart.png"):
-		btex.texture = load("res://assets/ui/banner_quickstart.png")
-	btex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	btex.stretch_mode = TextureRect.STRETCH_SCALE
-	btex.set_anchors_preset(Control.PRESET_FULL_RECT)
-	btex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner.add_child(btex)
+	banner.set_meta("v4_skip_subtree", true)
 	var bm := MarginContainer.new()
 	bm.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bm.add_theme_constant_override("margin_left", 26)
-	bm.add_theme_constant_override("margin_right", 22)
-	bm.add_theme_constant_override("margin_top", 18)
-	bm.add_theme_constant_override("margin_bottom", 18)
+	bm.add_theme_constant_override("margin_left", 6)
+	bm.add_theme_constant_override("margin_right", 6)
+	bm.add_theme_constant_override("margin_top", 2)
+	bm.add_theme_constant_override("margin_bottom", 2)
 	banner.add_child(bm)
-	v.add_child(banner)
 	var bh := KQUi.hbox(16)
 	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bm.add_child(bh)
@@ -873,7 +1374,7 @@ func _build_home() -> void:
 	bh.add_child(bv)
 	var qp := KQUi.hbox(6)
 	qp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	qp.add_child(KQUi.pill("快速开始 · 五门广场", Color("#5b2108"), Color(1, 0.95, 0.86, 0.42), 11))
+	qp.add_child(KQUiV4.pill("快速开始 · 五门广场", KQUiV4.C_OCHRE_LIGHT, KQUiV4.C_NIGHT, 11))
 	bv.add_child(qp)
 	var next_idx: int = _next_stage_to_play()
 	var next_txt: String = "第一份委托在 r/AskHistorians 历史门等你。"
@@ -886,52 +1387,30 @@ func _build_home() -> void:
 	else:
 		next_txt = "继续攒 Karma 解锁下一扇传送门。"
 	var any_claim: int = _crpg_any_unclaimed_stage()
-	bv.add_child(KQUi.label(("回广场找导师领赏：" if any_claim >= 0 else "去五门广场接委托：") + next_txt, 20, Color("#241009"), true, true))
-	var bdesc := KQUi.label("左键点地移动 → 点学者猫交谈 → 接委托进写作台 → 回广场领赏；广场上发光的遗失书页顺路捡，还有墨币和 Karma。", 13, Color(0.25, 0.11, 0.04, 0.90), true)
+	var bhead := KQUi.label(("回广场找导师领赏：" if any_claim >= 0 else "去五门广场接委托：") + next_txt, 20, KQUiV4.C_INK, true, true, true)
+	bv.add_child(bhead)
+	var bdesc := KQUi.label("左键点地移动 → 点学者猫交谈 → 接委托进写作台 → 回广场领赏；广场上发光的遗失书页顺路捡，还有墨币和 Karma。", 13, KQUiV4.C_INK_SOFT, true)
 	bv.add_child(bdesc)
 	var brow := KQUi.hbox(8)
-	var go_btn := Button.new()
-	go_btn.text = "回广场领赏 →" if any_claim >= 0 else "进入五门广场 →"
-	go_btn.focus_mode = Control.FOCUS_NONE
-	go_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	go_btn.add_theme_font_override("font", KQUi.font_bold())
+	brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var go_btn: KQInkButton = KQUiV4.ink_button("回广场领赏 →" if any_claim >= 0 else "进入五门广场 →", "primary")
 	go_btn.add_theme_font_size_override("font_size", 14)
-	go_btn.add_theme_color_override("font_color", Color("#fff4e6"))
-	go_btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	go_btn.add_theme_color_override("font_pressed_color", Color("#ffe3c4"))
-	var gn := KQUi.style_flat(Color("#1b0e07"), 10, 17.0, 10.0, Color(1, 0.9, 0.75, 0.18), 1)
-	gn.shadow_color = Color(0.15, 0.05, 0.01, 0.35)
-	gn.shadow_size = 6
-	gn.shadow_offset = Vector2(0, 2)
-	go_btn.add_theme_stylebox_override("normal", gn)
-	go_btn.add_theme_stylebox_override("hover", KQUi.style_flat(Color("#2c170c"), 10, 17.0, 10.0, Color(1, 0.9, 0.75, 0.35), 1))
-	go_btn.add_theme_stylebox_override("pressed", KQUi.style_flat(Color("#0f0804"), 10, 17.0, 10.0))
 	go_btn.pressed.connect(_go_adventure_smart)
 	brow.add_child(go_btn)
-	var bh_tut := Button.new()
-	bh_tut.text = "看冒险指南"
-	bh_tut.focus_mode = Control.FOCUS_NONE
-	bh_tut.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	bh_tut.add_theme_font_override("font", KQUi.font_bold())
+	var bh_tut: KQInkButton = KQUiV4.ink_button("看冒险指南", "ghost")
 	bh_tut.add_theme_font_size_override("font_size", 14)
-	bh_tut.add_theme_color_override("font_color", Color("#34160a"))
-	bh_tut.add_theme_color_override("font_hover_color", Color("#1c0b04"))
-	bh_tut.add_theme_stylebox_override("normal", KQUi.style_flat(Color(1, 0.97, 0.9, 0.34), 10, 15.0, 9.0, Color(0.35, 0.14, 0.04, 0.30), 1))
-	bh_tut.add_theme_stylebox_override("hover", KQUi.style_flat(Color(1, 0.98, 0.92, 0.52), 10, 15.0, 9.0, Color(0.35, 0.14, 0.04, 0.42), 1))
-	bh_tut.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(1, 0.94, 0.85, 0.5), 10, 15.0, 9.0))
 	bh_tut.pressed.connect(show_tutorial)
 	brow.add_child(bh_tut)
 	bv.add_child(brow)
 	bh.add_child(KQUi.spacer(false))
 	var big_cat_box := PanelContainer.new()
-	var bc_sb := KQUi.style_flat(Color(1, 0.96, 0.88, 0.30), 58, 4.0, 4.0, Color(1, 0.97, 0.9, 0.65), 2)
-	bc_sb.shadow_color = Color(0.35, 0.12, 0.02, 0.35)
-	bc_sb.shadow_size = 10
-	bc_sb.shadow_offset = Vector2(0, 4)
+	var bc_sb := KQUi.style_flat(KQUiV4.C_NIGHT, 44, 4.0, 4.0, KQUiV4.C_OCHRE, 2)
 	big_cat_box.add_theme_stylebox_override("panel", bc_sb)
 	big_cat_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	big_cat_box.add_child(_avatar_tex(str(save.get("avatar", "user_op")), 98))
+	big_cat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	big_cat_box.add_child(_avatar_tex(str(save.get("avatar", "user_op")), 84))
 	bh.add_child(big_cat_box)
+	v.add_child(banner)
 	_panel_click(banner, _go_adventure_smart)
 
 	# stat cards row
@@ -1019,56 +1498,72 @@ func _panel_click(panel: Control, cb: Callable) -> void:
 
 func _stat_card(caption: String, big: String, sub: String, accent: Color, frac: float) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := KQUi.style_flat(Color(0.048, 0.066, 0.11, 0.84), 15, 14.0, 12.0, Color(accent.r, accent.g, accent.b, 0.26), 1)
-	sb.border_width_top = 2
-	sb.border_color = Color(accent.r, accent.g, accent.b, 0.50)
-	KQUi.shadow(sb, Color(0, 0, 0, 0.26), 8, Vector2(0, 3))
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", _v4_tex_style("paper_sheet.png", 28.0, 15.0, 12.0, 15.0, 12.0))
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.set_meta("v4_skip_subtree", true)
+	var ink_accent: Color = _v4_accent(accent, true)
 	var v := KQUi.vbox(3)
 	p.add_child(v)
 	var cap_row := KQUi.hbox(6)
-	cap_row.add_child(KQUi.label("◆", 8, accent, false))
-	cap_row.add_child(KQUi.label(caption, 10, KQUi.C_MUTED, false, true))
+	cap_row.add_child(KQUi.label("◆", 8, ink_accent, false))
+	cap_row.add_child(KQUi.label(caption, 10, KQUiV4.C_INK_SOFT, false, true))
 	v.add_child(cap_row)
-	v.add_child(KQUi.label(big, 25, accent, false, true, true))
-	var sl := KQUi.label(sub, 11, KQUi.C_MUTED, false)
+	v.add_child(KQUi.label(big, 25, ink_accent, false, true, true))
+	var sl := KQUi.label(sub, 11, KQUiV4.C_INK_SOFT, false)
 	sl.clip_text = true
 	v.add_child(sl)
-	v.add_child(KQUi.progress(frac * 100.0, 100.0, accent, 5.0))
-	KQUi.hover_lift(p, Color(accent.r, accent.g, accent.b, 0.50), Color(accent.r, accent.g, accent.b, 0.95), sb)
+	var bar := KQUi.progress(clampf(frac, 0.0, 1.0) * 100.0, 100.0, ink_accent, 5.0)
+	bar.add_theme_stylebox_override("background", KQUi.style_flat(Color(0.10, 0.09, 0.08, 0.16), 2, 0.0, 0.0))
+	bar.add_theme_stylebox_override("fill", KQUi.style_flat(ink_accent, 2, 0.0, 0.0))
+	v.add_child(bar)
 	return p
 
 func _feature_card(num: String, title: String, desc: String, cta: String, accent: Color, cb: Callable) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := KQUi.style_flat(Color(0.048, 0.066, 0.11, 0.86), 16, 16.0, 14.0, Color(1, 1, 1, 0.11), 1)
-	sb.border_width_top = 2
-	sb.border_color = Color(accent.r, accent.g, accent.b, 0.45)
-	KQUi.shadow(sb, Color(0, 0, 0, 0.26), 9, Vector2(0, 4))
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", _v4_tex_style("paper_sheet.png", 28.0, 16.0, 14.0, 16.0, 14.0))
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.set_meta("v4_skip_subtree", true)
+	var ink_accent: Color = _v4_accent(accent, true)
 	var v := KQUi.vbox(6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(v)
 	var top := KQUi.hbox(8)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var num_badge: PanelContainer = KQUi.badge_dot(num, accent, 32, 12)
+	var bpair: Array = _v4_badge_pair(accent)
+	var num_badge := PanelContainer.new()
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = bpair[0]
+	bsb.set_corner_radius_all(16)
+	bsb.set_border_width_all(1)
+	bsb.border_color = Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.55)
+	bsb.content_margin_left = 0.0
+	bsb.content_margin_right = 0.0
+	bsb.content_margin_top = 0.0
+	bsb.content_margin_bottom = 0.0
+	num_badge.add_theme_stylebox_override("panel", bsb)
+	num_badge.custom_minimum_size = Vector2(32, 32)
 	num_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nb_l := KQUi.label(num, 12, bpair[1], false, true)
+	nb_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nb_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	num_badge.add_child(nb_l)
 	top.add_child(num_badge)
 	top.add_child(KQUi.spacer(true))
-	top.add_child(KQUi.label("OPEN →", 9, Color(accent.r, accent.g, accent.b, 0.70), false, true))
+	top.add_child(KQUi.label("OPEN →", 9, Color(ink_accent.r, ink_accent.g, ink_accent.b, 0.78), false, true))
 	v.add_child(top)
-	v.add_child(KQUi.label(title, 18, KQUi.C_TEXT, false, true, true))
-	var d := KQUi.label(desc, 12, KQUi.C_MUTED, true)
+	v.add_child(KQUi.label(title, 18, KQUiV4.C_INK, false, true, true))
+	var d := KQUi.label(desc, 12, KQUiV4.C_INK_SOFT, true)
 	d.custom_minimum_size.y = 54
 	v.add_child(d)
 	v.add_child(KQUi.spacer(false))
-	var b := KQUi.link_button(cta, 13, accent)
+	var b := KQUi.link_button(cta, 13, ink_accent)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_color_override("font_hover_color", Color("#5a3512"))
+	b.add_theme_color_override("font_pressed_color", KQUiV4.C_OCHRE_DARK)
 	b.pressed.connect(cb)
 	v.add_child(b)
-	KQUi.hover_lift(p, Color(accent.r, accent.g, accent.b, 0.45), Color(accent.r, accent.g, accent.b, 0.95), sb)
+	KQUi.hover_lift(p, Color(0, 0, 0, 0), Color(0, 0, 0, 0))
 	_panel_click(p, cb)
 	return p
 
@@ -1117,6 +1612,7 @@ func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.
 	sc.add_child(body)
 	var foot := KQUi.hbox(9)
 	rootv.add_child(foot)
+	call_deferred("_v4_reskin_overlay")
 	return {"panel": panel, "body": body, "footer": foot, "scroll": sc, "title": tl}
 
 func _modal_close() -> void:
@@ -1850,6 +2346,7 @@ func _crpg_refresh_tracker() -> void:
 		KQUi.hover_lift(row, Color(accent.r, accent.g, accent.b, 0.34), Color(accent.r, accent.g, accent.b, 0.95), rsb, 1.03)
 		_panel_click(row, func(): _crpg_track_click(i))
 		crpg_tracker_box.add_child(row)
+	_v4_reskin(crpg_tracker_box, "dark")
 
 func _crpg_refresh_minimap() -> void:
 	if crpg_minimap == null:
@@ -1892,6 +2389,7 @@ func _crpg_show_reward(title: String, detail: String, items: Array) -> void:
 	for it in items:
 		flow.add_child(KQUi.pill(str(it[0]), Color(str(it[1])), Color(1, 1, 1, 0.07), 11))
 	crpg_reward_box.add_child(flow)
+	_v4_reskin(crpg_reward_banner, "dark")
 	crpg_reward_banner.visible = true
 	crpg_reward_banner.modulate.a = 0.0
 	crpg_reward_time = 3.4
@@ -2016,6 +2514,7 @@ func _crpg_render_dialogue() -> void:
 	var choices := KQUi.vbox(5)
 	rv.add_child(choices)
 	_crpg_build_choices(choices, npc, idx, state, rec)
+	_v4_reskin(crpg_dialog, "dark")
 
 func _crpg_build_choices(choices: VBoxContainer, npc: Dictionary, idx: int, state: String, _rec: Dictionary) -> void:
 	if state == "locked":
@@ -3045,28 +3544,28 @@ func _refresh_editor_stats() -> void:
 	if word_lbl != null:
 		if words >= 100 and words <= 130:
 			word_lbl.text = "%d 词 · 达标 ✓" % words
-			word_lbl.add_theme_color_override("font_color", KQUi.C_GREEN)
+			word_lbl.add_theme_color_override("font_color", Color("#58cfae"))
 		elif words > 130:
 			word_lbl.text = "%d / 100 词" % words
-			word_lbl.add_theme_color_override("font_color", KQUi.C_GOLD)
+			word_lbl.add_theme_color_override("font_color", KQUiV4.C_OCHRE_LIGHT)
 		else:
 			word_lbl.text = "%d / 100 词" % words
-			word_lbl.add_theme_color_override("font_color", KQUi.C_ORANGE_LIGHT)
+			word_lbl.add_theme_color_override("font_color", KQUiV4.C_OCHRE_LIGHT)
 	if word_bar != null:
 		word_bar.value = clampf(float(words) / 100.0 * 100.0, 0.0, 100.0)
-		var col: Color = KQUi.C_GREEN if words >= 100 else KQUi.C_ORANGE
+		var col: Color = Color("#58cfae") if words >= 100 else KQUiV4.C_OCHRE_LIGHT
 		word_bar.add_theme_stylebox_override("fill", KQUi.style_flat(col, 4, 0.0, 0.0))
 	if anad_lbl != null:
 		if words == 0:
 			anad_lbl.text = "ANAD 校准参考：中位数 366 词 / 17.7 句 · 本关目标 100–130 词"
-			anad_lbl.add_theme_color_override("font_color", KQUi.C_DIM)
+			anad_lbl.add_theme_color_override("font_color", KQUiV4.C_DIM)
 		else:
 			var sents: Array = KQGrader.split_sentences(studio_text)
 			var ns: int = sents.size()
 			var avg: float = float(words) / float(maxi(1, ns))
 			var pctl: int = int(round(KQGrader.anad_percentile("sent", float(ns))))
 			anad_lbl.text = "ANAD 语料校准：当前 %d 词 / %d 句 · 平均 %.1f 词每句 · 句数分位 P%d（参考中位数 17.7 句）" % [words, ns, avg, pctl]
-			anad_lbl.add_theme_color_override("font_color", Color("#97a4ba"))
+			anad_lbl.add_theme_color_override("font_color", Color("#a8a290"))
 
 func _on_editor_changed() -> void:
 	if editor_ref == null:
