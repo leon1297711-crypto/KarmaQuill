@@ -244,11 +244,18 @@ func _push_motion(canvas_pos: Vector2) -> void:
 	root.push_input(mm)
 
 func _move_mouse(canvas_pos: Vector2) -> void:
+	# Keep the real OS cursor on the synthetic event position: Viewport.gui_get_hovered_control()
+	# (used by CrpgWorld hover blocking) follows the OS cursor, so a cursor parked over the header
+	# by an earlier tool run must not mask world hover.
+	Input.warp_mouse(_canvas_to_window(canvas_pos))
+	await _frames(1)
 	_push_motion(canvas_pos)
 	await _frames(1)
 
 func _click_canvas(canvas_pos: Vector2) -> void:
 	var wp: Vector2 = _canvas_to_window(canvas_pos)
+	Input.warp_mouse(wp)
+	await _frames(1)
 	_push_motion(canvas_pos)
 	await _frames(1)
 	var mb := InputEventMouseButton.new()
