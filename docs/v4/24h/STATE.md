@@ -1,14 +1,14 @@
 # STATE — Karma & Quill v4.0「油画五门镇」24 小时轮次状态
 
 - project: `D:\KarmaQuill-godot`
-- round: 2
-- status: `ready_for_round_3`
-- next_round: 3
-- next_task: `R03 全页面换皮（不删功能）：Game.gd 切到 v4 主题（顶栏/启动页/启动台/闯关/冒险 HUD/档案室/原帖库/写作台/弹窗），全部旧入口保留`
+- round: 3
+- status: `ready_for_round_4`
+- next_round: 4
+- next_task: `R04 Blender 油画书桌岛：tools/blender_painted_common.py + tools/blender_study_painted.py → assets/models/study_island_painted.glb；Blender 预览渲染；不覆盖旧 GLB`
 - carry_over: []
 - blockers: []
-- last_verified: 2026-12-26 02:34 +08:00（R02：verify_v4.ps1 -Full PASS：data PASS / smoke 79 PASS / e2e 50 PASS；ui_v4_probe 65/65 PASS）
-- last_green_commit: `b11da52`（R02 UI 组件库 v4 + 28 件 UI 美术 + probe；verify -Full PASS）
+- last_verified: 2026-12-26 03:32 +08:00（R03：--import exit 0；verify_v4.ps1 -Full PASS：data PASS / smoke 79 PASS / e2e 50 PASS；r03_shots 8 张截图自查 2 轮）
+- last_green_commit: `92fbc25`（R03 全页面换皮到 v4 油画主题；verify -Full PASS）
 - lock: none
 - backup_v31: `backup/v3.1_before_v4/`（build：KarmaQuill.exe + KarmaQuill.pck + 使用说明 + 用户存档副本；project：scripts/scenes/data/tools/docs + 配置）
 - data_baseline: `docs/v4/24h/data_baseline.json`（game_data.json / real_data.json / data_manifest.json 哈希锁定；data/crpg_data.json 可扩展但 5 NPC / 5 书页不得删）
@@ -24,7 +24,7 @@
 | R0 | done | 备份 v3.1、基线数据/校验脚本、ART_BIBLE/GAME_DESIGN/PLAN/MASTER_PROMPT、基线验证 PASS |
 | R01 | done | 油画后处理基础：`shaders/painterly.gdshader`（Kuwahara+Sobel 墨线+色板+颗粒+暗角）+ `scripts/Painterly.gd`（CanvasLayer 0，UI 之上不糊）+ Scene3D 参数接口/画质映射（低关/中2/高3/极致4）；verify PASS；截图与开关对比已存 `docs/screenshots/v4_round-01_*` |
 | R02 | done | UI 主题与组件库 v4：`tools/gen_ui_art_v4.py` → `assets/ui_v4/` 28 件 PNG + manifest；`UiKitV4.gd`（KQUiV4）+ `scripts/ui_v4/` 8 组件（PaperPanel/InkButton/InkTabs/XPBar/SkillRow/PortraitFrame/VoiceColumn/DieRoll）；旧 `UiKit.gd` 未改；e2e 合成鼠标改为先 `Input.warp_mouse` 同步 OS 光标；verify -Full PASS（79 smoke + 50 e2e）、ui_v4_probe 65/65；截图 `v4_round-02_components.png` |
-| R03 | pending | 全页面换皮 |
+| R03 | done | 全页面换皮：`Game.gd` 加 v4 reskin walker（旧纸 `paper_sheet` / 墨绿 `paper_dark`、墨线按钮、药丸、进度条、输入框、分隔线、调色板换墨）；手工重做顶栏（KQInkButton 导航，active=primary 赭金）、启动页（跳过 walker，v4 标题/三按钮/纸色导师卡）、启动台（旧纸委托案卷 banner、纸色 4 统计卡与 4 功能卡）、写作台统计色；CRPG 对话/奖励/冒险手册/弹窗动态 reskin；历史 palette 近色冲突（C_ORANGE_LIGHT≈C_LAMP）修正；verify -Full PASS（79 smoke + 50 e2e），截图 `docs/screenshots/v4_round-03_{launch,home,campaign,studio,archive,real,adventure,settings}.png` 自查 2 轮通过 |
 | R04 | pending | Blender 油画书桌岛 |
 | R05 | pending | Blender 油画五门镇 |
 | R06 | pending | 档案馆 + 6 角色模型；导出 |

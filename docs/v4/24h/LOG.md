@@ -82,3 +82,30 @@
 - 数据与只读约束：`data/game_data.json`、`data/real_data.json`、`data/data_manifest.json`、`build/KarmaQuill_save.json` 均未改；C 盘只读参考未碰；仅读取系统字体渲染文字。
 - 下一步：R03 全页面换皮（不删功能）——`Game.gd` 切到 v4 主题：顶栏、启动页、启动台、闯关、冒险 HUD、档案室、原帖库、写作台、弹窗；全部旧入口/按钮保留；验收 `verify_v4.ps1 -Full` PASS；截图 launch/home/campaign/studio/archive/real（round-03）。
 - 阻塞：无。
+
+## R03 — 2026-12-26 03:15–03:33 +08:00（全页面换皮，不删功能）
+
+- 任务：R03 全页面换皮——`Game.gd` 切到 v4 主题（旧纸/墨绿/赭金），保留全部旧页面、入口、按钮与“看帖子 → 写英文回复 → 评分”核心玩法。
+- 改动文件（R03 代码提交 `92fbc25`，+698/−146）：
+  - `scripts/Game.gd`：
+    - 新增 v4 reskin 基础设施（约 400 行）：`_v4_walk/_v4_reskin/_v4_reskin_overlay` 遍历已建 UI，把旧深蓝平铺面板换成 `assets/ui_v4/paper_sheet.png` 旧纸案卷（paper 模式：启动台/闯关/档案室/原帖库/写作台；含 TextEdit 的暗框保留 `paper_dark.png`）或 `paper_dark.png` 墨绿 HUD（adventure/弹窗）；旧按钮映射到 `btn_{primary,secondary,danger,ghost}_{normal,hover,pressed}.png` 9-slice；药丸/徽章/进度条/OptionButton/LineEdit/分隔线/ColorRect/TextEdit 光标与选区按 v4 调色板重着色；标签/富文本按“在纸上/在墨上”分别 re-ink（暖橙赭金→纸面深赭 `#8a4a1e` 或暗面 `#d6a565`）。
+    - `_gradient_rect` 统一经 `_v4_bg_tint` 转墨绿/赭金光晕；`show_screen` 后对当前屏幕 reskin（adventure 用 dark，其余 paper）；`_modal_begin` 延迟到内容建完再 `_v4_reskin_overlay`（教程/人设/设置/评分结果/真实原帖/确认弹窗）；`_crpg_render_dialogue`、`_crpg_show_reward`、`_crpg_refresh_tracker` 末尾动态 reskin。
+    - 顶栏：墨绿底 + 2px 赭金线 + `divider_ochre.png`；导航改 `KQInkButton`（当前页 `primary` 赭金、其余 `secondary` 墨绿）；状态 pill 墨绿底状态色描边；`?`/`画质` 为 `secondary small`；头像圆框赭金边；toast 改 `paper_dark.png`。
+    - 启动页 `_build_launch` 手工重做（root `v4_skip_subtree`）：墨绿渐晕+赭金顶光；kicker pills 含 `v4.0 · 油画五门镇`；72 号衬线标题 `Karma & Quill`；副标题「在五门镇的石板路上散步、找学者猫接委托……」；三按钮 `进入五门广场 →`(primary) / `冒险指南`(secondary) / `先逛逛真实原帖`(secondary)；右下导师卡改 `KQPaperPanel("sheet")` 旧纸卡；保留全部旧文案与 3 个数值。
+    - 启动台 `_build_home`：`人设与存档` 在暗底修成 `secondary`；快速开始 banner 由旧橙色位图改为 `KQPaperPanel` 旧纸委托案卷卡（`快速开始 · 五门广场` pill、下一份委托标题、说明、两按钮、深墨圆框头像），整卡可点、内部按钮独立；`_stat_card` 4 张改旧纸卡（`paper_sheet`、v4 强调色、自定义赭金进度条）；`_feature_card` 4 张改旧纸卡（v4 徽章、`OPEN →`、墨色标题、墨软说明、赭金 link CTA），去掉固定高度避免第 4 张说明撑出裁切。
+    - 写作台 `_refresh_editor_stats`：达标 `#58cfae`、超/不足 `C_OCHRE_LIGHT`、ANAD 状态按墨底配色。
+  - 新增 `tools/r03_shots.gd`（临时截图探针，真实窗口 1440×860 截 launch/home/campaign/studio/archive/real/adventure/settings 共 8 张）。
+- 遇到的问题与处理（截图自查 2 轮）：
+  - 首轮截图 4 个问题：① 顶栏当前页用 `ghost` 深墨字落在墨绿底上几乎不可见（`冒险/闯关/档案室/原帖库` 各页当前项消失）→ active 改 `primary` 赭金 chip；② 暗底 `ghost`/透明按钮（`先逛逛真实原帖`、`人设与存档`、设置 `关闭 ×`/`恢复默认`）字色过暗 → `_v4_style_button` 在非纸面把透明按钮映射为 `secondary`，link/flat 按钮深色字改纸浅色；③ `KQUi.C_ORANGE_LIGHT #ffb15c` 与 v4 调色板 `C_LAMP #ffb45a` 距离 <0.03，被 `_v4_is_palette_color` 误判为“已是 v4 色”而跳过 re-ink，导致纸面 `评分重点/RUBRIC`、`1·2·3 模板`、`阅读全文 →`、筛选命中数仍是亮橙 → 重写 `_v4_text_color`：纸面只保留墨色/墨软/深赭，其余暖色一律映射，且不再用调色板近色短路强调色；④ 启动台第 4 张功能卡说明较长、固定 174 高导致 CTA 贴边 → 去掉固定最小高度由内容撑开。返工后 8 张截图复查通过：中文清晰、无截断重叠、旧页面入口齐全、`#1d2a26/#e6d8b8/#d6a565` 配色统一；未使用《极乐迪斯科》任何原资产。
+- 验证结果（日志 `D:\Downloads\tmp\verify_v4_r03_final.log`、`import_r03b.log`、`r03_shots2.log`）：
+  - `godot --headless --path D:\KarmaQuill-godot --import`：exit=0，无 parse/script error。
+  - `pwsh -NoProfile -File D:\KarmaQuill-godot\tools\verify_v4.ps1 -Full`（UI 轮次）：
+    - `[data] OK: game_data sha=ee5b0fdf2579 posts=20 campaign=5 q=20 badges=12 | real=20274 (Reddit 174 / Bluesky 20100) | crpg npcs=5 pickups=5`
+    - `[smoke] DONE failures=0 passes=79 karma=41 badges=["first_reply", "historian"] cards=2`
+    - `[e2e] DONE failures=0 passes=50`
+    - `[verify_v4] RESULT: OK`
+- 截图（`docs/screenshots/`，1440×860，均已 Read 自查）：`v4_round-03_launch.png`、`v4_round-03_home.png`、`v4_round-03_campaign.png`、`v4_round-03_studio.png`、`v4_round-03_archive.png`、`v4_round-03_real.png`、`v4_round-03_adventure.png`、`v4_round-03_settings.png`。
+- 数据与只读约束：`data/game_data.json`、`data/real_data.json`、`data/data_manifest.json`、`build/KarmaQuill_save.json` 均未改（verify data 哈希一致）；C 盘只读原版/原工程未碰；仅写 `D:\KarmaQuill-godot\`。
+- 已知限制 / 留给后续轮：v4 的皮肤目前以 reskin walker 为主，冒险对话状态 pill 统一成墨绿底（R09 重做对话 HUD 时细分颜色）；启动台 banner 头像仍为方形（R08 实时肖像/头像框时处理）；旧 `UiKit.gd`、旧页面逻辑与测试文案未改。
+- 下一步：R04 Blender 油画书桌岛——`tools/blender_painted_common.py` + `tools/blender_study_painted.py` → `assets/models/study_island_painted.glb`；Blender 预览渲染；不覆盖旧 GLB；验收 GLB 存在且 ≤90MB、`godot --headless --import` 无错、`v4_round-04_study_blender.png`。
+- 阻塞：无。
