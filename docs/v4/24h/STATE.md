@@ -1,14 +1,14 @@
 # STATE — Karma & Quill v4.0「油画五门镇」24 小时轮次状态
 
 - project: `D:\KarmaQuill-godot`
-- round: 5
-- status: `ready_for_round_6`
-- next_round: 6
-- next_task: `R06 档案馆 + 6 角色模型；导出：tools/blender_archive_painted.py → archive_hall.glb（12–24 万 tris / ≤100MB）、tools/blender_scholars_painted.py → scholars_painted.glb（橘猫写手 + 5 位学者猫带道具，合计 ≤12 万 tris / ≤40MB）；预览 v4_round-06_models.png；verify PASS；导出 build 并临时目录实跑 --screen=home --quit-after 120 exit 0`
+- round: 6
+- status: `ready_for_round_7`
+- next_round: 7
+- next_task: `R07 场景接入：Scene3D 新增 town 模式及 painted study/archive（adventure 用五门镇等距相机，旧模式保留可回退）；CrpgWorld 适配新地面/行走半径/NPC 坐标/热点；预览 v4_round-07_adventure.png；verify_v4.ps1 -Full PASS`
 - carry_over: []
 - blockers: []
-- last_verified: 2026-12-26 06:34 +08:00（R05：Blender 生成 `five_gates_town.glb` 319,110 tris / 47.81 MB；`godot --headless --import` exit 0（54.4 s）无错；`verify_v4.ps1` PASS：data PASS / smoke 79 PASS / e2e skipped；预览图自查 3 轮定稿）
-- last_green_commit: `0b121b3`（R05 Blender 油画五门镇：`blender_town_painted.py` + `five_gates_town.glb`；verify PASS）
+- last_verified: 2026-12-26 07:37 +08:00（R06：archive_hall.glb 187,639 tris / 29.76 MB；scholars_painted.glb 70,012 tris / 16.03 MB；`--import` exit 0 无错（uid `uid://nbofy7q8a2bk` / `uid://dl4ia1qatfbhd`）；`verify_v4.ps1` PASS：data PASS / smoke 79 PASS / e2e skipped；导出 build/KarmaQuill.exe + KarmaQuill.pck（1,073,118,148 B）成功，临时目录实跑 home 120 / adventure 180 均 exit 0；预览 `v4_round-06_models.png` 自查通过（archive 2 轮、scholars 3 轮定稿））
+- last_green_commit: `546f279`（R06 Blender 潮汐档案馆 + 6 学者猫：`blender_archive_painted.py` / `blender_scholars_painted.py` + `archive_hall.glb` / `scholars_painted.glb`；verify PASS）
 - lock: none
 - backup_v31: `backup/v3.1_before_v4/`（build：KarmaQuill.exe + KarmaQuill.pck + 使用说明 + 用户存档副本；project：scripts/scenes/data/tools/docs + 配置）
 - data_baseline: `docs/v4/24h/data_baseline.json`（game_data.json / real_data.json / data_manifest.json 哈希锁定；data/crpg_data.json 可扩展但 5 NPC / 5 书页不得删）
@@ -27,7 +27,7 @@
 | R03 | done | 全页面换皮：`Game.gd` 加 v4 reskin walker（旧纸 `paper_sheet` / 墨绿 `paper_dark`、墨线按钮、药丸、进度条、输入框、分隔线、调色板换墨）；手工重做顶栏（KQInkButton 导航，active=primary 赭金）、启动页（跳过 walker，v4 标题/三按钮/纸色导师卡）、启动台（旧纸委托案卷 banner、纸色 4 统计卡与 4 功能卡）、写作台统计色；CRPG 对话/奖励/冒险手册/弹窗动态 reskin；历史 palette 近色冲突（C_ORANGE_LIGHT≈C_LAMP）修正；verify -Full PASS（79 smoke + 50 e2e），截图 `docs/screenshots/v4_round-03_{launch,home,campaign,studio,archive,real,adventure,settings}.png` 自查 2 轮通过 |
 | R04 | done | Blender 油画书桌岛：`tools/blender_painted_common.py`（3 阶色笔触贴图/几何/导出/预览工具，`painted_tex/` 36 PNG 可重建）+ `tools/blender_study_painted.py` → `assets/models/study_island_painted.glb`（157,015 tris / 157,728 verts / 1,016 meshes / 46 mats / 27.14 MB，≤90MB 且 12–22 万 tris 达标）；含书桌岛（苔石+木板+织毯）、歪斜书架+书+地球仪+提灯、巨幅摊开手稿+画架、花瓣罩落地灯、马克杯+蒸汽、书堆+卷轴、墨水瓶、信封火漆、散页、放大镜、蜡烛、原创橘猫学者（圆眼镜/青绿大衣/铁锈围巾/学者软帽/膝上小书）、漂浮羽毛笔 `QuillPivot`、学者猫 `CatHead`、松树、吊灯、藤蔓、蘑菇、踏脚石、树丛花与余烬光球/飘页；Blender EEVEE 48 spp 预览 `v4_round-04_study_blender.png` 自查 2 轮；旧 GLB 未动；`--import` exit 0、`verify_v4.ps1` PASS（data PASS / smoke 79）；代码提交 `b670b3b` |
 | R05 | done | Blender 油画五门镇：`tools/blender_town_painted.py` → `assets/models/five_gates_town.glb`（319,110 tris / 374,262 verts / 1,931 meshes / 2,041 selected nodes / 57 mats / 47.81 MB，≤140MB 且 20–40 万 tris 达标）；含悬浮海港岛地形+崖壁悬岩+草地、石板广场+罗盘马赛克+五向路标灯柱+6 盏煤气灯+书报亭推车+公告栏+长椅花箱水洼；5 座原创地标（AskHistorians 钟楼档案塔鸽舍、NeutralPolitics 议事厅讲台双旗、AmITheAsshole 法院门廊天平浮雕证人席、ExplainLikeImFive 学堂钟架黑板架巨型铅笔+背面朝外黑板、HistoryMemes 旧戏院海报墙双面具招牌+退场面具屋顶招牌）、6 栋歪木屋+海港小棚、6 条石板路、松树灌木花丛草叶（补 3 万草叶至 25.5 万 tris 底模）、码头吊机电台浮标小船水面雾灯、漂浮光球纸页；`painted_tex/tw_*` 55 张新贴图；EEVEE 48 spp 预览 `v4_round-05_town_blender.png`（1440×860，1,716,863 B，sha 前16 `5B742972BC01BBCB`，自查 3 轮：1 相机过近边缘裁切→2 后拉全岛但背景板露底边且画面偏暗→3 补大背景板/柔光/压暗锈红屋顶/缩灯罩/后移小木屋 + 给学堂与旧戏院加朝外背面招牌定稿）；旧 GLB 未动；`--import` exit 0；`verify_v4.ps1` PASS（data PASS / smoke 79） |
-| R06 | pending | 档案馆 + 6 角色模型；导出 |
+| R06 | done | 潮汐档案馆 + 6 学者猫模型；导出 build：`tools/blender_archive_painted.py` → `assets/models/archive_hall.glb`（187,639 tris / 303,536 verts / 808 meshes / 53 mats / 29.76 MB，12–24 万 tris 且 ≤100MB 达标；sha 前16 `7A6206D17C94A441`；uid `uid://nbofy7q8a2bk`；含石板广场/石厅+玫瑰窗/绿铜肋穹顶/双塔/读书回廊/阅览附楼/巨型书架/巨书堆/卡片柜/讲台/潮池/6 松树/6.87 万草叶，预览自查 2 轮定稿）；`tools/blender_scholars_painted.py` → `assets/models/scholars_painted.glb`（70,012 tris / 36,612 verts / 810 meshes / 48 mats / 16.03 MB，≤12 万 tris / ≤40MB；6 角色各 11,440–11,988 tris：`writer_root` + `scholar_historian_root` / `scholar_mod_root` / `scholar_clerk_root` / `scholar_teacher_root` / `scholar_meme_root`，各带 `_head` / `_portrait_anchor` / `_prop` 及 book/gavel/quill/blocks/controller/journal；sha 前16 `D3BFE97D4568DDE4`；uid `uid://dl4ia1qatfbhd`；预览自查 3 轮定稿）；合成 `docs/screenshots/v4_round-06_models.png`（1440×1728，sha 前16 `9D4462286E67C3E6`）；`--import` exit 0 无错；`verify_v4.ps1` PASS（data PASS / smoke 79 / e2e skipped）；导出 `build/KarmaQuill.exe` 104,591,872 B + `build/KarmaQuill.pck` 1,073,118,148 B（含 4 个 painted GLB 与 `crpg_data.json`）；临时目录 `exetest_r06` 实跑 `--screen=home --quit-after 120` exit 0、`--screen=adventure --quit-after 180` exit 0；受保护文件与旧 GLB 未动；代码/GLB 提交 `546f279` |
 | R07 | pending | 场景接入 |
 | R08 | pending | 新角色 + 实时肖像 |
 | R09 | pending | 对话 HUD v4 |
