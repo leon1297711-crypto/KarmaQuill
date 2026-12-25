@@ -109,3 +109,43 @@
 - 已知限制 / 留给后续轮：v4 的皮肤目前以 reskin walker 为主，冒险对话状态 pill 统一成墨绿底（R09 重做对话 HUD 时细分颜色）；启动台 banner 头像仍为方形（R08 实时肖像/头像框时处理）；旧 `UiKit.gd`、旧页面逻辑与测试文案未改。
 - 下一步：R04 Blender 油画书桌岛——`tools/blender_painted_common.py` + `tools/blender_study_painted.py` → `assets/models/study_island_painted.glb`；Blender 预览渲染；不覆盖旧 GLB；验收 GLB 存在且 ≤90MB、`godot --headless --import` 无错、`v4_round-04_study_blender.png`。
 - 阻塞：无。
+
+## R04 — 2026-12-26 04:17–04:28 +08:00（Blender 油画书桌岛）
+
+- 任务：R04 Blender 油画书桌岛——新增可复用油画建模公共库 + 书桌岛脚本，重建油画风悬浮书桌岛，导出新 GLB（不覆盖旧 GLB）并渲染 Blender 预览。
+- 改动文件（代码/素材提交 `b670b3b`）：
+  - 新增 `tools/blender_painted_common.py`（公共库，供 R05/R06 复用）：
+    - `painted_array/painted_texture`：纯 numpy+纯 Python PNG 编码生成固定 seed 三阶色笔触贴图（暗/中/亮三色块 + 对角笔触条纹 + 画布纹理 + 颜料抖动；paper/fabric/flat 变体）；`gradient_texture` 背景径向油画光晕。
+    - `painted_material/plain_material`：Principled + 嵌入式笔触贴图，支持 rough/metallic/emission/alpha；共 46 材质（`pw_*` 小写蛇形）。
+    - 几何工具：`box`（bmesh 倒角）、`lathe`（旋转体）、`cyl/cone/sphere/torus/ico_blob`、`tube`（平行输运扫掠，`radii` 为半径倍数）、`mesh_from/sheet_grid/join_objects/attach/empty`；`_ensure_uv` 自动盒式 UV。
+    - `model_stats/export_glb`（排除 `kq_preview_only` 对象，Y-up GLB）；`setup_preview_world/setup_preview_rig/add_area_light/add_point_light/render_preview`（EEVEE 自动回退、AgX Medium High Contrast）。
+  - 新增 `tools/blender_study_painted.py`（本轮场景）：
+    - 岛体：不规则苔藓岩岛与悬空岩、藤蔓、3 棵油画松树+提灯、踏脚石、蘑菇、花朵与花环；约 11,000 片双交叉草叶用于补齐面数到预算内。
+    - 甲板与织毯：木板甲板、织物地毯 + 罗盘星。
+    - 主视觉：歪斜画架 + 摊开的大书稿（两页手写墨线、红色火漆、书签带）。
+    - 书架：歪斜书架，约 60 本彩书、地球仪、提灯、瓶罐。
+    - 落地灯：花瓣罩落地灯（灯罩自发光）。
+    - 原创学者猫（`CatRoot`/`CatHead`）：橘猫学者、圆眼镜（透明镜片）、琥珀眼、胡须、青绿外套、锈红围巾、学者软帽+赭金流苏、脚垫与迷你书；已按第二轮自查把方形学士板换成软帽、猫尾减细放低。
+    - 漂浮羽毛笔（`QuillPivot`）。
+    - 桌面道具：冒蒸汽马克杯、5 本叠书+卷轴、墨水瓶、信封+火漆、散页、放大镜、蜡烛。
+    - 氛围：漂浮纸页与流萤/余烬光球。
+  - 新增 `assets/models/study_island_painted.glb`（27,143,984 B = 27.14 MB，sha256 前 16 位 `98F10683A01765FC`；157,015 tris / 157,728 verts / 1,016 meshes / 46 mats）；`.glb.import` 由 Godot 生成（未入库）。
+  - 新增 `assets/models/painted_tex/` 36 张 512px 程序化笔触 PNG（共 16.89 MB，固定 seed 可重建；GLB 内嵌，未强制入库）。
+  - 新增 `docs/screenshots/v4_round-04_study_blender.png`（1440×860，1,588,923 B；sha256 前 16 位 `29ABE090263C3928`）。
+  - 未改动：`data/game_data.json`、`data/real_data.json`、`data/data_manifest.json`、`build/KarmaQuill_save.json`、旧 `study_island.glb` / `portal_islands.glb` / `archive_orbit.glb`（mtime 仍为 2026-12-25）、`Scene3D.gd` / `Game.gd`（新 GLB 待 R07 接入）。
+- 遇到的问题与处理（渲染自查 2 轮）：
+  - 首轮渲染出现巨大猫臂/猫躯干与灯杆横跨画面：`tube()` 把 `radii` 列表误当绝对半径（旧脚本约定为半径倍数），导致半径 1.0–1.25m 的巨型管体 → 改为 `radius * multiplier`（并支持长度不等时线性插值），重跑后 geometry 正常（所有 model node 局部 bounds 复核正确）。
+  - 第二轮观感打磨（按顺序）：把「方形学士板」替换为学者软帽+赭金流苏（原像呆板横条）；猫尾变细并放低；书架右移后移并放大 1.04 倍；羽毛笔略放大；相机后拉下移（cam_pos `(0.25,-11.6,3.35)`、look `(0.10,0,1.46)`、lens 34.0）与灯光微调。
+  - 第三轮预览（最终）自查通过：1) 旧纸/墨绿/赭金油画世界成立，无纯黑纯白大面积与霓虹；2) 无文字 UI 截断问题；3) 焦点层级清楚（中央手稿 → 右侧学者猫+书架 → 左侧台灯/松树 → 前缘马克杯/书堆/信封）；4) 画面包含书、羽毛笔、台灯、马克杯、书架、学者猫六项要求；5) 全原创，无《极乐迪斯科》角色/文本/Logo/图标；6) 旧页面/旧功能未改，无入口损失。Blender 渲染 EEVEE 48 spp，15 秒完成。
+- 验证结果（日志 `D:\Downloads\tmp\r04_blender.log`、`r04_blender2.log`、`r04_blender3.log`、`import_r04.log`、`verify_v4_r04.log`）：
+  - `blender --background --factory-startup --python tools/blender_study_painted.py`：exit=0，单次 15–45 s；输出 `tris=157015 (budget 120000-220000, <=90MB: OK)`；`[painted-export] ... bytes=27143984 (27.14 MB)`；`[painted-preview] engine=BLENDER_EEVEE samples=48 res=(1440, 860)`（Blender 5.3 中 `BLENDER_EEVEE_NEXT` 不可用，自动回退到 `BLENDER_EEVEE`）。
+  - `godot --headless --path D:\KarmaQuill-godot --import`：exit=0，`reimport | study_island_painted.glb`，无 ERROR/SCRIPT ERROR/Parse Error。
+  - `pwsh -NoProfile -File D:\KarmaQuill-godot\tools\verify_v4.ps1`（R04 为 Blender/资源轮，不加 -Full）：
+    - `[data] OK: game_data sha=ee5b0fdf2579 posts=20 campaign=5 q=20 badges=12 | real=20274 (Reddit 174 / Bluesky 20100) | crpg npcs=5 pickups=5`
+    - `[smoke] DONE failures=0 passes=79 karma=41 badges=["first_reply", "historian"] cards=2`
+    - `[verify_v4] RESULT: OK`
+- 截图（`docs/screenshots/`，均已 Read 自查）：`v4_round-04_study_blender.png`（1440×860 最终预览）。
+- 数据与只读约束：data 三文件与用户真实存档均未改（verify data 哈希一致）；`C:\Users\12977\Doubao\chats\2026-12-22\new-chat-1\` 只读原版/原工程未碰；全部写入仅落 `D:\KarmaQuill-godot\` 与新 glb/painted_tex。
+- 已知限制 / 留给后续轮：新 GLB 尚未接入 `Scene3D.gd`（R07）；`study_island_painted.glb` 当前 1,016 个 mesh 对象、1,077 个选中节点（含 `CatRoot`/`CatHead`/`QuillPivot`/`EaselRoot`/`BookshelfRoot`/`FloorLampRoot` 等空节点），Godot 导入有转换耗时，R07 接入时可按需合并降节点数；`painted_tex/` 源贴图未强制入库（脚本可 15–45 s 重建）。
+- 下一步：R05 Blender 油画五门镇——`tools/blender_town_painted.py`（复用 `blender_painted_common.py`）→ `assets/models/five_gates_town.glb`：半径 8 石板广场、5 门地标（钟楼/议事厅/法院/学堂/旧戏院）、歪屋、煤气灯、码头、书堆；预览渲染；验收 GLB ≤140MB、20万–40万 tris、`godot --headless --import` 无错、`v4_round-05_town_blender.png`。
+- 阻塞：无。
