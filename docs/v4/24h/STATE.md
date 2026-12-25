@@ -8,7 +8,7 @@
 - carry_over: []
 - blockers: []
 - last_verified: 2026-12-26 00:24 +08:00（R01：data PASS / smoke 79 PASS；painterly_probe 12 checks PASS）
-- last_green_commit: `a64e68d`（R01 油画后处理基础，verify PASS + painterly probe 12/12）
+- last_green_commit: `6d581cf`（R01 油画后处理基础，verify PASS + painterly probe 12/12）
 - lock: none
 - backup_v31: `backup/v3.1_before_v4/`（build：KarmaQuill.exe + KarmaQuill.pck + 使用说明 + 用户存档副本；project：scripts/scenes/data/tools/docs + 配置）
 - data_baseline: `docs/v4/24h/data_baseline.json`（game_data.json / real_data.json / data_manifest.json 哈希锁定；data/crpg_data.json 可扩展但 5 NPC / 5 书页不得删）
