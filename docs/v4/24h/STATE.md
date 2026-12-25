@@ -1,14 +1,14 @@
 # STATE — Karma & Quill v4.0「油画五门镇」24 小时轮次状态
 
 - project: `D:\KarmaQuill-godot`
-- round: 0
-- status: `ready_for_round_1`
-- next_round: 1
-- next_task: `R01 油画后处理基础（shaders/painterly.gdshader + scripts/Painterly.gd + Scene3D hooks）`
+- round: 1
+- status: `ready_for_round_2`
+- next_round: 2
+- next_task: `R02 UI 主题与组件库 v4（tools/gen_ui_art_v4.py → assets/ui_v4/ + UiKitV4.gd）`
 - carry_over: []
 - blockers: []
-- last_verified: 2026-12-25 22:56 +08:00（R0 基线：data PASS / smoke 79 PASS / e2e 50 PASS）
-- last_green_commit: `1f5aef9`（tag `v3.1-baseline`）
+- last_verified: 2026-12-26 00:24 +08:00（R01：data PASS / smoke 79 PASS；painterly_probe 12 checks PASS）
+- last_green_commit: `a64e68d`（R01 油画后处理基础，verify PASS + painterly probe 12/12）
 - lock: none
 - backup_v31: `backup/v3.1_before_v4/`（build：KarmaQuill.exe + KarmaQuill.pck + 使用说明 + 用户存档副本；project：scripts/scenes/data/tools/docs + 配置）
 - data_baseline: `docs/v4/24h/data_baseline.json`（game_data.json / real_data.json / data_manifest.json 哈希锁定；data/crpg_data.json 可扩展但 5 NPC / 5 书页不得删）
@@ -22,7 +22,7 @@
 | 轮次 | 状态 | 摘要 |
 | --- | --- | --- |
 | R0 | done | 备份 v3.1、基线数据/校验脚本、ART_BIBLE/GAME_DESIGN/PLAN/MASTER_PROMPT、基线验证 PASS |
-| R01 | pending | 油画后处理基础 |
+| R01 | done | 油画后处理基础：`shaders/painterly.gdshader`（Kuwahara+Sobel 墨线+色板+颗粒+暗角）+ `scripts/Painterly.gd`（CanvasLayer 0，UI 之上不糊）+ Scene3D 参数接口/画质映射（低关/中2/高3/极致4）；verify PASS；截图与开关对比已存 `docs/screenshots/v4_round-01_*` |
 | R02 | pending | UI 主题与组件库 v4 |
 | R03 | pending | 全页面换皮 |
 | R04 | pending | Blender 油画书桌岛 |

@@ -6,8 +6,11 @@ class_name KQScene3D
 ## archive_orbit.glb  -> archive / real / persona (library island, crystal, orbit books, starmap arches)
 ## Forward+ renderer with ACES tonemapping, glow, SSAO, sky shader and GPU particles.
 
+const PainterlyScript := preload("res://scripts/Painterly.gd")
+
 var camera: Camera3D
 var world_env: WorldEnvironment
+var painterly = null  # KQPainterly: oil-paint post-process on its own CanvasLayer(0), below UI(1)
 var key_light: DirectionalLight3D
 var fill_light: DirectionalLight3D
 var rim_light: DirectionalLight3D
@@ -66,6 +69,7 @@ func _ready() -> void:
 	_build_starfield()
 	_build_particles()
 	_load_models()
+	_build_painterly()
 	_apply_mode("study", "launch", true)
 	set_process(true)
 
@@ -494,6 +498,33 @@ func apply_quality(settings: Dictionary) -> void:
 	if key_light != null:
 		key_light.shadow_enabled = _q_shadows
 	_sync_particles()
+	# v4.0 painterly post-process: preset from ART_BIBLE §4; "low" tier auto-disables the filter.
+	if painterly == null:
+		_build_painterly()
+	if painterly != null:
+		painterly.apply_quality(q, _quality)
+
+
+func _build_painterly() -> void:
+	if painterly != null:
+		return
+	painterly = PainterlyScript.new()
+	painterly.name = "PainterlyPost"
+	add_child(painterly)
+
+
+## v4.0 R01 public API: override painterly uniforms at runtime (see scripts/Painterly.gd set_params).
+func set_painterly_params(params: Dictionary) -> void:
+	if painterly == null:
+		_build_painterly()
+	if painterly != null:
+		painterly.set_params(params)
+
+
+func get_painterly_params() -> Dictionary:
+	if painterly == null:
+		return {}
+	return painterly.get_params()
 
 func _sync_particles() -> void:
 	if particles_study != null:
@@ -706,5 +737,6 @@ func get_debug_info() -> Dictionary:
 		"visible_study": study_root != null and study_root.visible,
 		"visible_campaign": portal_root != null and portal_root.visible,
 		"visible_archive": archive_root != null and archive_root.visible,
-		"cat_head": _cat_head != null, "book_orbit": _book_orbit != null
+		"cat_head": _cat_head != null, "book_orbit": _book_orbit != null,
+		"painterly": get_painterly_params()
 	}
