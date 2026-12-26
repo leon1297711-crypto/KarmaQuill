@@ -278,6 +278,9 @@ func _initialize() -> void:
 	# ---- R18: v4 badge wall + per-question mastery XP + badge/claim XP rules + pacing targets
 	await _run_r18_tests(game, ds)
 
+	# ---- R19: motion/transitions + painterly filter controls + settings sliders linked to quality tier
+	await _run_r19_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -2835,3 +2838,180 @@ func _run_r18_tests(game: Node, ds: Node) -> void:
 		DirAccess.remove_absolute(tmp_abs)
 	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp_abs), "r18 state restored (adventure, no overlay, temp save removed)")
 	print("[smoke] ---- R18 done ----")
+
+func _run_r19_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R19 motion + transitions + painterly filter controls ----")
+	var keep_save: Dictionary = game.save.duplicate(true)
+	var keep_path: String = game.save_path
+	var tmp_path: String = "res://.cache/smoke_r19_save.json"
+	var tmp_abs: String = ProjectSettings.globalize_path(tmp_path)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.cache"))
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+
+	# ---- 1) defaults + old-save merge + clamps
+	var defaults: Dictionary = game._default_save()["settings"]
+	_check(bool(defaults.get("painterly", false)) and abs(float(defaults.get("painterly_strength", 0.0)) - 0.9) < 0.001 and abs(float(defaults.get("painterly_grain", 0.0)) - 0.06) < 0.001 and abs(float(defaults.get("painterly_vignette", 0.0)) - 0.42) < 0.001, "r19 default settings include painterly true / 0.90 / 0.060 / 0.42")
+	var s_old: Dictionary = game._default_save()
+	s_old["settings"] = {"quality": "high", "fullscreen": false, "vsync": true, "glow": true, "ssao": true, "shadows": true, "particles": true}
+	game.save = s_old
+	var s_norm: Dictionary = game._settings()
+	_check(bool(s_norm.get("painterly", false)) and abs(float(s_norm.get("painterly_strength", 0.0)) - 0.9) < 0.001 and abs(float(s_norm.get("painterly_grain", 0.0)) - 0.06) < 0.001 and abs(float(s_norm.get("painterly_vignette", 0.0)) - 0.42) < 0.001, "r19 old save without painterly keys gets defaults merged (true / 0.90 / 0.060 / 0.42)")
+	s_old["settings"]["painterly_strength"] = 5.0
+	s_old["settings"]["painterly_grain"] = 9.0
+	s_old["settings"]["painterly_vignette"] = -1.0
+	var s_cl: Dictionary = game._settings()
+	_check(abs(float(s_cl.painterly_strength) - 1.0) < 0.001 and abs(float(s_cl.painterly_grain) - 0.2) < 0.001 and abs(float(s_cl.painterly_vignette)) < 0.001, "r19 _settings clamps painterly values to 0..1 / 0..0.2 / 0..0.85")
+
+	# ---- 2) Painterly.apply_quality (pure): low forced off, non-low follows settings/tier
+	var pt: KQPainterly = KQPainterly.new()
+	pt.apply_quality("low", defaults)
+	_check(not bool(pt.params.get("enabled", true)) and float(pt.params.get("brush_strength", -1.0)) <= 0.001, "r19 Painterly low tier forces filter off even when preference painterly=true")
+	pt.apply_quality("high", defaults)
+	_check(bool(pt.params.get("enabled", false)) and abs(float(pt.params.get("brush_strength", 0.0)) - 0.9) < 0.001 and abs(float(pt.params.get("grain", 0.0)) - 0.06) < 0.001 and abs(float(pt.params.get("vignette", 0.0)) - 0.42) < 0.001, "r19 Painterly high reads saved sliders 0.90 / 0.060 / 0.42 (enabled)")
+	var custom: Dictionary = defaults.duplicate()
+	custom["painterly"] = false
+	custom["painterly_strength"] = 0.55
+	custom["painterly_grain"] = 0.12
+	custom["painterly_vignette"] = 0.6
+	pt.apply_quality("medium", custom)
+	_check(not bool(pt.params.get("enabled", true)) and abs(float(pt.params.get("brush_strength", 0.0)) - 0.55) < 0.001 and abs(float(pt.params.get("grain", 0.0)) - 0.12) < 0.001 and abs(float(pt.params.get("vignette", 0.0)) - 0.6) < 0.001, "r19 Painterly medium keeps custom 0.55/0.12/0.6 but honours painterly=false")
+	pt.apply_quality("ultra", {"painterly_strength": 9.0, "painterly_grain": 9.0, "painterly_vignette": -9.0})
+	_check(bool(pt.params.get("enabled", false)) and abs(float(pt.params.get("brush_strength", 0.0)) - 1.0) < 0.001 and abs(float(pt.params.get("grain", 0.0)) - 0.2) < 0.001 and abs(float(pt.params.get("vignette", 0.0))) < 0.001, "r19 Painterly clamps out-of-range slider values (strength 1.0 / grain 0.2 / vignette 0.0)")
+	pt.free()
+
+	# ---- 3) motion constants + screen transition
+	game.save = game._default_save()
+	game.save_path = tmp_path
+	game.motion_enabled = true
+	game.show_screen("adventure", {"fresh": true})
+	_check(game.MOTION_SCREEN_MS >= 120 and game.MOTION_SCREEN_MS <= 220 and game.MOTION_MODAL_MS >= 120 and game.MOTION_MODAL_MS <= 220 and game.MOTION_PANEL_MS >= 120 and game.MOTION_PANEL_MS <= 220 and game.MOTION_PAPER_MS >= 120 and game.MOTION_PAPER_MS <= 220, "r19 all motion durations within 120–220ms (screen %d / modal %d / panel %d / paper %d)" % [game.MOTION_SCREEN_MS, game.MOTION_MODAL_MS, game.MOTION_PANEL_MS, game.MOTION_PAPER_MS])
+	_check(int(game.motion_counts.get("screen", 0)) >= 1 and game.screen_host.modulate.a < 0.9, "r19 show_screen triggers screen fade (count %d, alpha starts %.2f)" % [int(game.motion_counts.get("screen", 0)), float(game.screen_host.modulate.a)])
+	await create_timer(0.35).timeout
+	_check(abs(float(game.screen_host.modulate.a) - 1.0) < 0.01, "r19 screen fade settles at alpha 1 after 160ms")
+
+	# ---- 4) settings modal: controls + modal motion
+	var modal_before: int = int(game.motion_counts.get("modal", 0))
+	game.show_settings_modal()
+	_check(game.settings_panel_ref != null and int(game.motion_counts.get("modal", 0)) == modal_before + 1 and float(game.settings_panel_ref.modulate.a) < 0.5 and game.settings_panel_ref.position.y > 0.5, "r19 show_settings_modal starts modal fade + 6px rise (alpha %.2f, y %.1f)" % [float(game.settings_panel_ref.modulate.a), float(game.settings_panel_ref.position.y)])
+	_check(game.settings_painterly_toggle != null and game.settings_painterly_toggle.text.begins_with("油画滤镜") and game.settings_painterly_toggle.text.contains("● 开"), "r19 settings modal exposes 油画滤镜 toggle (● 开)")
+	_check(game.settings_painterly_sliders.has("strength") and game.settings_painterly_sliders.has("grain") and game.settings_painterly_sliders.has("vignette"), "r19 settings modal exposes 3 painterly sliders (strength / grain / vignette)")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 0.9) < 0.001 and abs(float(game.settings_painterly_sliders["grain"].value) - 0.06) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.42) < 0.001, "r19 slider widgets start at 0.90 / 0.060 / 0.42")
+	_check(game.settings_preset_desc_lbl != null and game.settings_preset_desc_lbl.text.contains("油画滤镜标准") and game.settings_cur_lbl != null and game.settings_cur_lbl.text.contains("油画滤镜 开"), "r19 preset description + current summary mention painterly state")
+	await create_timer(0.32).timeout
+	_check(abs(float(game.settings_panel_ref.modulate.a) - 1.0) < 0.01 and game.settings_panel_ref.position == Vector2.ZERO, "r19 modal fade + rise ends at alpha 1 and exact (0,0) position")
+
+	# ---- 5) quality tier linkage
+	var ultra_b: Button = _find_button(game.overlay_host, "极致")
+	_check(ultra_b != null, "r19 settings has 极致 preset button")
+	if ultra_b != null:
+		ultra_b.pressed.emit()
+		await _step()
+	var sp_u: Dictionary = game.scene3d.get_painterly_params()
+	_check(str(game.save.settings.quality) == "ultra" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 1.0) < 0.001 and abs(float(game.save.settings.painterly_grain) - 0.07) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.48) < 0.001, "r19 极致 preset links painterly to 1.00 / 0.070 / 0.48 (preference stays on)")
+	_check(bool(sp_u.get("enabled", false)) and abs(float(sp_u.get("brush_strength", 0.0)) - 1.0) < 0.001 and abs(float(sp_u.get("grain", 0.0)) - 0.07) < 0.001 and abs(float(sp_u.get("vignette", 0.0)) - 0.48) < 0.001 and str(sp_u.get("quality", "")) == "ultra", "r19 Scene3D painterly params live-applied ultra 1.00 / 0.070 / 0.48")
+	var low_b: Button = _find_button(game.overlay_host, "低")
+	_check(low_b != null, "r19 settings has 低 preset button")
+	if low_b != null:
+		low_b.pressed.emit()
+		await _step()
+	var sp_l: Dictionary = game.scene3d.get_painterly_params()
+	_check(str(game.save.settings.quality) == "low" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 1.0) < 0.001 and abs(float(game.save.settings.painterly_grain) - 0.07) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.48) < 0.001, "r19 低 preset preserves painterly preference (true) + slider values 1.00 / 0.070 / 0.48")
+	_check(not bool(sp_l.get("enabled", true)) and str(sp_l.get("quality", "")) == "low", "r19 低 tier forces painterly off in Scene3D")
+	_check(game.settings_painterly_state_lbl != null and game.settings_painterly_state_lbl.text.contains("低档强制关闭") and game.settings_painterly_state_lbl.text.contains("偏好已保留"), "r19 低 tier state note: 低档强制关闭油画滤镜 · 偏好已保留")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 1.0) < 0.001 and game.settings_painterly_state_lbl.text.contains("1.00"), "r19 低 tier UI keeps showing preserved slider values (1.00)")
+	var med_b: Button = _find_button(game.overlay_host, "中")
+	_check(med_b != null, "r19 settings has 中 preset button")
+	if med_b != null:
+		med_b.pressed.emit()
+		await _step()
+	var sp_m: Dictionary = game.scene3d.get_painterly_params()
+	_check(str(game.save.settings.quality) == "medium" and bool(sp_m.get("enabled", false)) and abs(float(sp_m.get("brush_strength", 0.0)) - 0.75) < 0.001 and abs(float(sp_m.get("grain", 0.0)) - 0.045) < 0.001 and abs(float(sp_m.get("vignette", 0.0)) - 0.36) < 0.001, "r19 中 preset links painterly 0.75 / 0.045 / 0.36 and re-enables filter")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 0.75) < 0.001 and abs(float(game.settings_painterly_sliders["grain"].value) - 0.045) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.36) < 0.001, "r19 中 preset refreshes slider widgets to 0.75 / 0.045 / 0.36")
+
+	# ---- 6) sliders live apply + persist + labels
+	var sld_s: HSlider = game.settings_painterly_sliders["strength"]
+	sld_s.value = 0.55
+	await _step()
+	var sp_s: Dictionary = game.scene3d.get_painterly_params()
+	_check(abs(float(game.save.settings.painterly_strength) - 0.55) < 0.001 and abs(float(sp_s.get("brush_strength", 0.0)) - 0.55) < 0.001, "r19 笔触强度 slider 0.55 persists + live-applies to Scene3D")
+	var sld_g: HSlider = game.settings_painterly_sliders["grain"]
+	sld_g.value = 0.12
+	var sld_v: HSlider = game.settings_painterly_sliders["vignette"]
+	sld_v.value = 0.65
+	await _step()
+	var sp_c: Dictionary = game.scene3d.get_painterly_params()
+	_check(abs(float(game.save.settings.painterly_grain) - 0.12) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.65) < 0.001 and abs(float(sp_c.get("grain", 0.0)) - 0.12) < 0.001 and abs(float(sp_c.get("vignette", 0.0)) - 0.65) < 0.001, "r19 画布颗粒 0.12 + 暗角 0.65 persist + live-apply to Scene3D")
+	_check(game.settings_painterly_value_lbls["strength"].text == "0.55" and game.settings_painterly_value_lbls["grain"].text == "0.120" and game.settings_painterly_value_lbls["vignette"].text == "0.65", "r19 live value labels update to 0.55 / 0.120 / 0.65")
+	_check(game.settings_painterly_state_lbl.text.contains("0.55") and game.settings_painterly_state_lbl.text.contains("0.120") and game.settings_painterly_state_lbl.text.contains("0.65"), "r19 live state note shows 0.55 / 0.120 / 0.65")
+	_check(game.settings_cur_lbl.text.contains("油画滤镜 开") and game.settings_cur_lbl.text.contains("中"), "r19 live summary shows 中 tier + 油画滤镜 开")
+	var disk_r19: Dictionary = _r15_read_disk_save(tmp_abs)
+	_check(abs(float(disk_r19.get("settings", {}).get("painterly_strength", 0.0)) - 0.55) < 0.001 and abs(float(disk_r19.get("settings", {}).get("painterly_grain", 0.0)) - 0.12) < 0.001 and abs(float(disk_r19.get("settings", {}).get("painterly_vignette", 0.0)) - 0.65) < 0.001 and str(disk_r19.get("settings", {}).get("quality", "")) == "medium", "r19 painterly slider values + medium tier persisted to disk json")
+
+	# ---- 7) master toggle off/on at medium (keeps sliders)
+	var pg_before: int = int(game.motion_counts.get("modal", 0))
+	game.settings_painterly_toggle.pressed.emit()
+	await _step()
+	var sp_off: Dictionary = game.scene3d.get_painterly_params()
+	_check(not bool(game.save.settings.painterly) and not bool(sp_off.get("enabled", true)) and abs(float(sp_off.get("brush_strength", 0.0)) - 0.55) < 0.001 and abs(float(sp_off.get("grain", 0.0)) - 0.12) < 0.001, "r19 油画滤镜 toggle off at medium: painterly=false, filter disabled, custom sliders kept 0.55/0.12")
+	_check(game.settings_painterly_toggle.text.contains("○ 关") and int(game.motion_counts.get("modal", 0)) == pg_before + 1, "r19 toggle rebuilds modal with ○ 关 and replays modal motion")
+	_check(game.settings_painterly_state_lbl.text.contains("已关闭") and game.settings_painterly_state_lbl.text.contains("偏好已保留") and game.settings_cur_lbl.text.contains("油画滤镜 关"), "r19 toggle off state note + summary: 已关闭 / 油画滤镜 关")
+	game.settings_painterly_toggle.pressed.emit()
+	await _step()
+	var sp_on: Dictionary = game.scene3d.get_painterly_params()
+	_check(bool(game.save.settings.painterly) and bool(sp_on.get("enabled", false)) and abs(float(sp_on.get("brush_strength", 0.0)) - 0.55) < 0.001 and game.settings_painterly_toggle.text.contains("● 开"), "r19 油画滤镜 toggle back on restores enabled with custom 0.55 + ● 开")
+
+	# ---- 8) reset defaults + close
+	var reset_b: Button = _find_button(game.overlay_host, "恢复默认")
+	_check(reset_b != null, "r19 settings has 恢复默认 button")
+	if reset_b != null:
+		reset_b.pressed.emit()
+		await _step()
+	var sp_d: Dictionary = game.scene3d.get_painterly_params()
+	_check(str(game.save.settings.quality) == "high" and bool(game.save.settings.painterly) and abs(float(sp_d.get("brush_strength", 0.0)) - 0.9) < 0.001 and abs(float(sp_d.get("grain", 0.0)) - 0.06) < 0.001 and abs(float(sp_d.get("vignette", 0.0)) - 0.42) < 0.001 and bool(sp_d.get("enabled", false)), "r19 恢复默认 restores 高 + painterly 0.90 / 0.060 / 0.42 enabled")
+	var done_b: Button = _find_button(game.overlay_host, "完成")
+	if done_b != null:
+		done_b.pressed.emit()
+		await _step()
+	_check(game.overlay_host.get_child_count() == 0 and not game.settings_open, "r19 完成 closes settings modal and resets settings_open")
+
+	# ---- 9) motion off switch + paper reveal on overlay panels
+	game.motion_enabled = false
+	var mc_before: int = int(game.motion_counts.get("screen", 0)) + int(game.motion_counts.get("modal", 0)) + int(game.motion_counts.get("paper", 0))
+	game.show_screen("home")
+	await _step()
+	_check(int(game.motion_counts.get("screen", 0)) + int(game.motion_counts.get("modal", 0)) + int(game.motion_counts.get("paper", 0)) == mc_before and abs(float(game.screen_host.modulate.a) - 1.0) < 0.001, "r19 motion_enabled=false skips transitions/panels and forces screen alpha 1")
+	game.motion_enabled = true
+	game.show_screen("adventure", {"fresh": true})
+	await _step()
+	var paper_before: int = int(game.motion_counts.get("paper", 0))
+	game.show_character_panel()
+	_check(int(game.motion_counts.get("paper", 0)) == paper_before + 1 and game.char_panel_paper != null and game.char_panel_paper.modulate.a < 0.5, "r19 show_character_panel triggers paper reveal motion (count %d→%d, alpha starts %.2f)" % [paper_before, int(game.motion_counts.get("paper", 0)), float(game.char_panel_paper.modulate.a) if game.char_panel_paper != null else -1.0])
+	await _step()
+	var paper_open_count: int = int(game.motion_counts.get("paper", 0))
+	game.show_character_panel()
+	await _step()
+	_check(int(game.motion_counts.get("paper", 0)) == paper_open_count, "r19 re-rendering an already-open character panel does not replay the paper reveal")
+	await create_timer(0.38).timeout
+	await _step()
+	_check(abs(float(game.char_panel_paper.modulate.a) - 1.0) < 0.01 and game.overlay_host.find_child("MotionPageCover", true, false) == null, "r19 paper reveal settles: panel alpha 1 and temporary MotionPageCover freed")
+	game.close_character_panel()
+	await _step()
+	game.show_casebook_panel()
+	await _step()
+	_check(int(game.motion_counts.get("paper", 0)) == paper_open_count + 1 and game.casebook_panel_paper != null, "r19 show_casebook_panel also plays paper reveal")
+	game.close_casebook_panel()
+	await _step()
+
+	# ---- 10) restore
+	game.save = keep_save
+	game.save_path = keep_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp_abs), "r19 state restored (adventure, no overlay, temp save removed)")
+	print("[smoke] ---- R19 done ----")

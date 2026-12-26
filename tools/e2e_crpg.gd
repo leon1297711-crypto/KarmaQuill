@@ -987,6 +987,153 @@ func _initialize() -> void:
 	game.save_path = prev_path18
 	_check(not FileAccess.file_exists(tmp18_abs) and game.overlay_host.get_child_count() == 0, "R18 result modal closed and temp save removed")
 
+	# ============ 20. R19 painterly filter controls in settings modal + motion counters (real window clicks)
+	print("[e2e] ---- R19 settings 油画滤镜 sliders + quality linkage + motion ----")
+	var prev_path19: String = game.save_path
+	game.save_path = "res://.cache/e2e_r19_save.json"
+	var tmp19_abs: String = ProjectSettings.globalize_path("res://.cache/e2e_r19_save.json")
+	if FileAccess.file_exists(tmp19_abs):
+		DirAccess.remove_absolute(tmp19_abs)
+	game.save = game._default_save()
+	game.motion_enabled = true
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await create_timer(0.3).timeout
+	await _frames(6)
+	var mc_screen19: int = int(game.motion_counts.get("screen", 0))
+	var mc_modal19: int = int(game.motion_counts.get("modal", 0))
+	var mc_paper19: int = int(game.motion_counts.get("paper", 0))
+	# 20a. real click header 画质 → settings modal with painterly controls
+	var qbtn19: Button = _find_header_button("画质")
+	_check(qbtn19 != null, "R19 header has 画质 button")
+	if qbtn19 != null:
+		await _click_control(qbtn19)
+	await create_timer(0.24).timeout
+	await _frames(4)
+	_check(game.settings_open and game.settings_panel_ref != null and game.settings_panel_ref.modulate.a > 0.98 and game.settings_panel_ref.position == Vector2.ZERO, "R19 real click 画质 opens settings modal; fade+rise settles at alpha 1 / position (0,0)")
+	_check(int(game.motion_counts.get("modal", 0)) == mc_modal19 + 1, "R19 modal motion counter +1 on opening settings")
+	var pr19: Rect2 = game.settings_panel_ref.get_global_rect()
+	_check(pr19.size.x == 780.0 and pr19.size.y == 680.0 and pr19.position.x >= 0.0 and pr19.position.y >= 0.0 and pr19.end.x <= 1440.5 and pr19.end.y <= 860.5, "R19 settings modal fits 1440x860 (rect=%s)" % str(pr19))
+	_check(game.settings_painterly_toggle != null and game.settings_painterly_toggle.text.begins_with("油画滤镜") and game.settings_painterly_toggle.text.contains("● 开"), "R19 modal shows 油画滤镜 toggle ● 开")
+	_check(game.settings_painterly_sliders.size() == 3 and game.settings_painterly_sliders["strength"] is HSlider and game.settings_painterly_sliders["grain"] is HSlider and game.settings_painterly_sliders["vignette"] is HSlider, "R19 modal shows 3 real HSlider widgets (笔触强度 / 画布颗粒 / 暗角)")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 0.9) < 0.001 and abs(float(game.settings_painterly_sliders["grain"].value) - 0.06) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.42) < 0.001, "R19 sliders start at default 高 values 0.90 / 0.060 / 0.42")
+	# 20b. real click 极致 preset → tier linkage live in Scene3D
+	var ub19: Button = _find_button(game.overlay_host, "极致")
+	_check(ub19 != null, "R19 settings shows 极致 preset button")
+	if ub19 != null:
+		await _click_control(ub19)
+	await create_timer(0.24).timeout
+	await _frames(4)
+	var sp19: Dictionary = game.scene3d.get_painterly_params()
+	_check(str(game.save.settings.quality) == "ultra" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 1.0) < 0.001 and abs(float(game.save.settings.painterly_grain) - 0.07) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.48) < 0.001, "R19 click 极致 links painterly to 1.00 / 0.070 / 0.48, preference stays on")
+	_check(bool(sp19.get("enabled", false)) and abs(float(sp19.get("brush_strength", 0.0)) - 1.0) < 0.001 and abs(float(sp19.get("grain", 0.0)) - 0.07) < 0.001 and abs(float(sp19.get("vignette", 0.0)) - 0.48) < 0.001 and str(sp19.get("quality", "")) == "ultra", "R19 ultra applied live to Scene3D painterly shader params")
+	# 20c. real click 低 preset → filter forced off, preference + sliders preserved, low note visible
+	var lb19: Button = _find_button(game.overlay_host, "低")
+	_check(lb19 != null, "R19 settings shows 低 preset button")
+	if lb19 != null:
+		await _click_control(lb19)
+	await create_timer(0.24).timeout
+	await _frames(4)
+	sp19 = game.scene3d.get_painterly_params()
+	_check(str(game.save.settings.quality) == "low" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 1.0) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.48) < 0.001 and not bool(sp19.get("enabled", true)) and str(sp19.get("quality", "")) == "low", "R19 click 低 forces filter off in Scene3D while keeping painterly=true + sliders 1.00 / 0.48")
+	_check(_find_label_prefix(game.overlay_host, "低档强制关闭油画滤镜 · 偏好已保留") != null and _find_label_prefix(game.overlay_host, "▸ 低：70% 渲染分辨率") != null, "R19 低 tier shows 低档强制关闭 note + 低 preset description")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 1.0) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.48) < 0.001, "R19 低 tier slider widgets keep showing preserved values 1.00 / 0.48")
+	# 20d. real click 油画滤镜 toggle twice at low → preference flips, effective stays off
+	await _click_control(game.settings_painterly_toggle)
+	await create_timer(0.24).timeout
+	await _frames(4)
+	_check(not bool(game.save.settings.painterly) and game.settings_painterly_toggle != null and game.settings_painterly_toggle.text.contains("○ 关") and not bool(game.scene3d.get_painterly_params().get("enabled", true)), "R19 toggle off at low: save painterly=false, button ○ 关, Scene3D still disabled")
+	_check(_find_label_prefix(game.overlay_host, "低档强制关闭油画滤镜 · 偏好已保留") != null, "R19 low note still shown when preference is off")
+	await _click_control(game.settings_painterly_toggle)
+	await create_timer(0.24).timeout
+	await _frames(4)
+	_check(bool(game.save.settings.painterly) and game.settings_painterly_toggle.text.contains("● 开") and not bool(game.scene3d.get_painterly_params().get("enabled", true)), "R19 toggle on again at low: preference back to true (● 开), effective still off")
+	# 20e. real click 中 preset → tier values applied + sliders refreshed + enabled
+	var mb19: Button = _find_button(game.overlay_host, "中")
+	_check(mb19 != null, "R19 settings shows 中 preset button")
+	if mb19 != null:
+		await _click_control(mb19)
+	await create_timer(0.24).timeout
+	await _frames(4)
+	sp19 = game.scene3d.get_painterly_params()
+	_check(str(game.save.settings.quality) == "medium" and bool(sp19.get("enabled", false)) and abs(float(sp19.get("brush_strength", 0.0)) - 0.75) < 0.001 and abs(float(sp19.get("grain", 0.0)) - 0.045) < 0.001 and abs(float(sp19.get("vignette", 0.0)) - 0.36) < 0.001, "R19 click 中 links painterly 0.75 / 0.045 / 0.36 and re-enables Scene3D filter")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 0.75) < 0.001 and abs(float(game.settings_painterly_sliders["grain"].value) - 0.045) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.36) < 0.001, "R19 中 preset refreshes all 3 slider widgets to 0.75 / 0.045 / 0.36")
+	# 20f. real click on 笔触强度 slider track (~60%) → value changes, persists, live-applies
+	var sl19: HSlider = game.settings_painterly_sliders["strength"]
+	var slr19: Rect2 = sl19.get_global_rect()
+	await _click_canvas(Vector2(slr19.position.x + slr19.size.x * 0.62, slr19.get_center().y))
+	await _frames(6)
+	var sv19: float = float(sl19.value)
+	sp19 = game.scene3d.get_painterly_params()
+	_check(sv19 > 0.5 and sv19 < 0.7 and abs(sv19 - 0.75) > 0.05, "R19 real click on 笔触强度 track moves slider from 0.75 to %.2f" % sv19)
+	_check(abs(float(game.save.settings.painterly_strength) - sv19) < 0.001 and abs(float(sp19.get("brush_strength", 0.0)) - sv19) < 0.001, "R19 slider change persists (%.2f) + live-applies to Scene3D brush_strength" % sv19)
+	_check(game.settings_painterly_value_lbls["strength"].text == "%.2f" % sv19 and game.settings_painterly_state_lbl.text.contains("%.2f" % sv19) and game.settings_cur_lbl.text.contains("油画滤镜 开"), "R19 value label + state note + summary refresh live (%.2f / 油画滤镜 开)" % sv19)
+	var slg19: HSlider = game.settings_painterly_sliders["grain"]
+	var slgr19: Rect2 = slg19.get_global_rect()
+	await _click_canvas(Vector2(slgr19.position.x + slgr19.size.x * 0.55, slgr19.get_center().y))
+	await _frames(6)
+	var gv19: float = float(slg19.value)
+	sp19 = game.scene3d.get_painterly_params()
+	_check(gv19 > 0.09 and gv19 < 0.14 and abs(float(game.save.settings.painterly_grain) - gv19) < 0.001 and abs(float(sp19.get("grain", 0.0)) - gv19) < 0.001, "R19 real click on 画布颗粒 track moves grain to %.3f and live-applies" % gv19)
+	var disk19: Dictionary = {}
+	if FileAccess.file_exists(tmp19_abs):
+		var parsed19 = JSON.parse_string(FileAccess.get_file_as_string(tmp19_abs))
+		if typeof(parsed19) == TYPE_DICTIONARY:
+			disk19 = parsed19
+	_check(abs(float(disk19.get("settings", {}).get("painterly_strength", 0.0)) - sv19) < 0.001 and abs(float(disk19.get("settings", {}).get("painterly_grain", 0.0)) - gv19) < 0.001 and str(disk19.get("settings", {}).get("quality", "")) == "medium", "R19 slider values + 中 tier persisted to disk save")
+	# 20g. real click 恢复默认 → defaults back; 完成 closes
+	var rb19: Button = _find_button(game.overlay_host, "恢复默认")
+	_check(rb19 != null, "R19 settings shows 恢复默认 button")
+	if rb19 != null:
+		await _click_control(rb19)
+	await create_timer(0.24).timeout
+	await _frames(4)
+	sp19 = game.scene3d.get_painterly_params()
+	_check(str(game.save.settings.quality) == "high" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 0.9) < 0.001 and abs(float(sp19.get("brush_strength", 0.0)) - 0.9) < 0.001 and abs(float(sp19.get("vignette", 0.0)) - 0.42) < 0.001 and bool(sp19.get("enabled", false)), "R19 click 恢复默认 restores 高 + 0.90 / 0.060 / 0.42 enabled")
+	var db19: Button = _find_button(game.overlay_host, "完成")
+	_check(db19 != null, "R19 settings shows 完成 button")
+	if db19 != null:
+		await _click_control(db19)
+	await _frames(8)
+	_check(game.overlay_host.get_child_count() == 0 and not game.settings_open, "R19 click 完成 closes settings modal + clears settings_open")
+	_check(int(game.motion_counts.get("modal", 0)) >= mc_modal19 + 6, "R19 modal motion counted on open + preset/toggle/reset rebuilds (%d → %d)" % [mc_modal19, int(game.motion_counts.get("modal", 0))])
+	# 20h. real click header 角色 → paper reveal motion; close
+	var charb19: Button = _find_header_button("角色")
+	_check(charb19 != null, "R19 header has 角色 button")
+	if charb19 != null:
+		await _click_control(charb19)
+	await _frames(8)
+	_check(game.char_panel_open and int(game.motion_counts.get("paper", 0)) == mc_paper19 + 1, "R19 real click 角色 opens character paper panel + paper reveal counter +1")
+	await create_timer(0.38).timeout
+	await _frames(6)
+	_check(game.char_panel_paper != null and abs(float(game.char_panel_paper.modulate.a) - 1.0) < 0.01 and game.overlay_host.find_child("MotionPageCover", true, false) == null, "R19 character panel reveals fully (alpha 1) and temporary page cover is freed")
+	var cclose19: Button = _find_button(game.overlay_host, "关闭")
+	if cclose19 != null:
+		await _click_control(cclose19)
+	await _frames(8)
+	_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0, "R19 click 关闭 closes character panel")
+	# 20i. real click header 档案室 → screen fade transition counted
+	var arcb19: Button = _find_header_button("档案室")
+	if arcb19 != null:
+		await _click_control(arcb19)
+	await _frames(4)
+	_check(game.current_screen == "archive" and int(game.motion_counts.get("screen", 0)) == mc_screen19 + 1 and float(game.screen_host.modulate.a) <= 1.0, "R19 real click 档案室 switches screen and triggers a 160ms fade (counter %d → %d)" % [mc_screen19, int(game.motion_counts.get("screen", 0))])
+	await create_timer(0.32).timeout
+	await _frames(4)
+	_check(abs(float(game.screen_host.modulate.a) - 1.0) < 0.01, "R19 screen fade settles to alpha 1")
+	if FileAccess.file_exists(tmp19_abs):
+		DirAccess.remove_absolute(tmp19_abs)
+	game.save_path = prev_path19
+	game.save = _make_save_r18_e2e(rules18, 8)
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _frames(6)
+	_check(not FileAccess.file_exists(tmp19_abs) and game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R19 state restored (adventure, no overlay, temp save removed)")
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
 

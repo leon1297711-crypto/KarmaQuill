@@ -82,27 +82,27 @@ func get_params() -> Dictionary:
 	return out
 
 
-## Called by Scene3D.apply_quality(): pick ART_BIBLE preset for the quality tier; "low" auto-disables.
-## Optional settings keys (v4.19 sliders): painterly(bool), painterly_strength(0..1), painterly_grain(0..0.2),
-## painterly_vignette(0..0.85).
+## Called by Scene3D.apply_quality(): pick ART_BIBLE preset for the quality tier; "low" ALWAYS
+## disables the filter. Optional settings keys (R19 sliders): painterly(bool), painterly_strength(0..1),
+## painterly_grain(0..0.2), painterly_vignette(0..0.85). On "low" the saved preference in `settings`
+## is intentionally ignored (Game.gd keeps it in the save so switching back to medium/high/ultra restores it).
 func apply_quality(q: String, settings: Dictionary = {}) -> void:
 	var preset: Dictionary = (PRESETS.get(q, PRESETS["high"]) as Dictionary).duplicate()
 	preset["quality"] = q
 	var on: bool = bool(preset.get("enabled", true))
+	if q == "low":
+		preset["enabled"] = false
+		set_params(preset)
+		return
 	if settings != null:
 		if settings.has("painterly"):
 			on = bool(settings["painterly"])
 		if settings.has("painterly_strength"):
 			preset["brush_strength"] = clampf(float(settings["painterly_strength"]), 0.0, 1.0)
-			if float(settings["painterly_strength"]) <= 0.001 and not settings.has("painterly"):
-				on = false
 		if settings.has("painterly_grain"):
 			preset["grain"] = clampf(float(settings["painterly_grain"]), 0.0, 0.2)
 		if settings.has("painterly_vignette"):
 			preset["vignette"] = clampf(float(settings["painterly_vignette"]), 0.0, 0.85)
-	# "low" always turns the filter off (per ART_BIBLE §4); a higher tier restores it.
-	if q == "low" and not (settings != null and settings.has("painterly")):
-		on = false
 	preset["enabled"] = on
 	set_params(preset)
 

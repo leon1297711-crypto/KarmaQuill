@@ -113,6 +113,25 @@ var crpg_dialog_extra: String = ""
 var crpg_flavor_idx: int = 0
 var settings_open: bool = false
 
+# ---- R19 motion / screen transitions / painterly filter controls
+const MOTION_SCREEN_MS := 160
+const MOTION_PANEL_MS := 180
+const MOTION_PAPER_MS := 200
+const MOTION_MODAL_MS := 180
+const MOTION_RISE_PX := 6.0
+var motion_enabled: bool = true
+var motion_counts: Dictionary = {"screen": 0, "modal": 0, "paper": 0}
+var _motion_paper_pending: bool = false
+var _screen_motion_tw: Tween = null
+var _slider_grabber_cache: Dictionary = {}
+var settings_panel_ref: Control = null
+var settings_preset_desc_lbl: Label = null
+var settings_painterly_toggle: Button = null
+var settings_painterly_sliders: Dictionary = {}
+var settings_painterly_value_lbls: Dictionary = {}
+var settings_painterly_state_lbl: Label = null
+var settings_cur_lbl: Label = null
+
 # ---- R12 character panel (4 attributes / 6 skills / XP bar / reputation)
 var char_panel_open: bool = false
 var char_panel_root: Control = null
@@ -454,7 +473,7 @@ func _default_save() -> Dictionary:
 		"read_posts": [],
 		"question_progress": {},
 		"rpg": RpgSystem.default_rpg(_rpg_rules_dict()),
-		"settings": {"quality": "high", "fullscreen": false, "vsync": true, "glow": true, "ssao": true, "shadows": true, "particles": true}
+		"settings": {"quality": "high", "fullscreen": false, "vsync": true, "glow": true, "ssao": true, "shadows": true, "particles": true, "painterly": true, "painterly_strength": 0.9, "painterly_grain": 0.06, "painterly_vignette": 0.42}
 	}
 
 func _resolve_save_path() -> String:
@@ -700,8 +719,84 @@ func _set_active_nav(key: String) -> void:
 		b.add_theme_color_override("font_color", KQUiV4.C_PAPER_LIGHT if active else KQUiV4.C_MUTED)
 		b.add_theme_color_override("font_hover_color", Color("#fff8ea"))
 
+# ============================================================ R19 motion (120–220ms ease-out)
+func _motion_screen_in() -> void:
+	if screen_host == null:
+		return
+	if not motion_enabled:
+		screen_host.modulate.a = 1.0
+		return
+	motion_counts["screen"] = int(motion_counts.get("screen", 0)) + 1
+	if _screen_motion_tw != null and _screen_motion_tw.is_valid():
+		_screen_motion_tw.kill()
+	screen_host.modulate.a = 0.0
+	_screen_motion_tw = screen_host.create_tween()
+	_screen_motion_tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_screen_motion_tw.tween_property(screen_host, "modulate:a", 1.0, float(MOTION_SCREEN_MS) / 1000.0)
+
+## Modal panel: fade in + rise 6px (0.18s ease-out). Geometry ends exactly where the layout put it.
+func _motion_modal_in(panel: Control, base_pos: Vector2) -> void:
+	if panel == null or not motion_enabled:
+		return
+	motion_counts["modal"] = int(motion_counts.get("modal", 0)) + 1
+	panel.modulate.a = 0.0
+	panel.position = base_pos + Vector2(0.0, MOTION_RISE_PX)
+	var dur: float = float(MOTION_MODAL_MS) / 1000.0
+	var tw: Tween = panel.create_tween()
+	tw.set_parallel(true)
+	tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(panel, "modulate:a", 1.0, dur)
+	tw.tween_property(panel, "position", base_pos, dur)
+
+## Old-paper overlay panels (character / thought cabinet / casebook / shop / check): fade + vertical page unfold.
+## The panel rect itself never moves, so layout assertions stay exact.
+func _motion_paper_in(panel: Control, host: Control) -> void:
+	if panel == null or host == null or not motion_enabled:
+		return
+	motion_counts["paper"] = int(motion_counts.get("paper", 0)) + 1
+	panel.modulate.a = 0.0
+	var tw: Tween = panel.create_tween()
+	tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(panel, "modulate:a", 1.0, float(MOTION_PANEL_MS) / 1000.0)
+	_motion_cover_reveal(panel, host)
+
+func _motion_cover_reveal(panel: Control, host: Control) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not motion_enabled or panel == null or host == null:
+		return
+	if not is_instance_valid(panel) or not is_instance_valid(host):
+		return
+	if not panel.is_inside_tree() or not host.is_inside_tree():
+		return
+	var pr: Rect2 = panel.get_global_rect()
+	var hr: Rect2 = host.get_global_rect()
+	if pr.size.x <= 1.0 or pr.size.y <= 1.0:
+		return
+	var cover := TextureRect.new()
+	cover.name = "MotionPageCover"
+	cover.set_meta("v4_skip_subtree", true)
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cover.stretch_mode = TextureRect.STRETCH_SCALE
+	if ResourceLoader.exists(V4_SKIN_PAPER):
+		cover.texture = load(V4_SKIN_PAPER)
+	else:
+		cover.modulate = KQUiV4.C_PAPER
+	cover.position = pr.position - hr.position
+	cover.size = pr.size
+	host.add_child(cover)
+	var dur: float = float(MOTION_PAPER_MS) / 1000.0
+	var tw: Tween = cover.create_tween()
+	tw.set_parallel(true)
+	tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(cover, "position:y", cover.position.y + pr.size.y, dur)
+	tw.tween_property(cover, "size:y", 0.0, dur)
+	tw.chain().tween_callback(cover.queue_free)
+
 # ============================================================ screen router
 func show_screen(name: String, arg: Dictionary = {}) -> void:
+	_motion_paper_pending = false
 	if char_panel_open:
 		_char_panel_reset_state()
 		if crpg_world != null:
@@ -826,6 +921,7 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 			show_screen("adventure")
 	if current_screen == name and screen_host != null:
 		_v4_reskin(screen_host, "dark" if name == "adventure" else "paper")
+		_motion_screen_in()
 
 # ============================================================ shared bits
 func show_toast(text: String, seconds: float = 2.6) -> void:
@@ -1919,6 +2015,12 @@ func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay_host.add_child(center)
+	# R19: plain holder (not a Container) keeps the panel's layout rect stable while the modal rises 6px.
+	var holder := Control.new()
+	holder.name = "ModalHolder"
+	holder.custom_minimum_size = Vector2(width, height)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(holder)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(width, height)
 	var msb := KQUi.style_flat(Color("#0d1524"), 20, 24.0, 18.0, Color(1, 0.82, 0.52, 0.30), 1)
@@ -1926,7 +2028,9 @@ func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.
 	msb.border_color = Color(1, 0.82, 0.52, 0.55)
 	KQUi.shadow(msb, Color(0, 0, 0, 0.55), 24, Vector2(0, 10))
 	panel.add_theme_stylebox_override("panel", msb)
-	center.add_child(panel)
+	holder.add_child(panel)
+	panel.position = Vector2.ZERO
+	panel.size = Vector2(width, height)
 	var rootv := KQUi.vbox(11)
 	panel.add_child(rootv)
 	var head_h := KQUi.hbox(9)
@@ -1954,10 +2058,13 @@ func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.
 	sc.add_child(body)
 	var foot := KQUi.hbox(9)
 	rootv.add_child(foot)
+	_motion_modal_in(panel, Vector2.ZERO)
 	call_deferred("_v4_reskin_overlay")
 	return {"panel": panel, "body": body, "footer": foot, "scroll": sc, "title": tl}
 
 func _modal_close() -> void:
+	if settings_open:
+		settings_open = false
 	if current_screen == "studio" and bool(post_modal_clue_result.get("new", false)):
 		_refresh_studio_post_clue_hint()
 	post_modal_clue_card = null
@@ -3336,7 +3443,80 @@ func _settings() -> Dictionary:
 	var s: Dictionary = save["settings"]
 	if not CRPG_QUALITY_NAMES.has(str(s.get("quality", "high"))):
 		s["quality"] = "high"
+	s["fullscreen"] = bool(s.get("fullscreen", false))
+	s["vsync"] = bool(s.get("vsync", true))
+	s["glow"] = bool(s.get("glow", true))
+	s["ssao"] = bool(s.get("ssao", true))
+	s["shadows"] = bool(s.get("shadows", true))
+	s["particles"] = bool(s.get("particles", true))
+	# R19 painterly filter keys (old saves get them through _merge_dict above too).
+	s["painterly"] = bool(s.get("painterly", true))
+	s["painterly_strength"] = clampf(float(s.get("painterly_strength", 0.9)), 0.0, 1.0)
+	s["painterly_grain"] = clampf(float(s.get("painterly_grain", 0.06)), 0.0, 0.2)
+	s["painterly_vignette"] = clampf(float(s.get("painterly_vignette", 0.42)), 0.0, 0.85)
 	return s
+
+## Recommended painterly slider values for a quality tier (single source: Painterly.PRESETS).
+func _painterly_tier_values(q: String) -> Dictionary:
+	var presets: Dictionary = KQPainterly.PRESETS
+	var pr: Dictionary = presets.get(q, presets["high"])
+	return {
+		"strength": float(pr.get("brush_strength", 0.9)),
+		"grain": float(pr.get("grain", 0.06)),
+		"vignette": float(pr.get("vignette", 0.42)),
+	}
+
+func _painterly_fmt(key: String, v: float) -> String:
+	if key == "grain":
+		return "%.3f" % v
+	return "%.2f" % v
+
+func _painterly_state_text(s: Dictionary) -> String:
+	var q: String = str(s.get("quality", "high"))
+	var st: String = _painterly_fmt("strength", float(s.get("painterly_strength", 0.9)))
+	var gr: String = _painterly_fmt("grain", float(s.get("painterly_grain", 0.06)))
+	var vg: String = _painterly_fmt("vignette", float(s.get("painterly_vignette", 0.42)))
+	if q == "low":
+		return "低档强制关闭油画滤镜 · 偏好已保留（笔触 %s / 颗粒 %s / 暗角 %s；切回中 / 高 / 极致即恢复）" % [st, gr, vg]
+	if not bool(s.get("painterly", true)):
+		return "油画滤镜已关闭 · 偏好已保留（笔触 %s / 颗粒 %s / 暗角 %s；重新开启即恢复）" % [st, gr, vg]
+	return "生效中 · 笔触 %s · 颗粒 %s · 暗角 %s（只作用于 3D 场景层，不糊 UI）" % [st, gr, vg]
+
+func _painterly_state_color(s: Dictionary) -> Color:
+	if str(s.get("quality", "high")) == "low":
+		return Color("#ffb08a")
+	if not bool(s.get("painterly", true)):
+		return Color("#b8b29f")
+	return Color("#8fe0b8")
+
+func _settings_preset_desc(q: String) -> String:
+	var tv: Dictionary = _painterly_tier_values(q)
+	var st: String = _painterly_fmt("strength", float(tv.get("strength", 0.9)))
+	var gr: String = _painterly_fmt("grain", float(tv.get("grain", 0.06)))
+	var vg: String = _painterly_fmt("vignette", float(tv.get("vignette", 0.42)))
+	match q:
+		"ultra":
+			return "▸ 极致：100%% 分辨率 · 4× MSAA · Glow / SSAO / 阴影 / 粒子全开 · 油画滤镜最强（笔触 %s · 颗粒 %s · 暗角 %s）" % [st, gr, vg]
+		"medium":
+			return "▸ 中：86%% 渲染分辨率 · 关 MSAA 与 SSAO · 保留 Glow / 阴影 / 粒子 · 油画滤镜轻柔（笔触 %s · 颗粒 %s · 暗角 %s）" % [st, gr, vg]
+		"low":
+			return "▸ 低：70% 渲染分辨率 · 关 MSAA / Glow / SSAO / 阴影 / 粒子 · 油画滤镜强制关闭（偏好保留，切回中 / 高 / 极致恢复）"
+		_:
+			return "▸ 高（默认）：100%% 分辨率 · 2× MSAA · Glow / SSAO / 阴影 / 粒子全开 · 油画滤镜标准（笔触 %s · 颗粒 %s · 暗角 %s）" % [st, gr, vg]
+
+func _settings_summary_text(s: Dictionary) -> String:
+	var q: String = str(s.get("quality", "high"))
+	var p_txt: String = "关（低档）" if q == "low" else ("开" if bool(s.get("painterly", true)) else "关")
+	return "当前：%s · 全屏 %s · 垂直同步 %s · Glow %s · SSAO %s · 阴影 %s · 粒子 %s · 油画滤镜 %s" % [
+		str(CRPG_QUALITY_NAMES.get(q, q)),
+		"开" if bool(s.get("fullscreen", false)) else "关",
+		"开" if bool(s.get("vsync", true)) else "关",
+		"开" if bool(s.get("glow", true)) else "关",
+		"开" if bool(s.get("ssao", true)) else "关",
+		"开" if bool(s.get("shadows", true)) else "关",
+		"开" if bool(s.get("particles", true)) else "关",
+		p_txt,
+	]
 
 func _apply_settings(write_it: bool = true) -> void:
 	var s: Dictionary = _settings()
@@ -3372,15 +3552,119 @@ func _on_quality_preset(q: String) -> void:
 			s["ssao"] = false
 			s["shadows"] = false
 			s["particles"] = false
+	# R19: quality tier drives the painterly defaults. Ultra/high/medium adopt that tier's
+	# recommended brush / grain / vignette; "low" keeps the user's slider + on/off preference
+	# untouched (Painterly.apply_quality forces the filter off at low).
+	if q != "low":
+		var tv: Dictionary = _painterly_tier_values(q)
+		s["painterly_strength"] = float(tv.get("strength", 0.9))
+		s["painterly_grain"] = float(tv.get("grain", 0.06))
+		s["painterly_vignette"] = float(tv.get("vignette", 0.42))
 	_apply_settings(true)
 	show_settings_modal()
 
+func _on_painterly_toggle() -> void:
+	var s: Dictionary = _settings()
+	s["painterly"] = not bool(s.get("painterly", true))
+	_apply_settings(true)
+	show_settings_modal()
+
+func _on_painterly_slider(key: String, value: float) -> void:
+	var s: Dictionary = _settings()
+	match key:
+		"strength":
+			s["painterly_strength"] = clampf(value, 0.0, 1.0)
+		"grain":
+			s["painterly_grain"] = clampf(value, 0.0, 0.2)
+		"vignette":
+			s["painterly_vignette"] = clampf(value, 0.0, 0.85)
+		_:
+			return
+	_apply_settings(true)
+	_refresh_settings_live_labels()
+
+func _refresh_settings_live_labels() -> void:
+	var s: Dictionary = _settings()
+	for key in ["strength", "grain", "vignette"]:
+		if not settings_painterly_value_lbls.has(key):
+			continue
+		var vl = settings_painterly_value_lbls[key]
+		if vl != null and is_instance_valid(vl):
+			(vl as Label).text = _painterly_fmt(key, float(s.get("painterly_" + key, 0.0)))
+	if settings_painterly_state_lbl != null and is_instance_valid(settings_painterly_state_lbl):
+		settings_painterly_state_lbl.text = _painterly_state_text(s)
+		settings_painterly_state_lbl.add_theme_color_override("font_color", _painterly_state_color(s))
+	if settings_cur_lbl != null and is_instance_valid(settings_cur_lbl):
+		settings_cur_lbl.text = _settings_summary_text(s)
+
+func _slider_grabber_tex(key: String, hex: String) -> Texture2D:
+	if _slider_grabber_cache.has(key):
+		return _slider_grabber_cache[key]
+	var d: int = 14
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var c: Color = Color(hex)
+	var c_edge: Color = Color("#2a1c10")
+	var r: float = float(d) * 0.5 - 1.0
+	var mid: float = float(d - 1) * 0.5
+	for y in range(d):
+		for x in range(d):
+			var dist: float = Vector2(float(x) - mid, float(y) - mid).length()
+			if dist <= r - 1.2:
+				img.set_pixel(x, y, c)
+			elif dist <= r:
+				img.set_pixel(x, y, c_edge)
+			else:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+	var tex: Texture2D = ImageTexture.create_from_image(img)
+	_slider_grabber_cache[key] = tex
+	return tex
+
+func _crpg_slider_row(parent: VBoxContainer, key: String, label_text: String, minv: float, maxv: float, step: float, val: float, tip: String) -> HSlider:
+	var row := KQUi.hbox(8)
+	row.name = "PainterlyRow_" + key
+	row.tooltip_text = tip
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	parent.add_child(row)
+	var nl := KQUi.label(label_text, 12.5, Color("#ffe2c2"), false, true)
+	nl.custom_minimum_size.x = 132
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nl.tooltip_text = tip
+	row.add_child(nl)
+	var sl := HSlider.new()
+	sl.name = "PainterlySlider_" + key
+	sl.min_value = minv
+	sl.max_value = maxv
+	sl.step = step
+	sl.set_value_no_signal(clampf(val, minv, maxv))
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.custom_minimum_size = Vector2(200, 24)
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	sl.tooltip_text = tip
+	sl.add_theme_stylebox_override("slider", KQUi.style_flat(Color(0.98, 0.90, 0.76, 0.16), 4, 0.0, 4.0, Color(1, 0.84, 0.58, 0.28), 1))
+	var fill_sb := KQUi.style_flat(Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.92), 4, 0.0, 4.0, Color(1, 0.9, 0.7, 0.5), 1)
+	sl.add_theme_stylebox_override("grabber_area", fill_sb)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill_sb)
+	sl.add_theme_icon_override("grabber", _slider_grabber_tex("ochre", "#d6a565"))
+	sl.add_theme_icon_override("grabber_highlight", _slider_grabber_tex("lamp", "#ffd15a"))
+	sl.add_theme_icon_override("grabber_disabled", _slider_grabber_tex("muted", "#8d897b"))
+	row.add_child(sl)
+	var vl := KQUi.label(_painterly_fmt(key, val), 12.0, Color("#ffe2c2"), false, true)
+	vl.custom_minimum_size.x = 50
+	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(vl)
+	settings_painterly_value_lbls[key] = vl
+	sl.value_changed.connect(func(v: float): _on_painterly_slider(key, v))
+	return sl
+
 func _crpg_toggle_btn(text: String, on: bool, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = text + ("   ● 已开启" if on else "   ○ 已关闭")
+	b.text = text + ("   ● 开" if on else "   ○ 关")
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.custom_minimum_size = Vector2(0, 44)
+	b.custom_minimum_size = Vector2(0, 40)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_override("font", KQUi.font_bold() if on else KQUi.font_ui())
 	b.add_theme_font_size_override("font_size", 13)
@@ -3405,10 +3689,18 @@ func _crpg_toggle_setting(key: String) -> void:
 
 func show_settings_modal() -> void:
 	settings_open = true
+	settings_painterly_sliders = {}
+	settings_painterly_value_lbls = {}
+	settings_painterly_toggle = null
+	settings_painterly_state_lbl = null
+	settings_preset_desc_lbl = null
+	settings_cur_lbl = null
 	var s: Dictionary = _settings()
 	var m: Dictionary = _modal_begin("画面与画质设置", 780.0, 680.0, "GRAPHICS & DISPLAY")
+	settings_panel_ref = m.panel
 	var body: VBoxContainer = m.body
-	body.add_child(KQUi.label("全部设置即时生效并自动保存。默认「高」：Forward+ 渲染、2K PBR 贴图、Glow、SSAO、实时阴影与 GPU 粒子全开。", 13, Color("#cfd6e2"), true))
+	body.add_theme_constant_override("separation", 8)
+	body.add_child(KQUi.label("全部设置即时生效并自动保存。默认「高」档：Kuwahara 油画滤镜 + 2K PBR 贴图 + Glow / SSAO / 实时阴影 / GPU 粒子全开。", 12.5, Color("#cfd6e2"), true))
 
 	# ---- quality presets
 	var qhead := KQUi.hbox(7)
@@ -3419,87 +3711,87 @@ func show_settings_modal() -> void:
 	var qrow := KQUi.hbox(8)
 	body.add_child(qrow)
 	var cur_q: String = str(s.get("quality", "high"))
+	var preset_tips: Dictionary = {
+		"ultra": "100% 分辨率 · 4× MSAA · Glow / SSAO / 阴影 / 粒子全开 · 油画滤镜最强（笔触 1.00 / 颗粒 0.070 / 暗角 0.48）",
+		"high": "100% 分辨率 · 2× MSAA · Glow / SSAO / 阴影 / 粒子全开 · 油画滤镜标准（笔触 0.90 / 颗粒 0.060 / 暗角 0.42）",
+		"medium": "86% 渲染分辨率 · 关闭 MSAA 与 SSAO · 保留 Glow / 阴影 / 粒子 · 油画滤镜轻柔（笔触 0.75 / 颗粒 0.045 / 暗角 0.36）",
+		"low": "70% 渲染分辨率 · 关闭 MSAA / Glow / SSAO / 阴影 / 粒子 · 油画滤镜强制关闭（偏好保留）",
+	}
 	for q in CRPG_QUALITY_ORDER:
 		var active: bool = cur_q == q
 		var b := Button.new()
 		b.text = str(CRPG_QUALITY_NAMES[q])
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.custom_minimum_size = Vector2(150, 46)
+		b.custom_minimum_size = Vector2(150, 42)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = str(preset_tips.get(q, ""))
 		b.add_theme_font_override("font", KQUi.font_bold() if active else KQUi.font_ui())
 		b.add_theme_font_size_override("font_size", 14)
 		b.add_theme_color_override("font_color", Color("#2a1608") if active else KQUi.C_TEXT)
 		b.add_theme_color_override("font_hover_color", Color("#2a1608") if active else Color("#ffffff"))
 		b.add_theme_color_override("font_pressed_color", Color("#2a1608") if active else Color("#ffe3c4"))
 		if active:
-			b.add_theme_stylebox_override("normal", KQUi.style_flat(Color("#ffc857"), 11, 16.0, 10.0, Color(1, 0.94, 0.74, 0.9), 1))
-			b.add_theme_stylebox_override("hover", KQUi.style_flat(Color("#ffd57a"), 11, 16.0, 10.0, Color(1, 0.96, 0.82, 0.95), 1))
-			b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color("#f0b344"), 11, 16.0, 10.0))
-			b.add_theme_stylebox_override("focus", KQUi.style_flat(Color("#ffc857"), 11, 16.0, 10.0, Color(1, 0.94, 0.74, 0.9), 1))
+			b.add_theme_stylebox_override("normal", KQUi.style_flat(Color("#ffc857"), 11, 16.0, 8.0, Color(1, 0.94, 0.74, 0.9), 1))
+			b.add_theme_stylebox_override("hover", KQUi.style_flat(Color("#ffd57a"), 11, 16.0, 8.0, Color(1, 0.96, 0.82, 0.95), 1))
+			b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color("#f0b344"), 11, 16.0, 8.0))
+			b.add_theme_stylebox_override("focus", KQUi.style_flat(Color("#ffc857"), 11, 16.0, 8.0, Color(1, 0.94, 0.74, 0.9), 1))
 		else:
-			b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(0.10, 0.135, 0.20, 0.82), 11, 16.0, 10.0, Color(1, 1, 1, 0.13), 1))
-			b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(0.15, 0.19, 0.27, 0.92), 11, 16.0, 10.0, Color(1, 0.68, 0.38, 0.55), 1))
-			b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(0.19, 0.23, 0.32, 0.95), 11, 16.0, 10.0, Color(1, 0.68, 0.38, 0.7), 1))
-			b.add_theme_stylebox_override("focus", KQUi.style_flat(Color(0.10, 0.135, 0.20, 0.82), 11, 16.0, 10.0, Color(1, 1, 1, 0.13), 1))
+			b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(0.10, 0.135, 0.20, 0.82), 11, 16.0, 8.0, Color(1, 1, 1, 0.13), 1))
+			b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(0.15, 0.19, 0.27, 0.92), 11, 16.0, 8.0, Color(1, 0.68, 0.38, 0.55), 1))
+			b.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(0.19, 0.23, 0.32, 0.95), 11, 16.0, 8.0, Color(1, 0.68, 0.38, 0.7), 1))
+			b.add_theme_stylebox_override("focus", KQUi.style_flat(Color(0.10, 0.135, 0.20, 0.82), 11, 16.0, 8.0, Color(1, 1, 1, 0.13), 1))
 		b.pressed.connect(func(): _on_quality_preset(q))
 		qrow.add_child(b)
-	var desc := PanelContainer.new()
-	desc.add_theme_stylebox_override("panel", KQUi.style_flat(Color(1, 1, 1, 0.035), 12, 14.0, 10.0, KQUi.C_BORDER, 1))
-	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(desc)
-	var dv := KQUi.vbox(4)
-	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desc.add_child(dv)
-	var preset_rows: Array = [
-		["ultra", "极致", "100% 分辨率 · 4× MSAA · Glow / SSAO / 阴影 / 粒子全开"],
-		["high", "高（默认）", "100% 分辨率 · 2× MSAA · Glow / SSAO / 阴影 / 粒子全开"],
-		["medium", "中", "86% 渲染分辨率 · 关闭 MSAA 与 SSAO · 保留 Glow / 阴影 / 粒子"],
-		["low", "低", "70% 渲染分辨率 · 关闭 MSAA / Glow / SSAO / 阴影 / 粒子"],
-	]
-	for pr in preset_rows:
-		var is_cur: bool = str(pr[0]) == cur_q
-		var rl := KQUi.label(("▸ " if is_cur else "   ") + str(pr[1]) + "：" + str(pr[2]), 12.2, (Color("#ffe0b0") if is_cur else Color("#aab4c6")), true, false)
-		dv.add_child(rl)
+	settings_preset_desc_lbl = KQUi.label(_settings_preset_desc(cur_q), 11.3, Color("#ffe0b0"), true)
+	settings_preset_desc_lbl.name = "SettingsPresetDesc"
+	body.add_child(settings_preset_desc_lbl)
 
-	# ---- display
-	var dhead := KQUi.hbox(7)
-	dhead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
-	dhead.add_child(KQUi.label("显示", 15, Color("#ffe2c2"), false, true, true))
-	dhead.add_child(KQUi.ornament_rule(true, 1.5))
-	body.add_child(dhead)
-	var drow := KQUi.hbox(8)
-	body.add_child(drow)
-	drow.add_child(_crpg_toggle_btn("全屏显示", bool(s.get("fullscreen", false)), func(): _crpg_toggle_setting("fullscreen")))
-	drow.add_child(_crpg_toggle_btn("垂直同步 V-Sync", bool(s.get("vsync", true)), func(): _crpg_toggle_setting("vsync")))
+	# ---- painterly filter (R19): master toggle + 3 sliders, linked with the quality tier
+	var phead := KQUi.hbox(7)
+	phead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
+	phead.add_child(KQUi.label("油画滤镜", 15, Color("#ffe2c2"), false, true, true))
+	phead.add_child(KQUi.label("PAINTERLY", 9.5, Color("#aab4c6"), false, true))
+	phead.add_child(KQUi.ornament_rule(true, 1.5))
+	settings_painterly_toggle = _crpg_toggle_btn("油画滤镜", bool(s.get("painterly", true)), func(): _on_painterly_toggle())
+	settings_painterly_toggle.name = "PainterlyToggle"
+	settings_painterly_toggle.custom_minimum_size = Vector2(178, 34)
+	settings_painterly_toggle.size_flags_horizontal = Control.SIZE_SHRINK_END
+	settings_painterly_toggle.tooltip_text = "油画滤镜总开关（低档强制关闭但保留偏好）。只作用于 3D 场景层，UI 文字永不被糊。"
+	phead.add_child(settings_painterly_toggle)
+	body.add_child(phead)
+	settings_painterly_sliders["strength"] = _crpg_slider_row(body, "strength", "笔触强度", 0.0, 1.0, 0.05, float(s.get("painterly_strength", 0.9)),
+		"笔触强度 0–1：Kuwahara 笔触与原始画面的混合比例，越高油画笔触越浓（默认 0.90）。")
+	settings_painterly_sliders["grain"] = _crpg_slider_row(body, "grain", "画布颗粒", 0.0, 0.2, 0.005, float(s.get("painterly_grain", 0.06)),
+		"画布颗粒 0–0.2：程序噪声 + 织纹强度（默认 0.060）。")
+	settings_painterly_sliders["vignette"] = _crpg_slider_row(body, "vignette", "暗角", 0.0, 0.85, 0.01, float(s.get("painterly_vignette", 0.42)),
+		"暗角 0–0.85：四周压暗程度（默认 0.42）。")
+	settings_painterly_state_lbl = KQUi.label(_painterly_state_text(s), 11.2, _painterly_state_color(s), true)
+	settings_painterly_state_lbl.name = "PainterlyState"
+	body.add_child(settings_painterly_state_lbl)
 
-	# ---- effect toggles
+	# ---- display + effect toggles (compact 3×2 grid; low tier forces all off but keeps preferences)
 	var ehead := KQUi.hbox(7)
 	ehead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
-	ehead.add_child(KQUi.label("特效微调", 15, Color("#ffe2c2"), false, true, true))
+	ehead.add_child(KQUi.label("显示与特效", 15, Color("#ffe2c2"), false, true, true))
 	ehead.add_child(KQUi.ornament_rule(true, 1.5))
 	body.add_child(ehead)
-	body.add_child(KQUi.label("高 / 中 / 极致档可单独开关；「低」档会强制全部关闭（按钮仍保留你的偏好，切回高档即恢复）。", 11.5, KQUi.C_MUTED, true))
+	body.add_child(KQUi.label("高 / 中 / 极致档可单独开关；「低」档会强制关闭辉光 / SSAO / 阴影 / 粒子与油画滤镜（按钮仍保留你的偏好，切回高档即恢复）。", 11.0, KQUi.C_MUTED, true))
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.name = "SettingsToggleGrid"
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
 	body.add_child(grid)
+	grid.add_child(_crpg_toggle_btn("全屏显示", bool(s.get("fullscreen", false)), func(): _crpg_toggle_setting("fullscreen")))
+	grid.add_child(_crpg_toggle_btn("垂直同步 V-Sync", bool(s.get("vsync", true)), func(): _crpg_toggle_setting("vsync")))
 	grid.add_child(_crpg_toggle_btn("辉光 Glow", bool(s.get("glow", true)), func(): _crpg_toggle_setting("glow")))
 	grid.add_child(_crpg_toggle_btn("环境遮蔽 SSAO", bool(s.get("ssao", true)), func(): _crpg_toggle_setting("ssao")))
 	grid.add_child(_crpg_toggle_btn("实时阴影 Shadows", bool(s.get("shadows", true)), func(): _crpg_toggle_setting("shadows")))
 	grid.add_child(_crpg_toggle_btn("GPU 粒子 Particles", bool(s.get("particles", true)), func(): _crpg_toggle_setting("particles")))
-	var cur_txt := "当前：%s · 全屏 %s · 垂直同步 %s · Glow %s · SSAO %s · 阴影 %s · 粒子 %s" % [
-		str(CRPG_QUALITY_NAMES.get(cur_q, cur_q)),
-		"开" if bool(s.get("fullscreen", false)) else "关",
-		"开" if bool(s.get("vsync", true)) else "关",
-		"开" if bool(s.get("glow", true)) else "关",
-		"开" if bool(s.get("ssao", true)) else "关",
-		"开" if bool(s.get("shadows", true)) else "关",
-		"开" if bool(s.get("particles", true)) else "关",
-	]
-	var cur_l := KQUi.label(cur_txt, 11.5, Color("#a9d7ff"), true)
-	body.add_child(cur_l)
+	settings_cur_lbl = KQUi.label(_settings_summary_text(s), 11.2, Color("#a9d7ff"), true)
+	settings_cur_lbl.name = "SettingsCurrentSummary"
+	body.add_child(settings_cur_lbl)
 
 	# ---- footer
 	var foot: HBoxContainer = m.footer
@@ -6117,6 +6409,7 @@ func _crpg_start_clue_check(clue_id: String, _source: String = "") -> Dictionary
 	crpg_check_phase = "ready"
 	crpg_check_result = {}
 	crpg_check_discover = {}
+	_motion_paper_pending = true
 	_crpg_render_check_modal()
 	return {"ok": true, "clue_id": clue_id}
 
@@ -6210,6 +6503,9 @@ func _crpg_render_check_modal() -> void:
 	panel.custom_minimum_size = Vector2(760, 0)
 	panel.set_meta("v4_skip_subtree", true)
 	center.add_child(panel)
+	if _motion_paper_pending:
+		_motion_paper_pending = false
+		_motion_paper_in(panel, root)
 	var vb := KQUi.vbox(8)
 	vb.custom_minimum_size = Vector2(700, 0)
 	panel.add_child(vb)
@@ -6483,6 +6779,7 @@ func _crpg_close_check_modal() -> void:
 		return
 	var ret_npc: String = crpg_check_return_npc
 	crpg_check_return_npc = ""
+	_motion_paper_pending = false
 	crpg_check_active = false
 	crpg_check_phase = "ready"
 	crpg_check_clue_id = ""
@@ -6544,6 +6841,7 @@ func show_character_panel() -> void:
 		_render_character_panel()
 		return
 	char_panel_open = true
+	_motion_paper_pending = true
 	if current_screen == "adventure" and crpg_world != null:
 		crpg_world.stop()
 		crpg_world.input_locked = true
@@ -6554,6 +6852,7 @@ func show_character_panel() -> void:
 func close_character_panel() -> void:
 	if not char_panel_open:
 		return
+	_motion_paper_pending = false
 	_char_panel_reset_state()
 	if overlay_host != null:
 		KQUi.clear_children(overlay_host)
@@ -6702,6 +7001,9 @@ func _render_character_panel() -> void:
 	panel.custom_minimum_size = Vector2(1120, 0)
 	panel.set_meta("v4_skip_subtree", true)
 	center.add_child(panel)
+	if _motion_paper_pending:
+		_motion_paper_pending = false
+		_motion_paper_in(panel, root)
 	char_panel_paper = panel
 	var vb := KQUi.vbox(7)
 	vb.custom_minimum_size = Vector2(1060, 0)
@@ -6965,6 +7267,7 @@ func show_thought_cabinet() -> void:
 	if shop_panel_open:
 		_shop_panel_reset_state()
 	thought_panel_open = true
+	_motion_paper_pending = true
 	if current_screen == "adventure" and crpg_world != null:
 		crpg_world.stop()
 		crpg_world.input_locked = true
@@ -6975,6 +7278,7 @@ func show_thought_cabinet() -> void:
 func close_thought_cabinet() -> void:
 	if not thought_panel_open:
 		return
+	_motion_paper_pending = false
 	_thought_panel_reset_state()
 	if overlay_host != null:
 		KQUi.clear_children(overlay_host)
@@ -7049,6 +7353,9 @@ func _render_thought_cabinet() -> void:
 	panel.custom_minimum_size = Vector2(1160, 0)
 	panel.set_meta("v4_skip_subtree", true)
 	center.add_child(panel)
+	if _motion_paper_pending:
+		_motion_paper_pending = false
+		_motion_paper_in(panel, root)
 	thought_panel_paper = panel
 	var vb := KQUi.vbox(6)
 	vb.custom_minimum_size = Vector2(1100, 0)
@@ -7402,6 +7709,7 @@ func show_casebook_panel() -> void:
 	if shop_panel_open:
 		_shop_panel_reset_state()
 	casebook_panel_open = true
+	_motion_paper_pending = true
 	if current_screen == "adventure" and crpg_world != null:
 		crpg_world.stop()
 		crpg_world.input_locked = true
@@ -7412,6 +7720,7 @@ func show_casebook_panel() -> void:
 func close_casebook_panel() -> void:
 	if not casebook_panel_open:
 		return
+	_motion_paper_pending = false
 	_casebook_panel_reset_state()
 	if overlay_host != null:
 		KQUi.clear_children(overlay_host)
@@ -7498,6 +7807,9 @@ func _render_casebook_panel() -> void:
 	panel.custom_minimum_size = Vector2(1188, 0)
 	panel.set_meta("v4_skip_subtree", true)
 	center.add_child(panel)
+	if _motion_paper_pending:
+		_motion_paper_pending = false
+		_motion_paper_in(panel, root)
 	casebook_panel_paper = panel
 	var vb := KQUi.vbox(6)
 	vb.custom_minimum_size = Vector2(1128, 0)
@@ -7752,6 +8064,7 @@ func show_stationery_shop() -> void:
 	if casebook_panel_open:
 		_casebook_panel_reset_state()
 	shop_panel_open = true
+	_motion_paper_pending = true
 	if current_screen == "adventure" and crpg_world != null:
 		crpg_world.stop()
 		crpg_world.input_locked = true
@@ -7762,6 +8075,7 @@ func show_stationery_shop() -> void:
 func close_stationery_shop() -> void:
 	if not shop_panel_open:
 		return
+	_motion_paper_pending = false
 	_shop_panel_reset_state()
 	if overlay_host != null:
 		KQUi.clear_children(overlay_host)
@@ -7920,6 +8234,9 @@ func _render_stationery_shop() -> void:
 	panel.custom_minimum_size = Vector2(1188, 0)
 	panel.set_meta("v4_skip_subtree", true)
 	center.add_child(panel)
+	if _motion_paper_pending:
+		_motion_paper_pending = false
+		_motion_paper_in(panel, root)
 	shop_panel_paper = panel
 	var vb := KQUi.vbox(6)
 	vb.custom_minimum_size = Vector2(1128, 0)
