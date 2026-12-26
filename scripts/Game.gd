@@ -35,6 +35,12 @@ var studio_save_timer: float = 0.0
 var studio_dirty: bool = false
 var studio_meta_lbl: Label = null
 var studio_extra_edit: TextEdit = null
+# ---- R13 studio inner-voice commentary
+var studio_commentary_root: Control = null
+var studio_commentary_box: HBoxContainer = null
+var studio_commentary_count_lbl: Label = null
+var studio_commentary_entries: Array = []
+var studio_commentary_clue_seen: Dictionary = {}
 
 var archive_tab: String = "posts"
 var archive_sub_filter: String = "all"
@@ -535,6 +541,10 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	anad_lbl = null
 	prompt_lbl = null
 	studio_extra_edit = null
+	studio_commentary_root = null
+	studio_commentary_box = null
+	studio_commentary_count_lbl = null
+	studio_commentary_entries = []
 	KQUi.clear_children(screen_host)
 	KQUi.clear_children(overlay_host)
 	header.visible = name != "launch"
@@ -3594,6 +3604,7 @@ func _build_studio(arg: Dictionary) -> void:
 	mode_opt.item_selected.connect(func(idx_m: int):
 		studio_mode = str(modes[idx_m])
 		_save_studio_draft()
+		_refresh_editor_stats()
 		show_toast("已切换到模式：" + studio_mode)
 	)
 	top.add_child(mode_opt)
@@ -3603,6 +3614,31 @@ func _build_studio(arg: Dictionary) -> void:
 	var tut_b := KQUi.button("4 步教程", false, true, true)
 	tut_b.pressed.connect(show_tutorial)
 	top.add_child(tut_b)
+
+	# ---------------- R13: inner-voice commentary strip (live hints; does not touch the grader) ----------------
+	var voice_strip := KQPaperPanel.new()
+	voice_strip.setup("dark", 14.0, 9.0)
+	voice_strip.set_meta("v4_skip_subtree", true)
+	voice_strip.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(voice_strip)
+	studio_commentary_root = voice_strip
+	var vs_h := KQUi.hbox(10)
+	vs_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	voice_strip.add_child(vs_h)
+	var vs_head := KQUi.vbox(0)
+	vs_head.custom_minimum_size.x = 142
+	vs_head.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	vs_head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	vs_h.add_child(vs_head)
+	var vs_title_row := KQUi.hbox(6)
+	vs_head.add_child(vs_title_row)
+	vs_title_row.add_child(KQUi.label("内心声音", 15, KQUiV4.C_PAPER_LIGHT, false, true))
+	vs_title_row.add_child(KQUi.label("INNER VOICES", 9, Color(0.95, 0.90, 0.82, 0.50), false))
+	studio_commentary_count_lbl = KQUi.label("实时点评 · 0 条", 10.5, Color("#b8a48c"), false)
+	vs_head.add_child(studio_commentary_count_lbl)
+	studio_commentary_box = KQUi.hbox(8)
+	studio_commentary_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vs_h.add_child(studio_commentary_box)
 
 	var body := KQUi.hbox(12)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -3799,6 +3835,122 @@ func _refresh_editor_stats() -> void:
 			var pctl: int = int(round(KQGrader.anad_percentile("sent", float(ns))))
 			anad_lbl.text = "ANAD 语料校准：当前 %d 词 / %d 句 · 平均 %.1f 词每句 · 句数分位 P%d（参考中位数 17.7 句）" % [words, ns, avg, pctl]
 			anad_lbl.add_theme_color_override("font_color", Color("#a8a290"))
+	_refresh_studio_commentary()
+
+# ---- R13: live inner-voice commentary strip (2-4 short remarks, clue hints first) ----
+func _refresh_studio_commentary() -> void:
+	if current_screen != "studio" or studio_commentary_box == null or not is_instance_valid(studio_commentary_box):
+		return
+	var camp: Array = DataStore.campaign()
+	if camp.is_empty():
+		return
+	var si: int = clampi(active_stage_idx, 0, camp.size() - 1)
+	var stage: Dictionary = camp[si]
+	var threads: Array = _stage_threads(stage)
+	if threads.is_empty():
+		return
+	var ti: int = clampi(studio_thread_idx, 0, threads.size() - 1)
+	var post: Dictionary = threads[ti]
+	var stage_id: String = str(stage.get("id", ""))
+	var sub_id: String = str(post.get("sub", stage_id))
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var content: Dictionary = ds.rpg_content if typeof(ds.rpg_content) == TYPE_DICTIONARY else {}
+	if content.is_empty():
+		return
+	var variant: int = si * 10 + ti
+	var keywords: Array = post.get("keywords", []) if typeof(post.get("keywords", [])) == TYPE_ARRAY else []
+	var entries: Array = KQStudioCommentary.build(save, content, stage_id, sub_id, studio_mode, studio_text, keywords, variant)
+	for ent in entries:
+		if typeof(ent) != TYPE_DICTIONARY:
+			continue
+		var fresh: bool = false
+		if str(ent.get("source", "")) == "clue":
+			var ckey: String = str(ent.get("clue_key", ""))
+			fresh = ckey != "" and not studio_commentary_clue_seen.has(ckey)
+			if fresh:
+				studio_commentary_clue_seen[ckey] = true
+		ent["fresh"] = fresh
+	studio_commentary_entries = entries
+	var found: int = RpgSystem.clue_count(save, stage_id, content)
+	var total: int = RpgSystem.clues_for_stage(stage_id, content).size()
+	if studio_commentary_count_lbl != null:
+		studio_commentary_count_lbl.text = "实时点评 · %d 条 · 线索 %d/%d" % [entries.size(), found, total]
+	_render_studio_commentary()
+
+func _render_studio_commentary() -> void:
+	if studio_commentary_box == null or not is_instance_valid(studio_commentary_box):
+		return
+	KQUi.clear_children(studio_commentary_box)
+	var vcols: Dictionary = KQUiV4.voice_colors()
+	var bone: Color = KQUiV4.C_BONE
+	var empty_draft: bool = studio_text.strip_edges() == ""
+	for e in studio_commentary_entries:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var ent: Dictionary = e
+		var vid: String = str(ent.get("voice", "evidence"))
+		var col: Color = vcols.get(vid, Color("#6f8f9a"))
+		var bright := Color(
+			minf(1.0, col.r * 0.62 + bone.r * 0.38),
+			minf(1.0, col.g * 0.62 + bone.g * 0.38),
+			minf(1.0, col.b * 0.62 + bone.b * 0.38))
+		var src: String = str(ent.get("source", "tip"))
+		var fresh: bool = bool(ent.get("fresh", false))
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.tooltip_text = "内心声音 · %s（实时提示，不改评分）" % str(ent.get("voice_name", ""))
+		var border_col: Color = Color(col.r, col.g, col.b, 0.38)
+		var border_w: int = 1
+		if src == "clue" and fresh:
+			border_col = Color("#ffcf87")
+			border_w = 2
+		elif src == "clue":
+			border_col = Color(col.r, col.g, col.b, 0.66)
+		elif src == "check":
+			border_col = Color(col.r, col.g, col.b, 0.58)
+		var sb := KQUi.style_flat(Color(col.r * 0.16 + 0.055, col.g * 0.16 + 0.070, col.b * 0.16 + 0.070, 0.94), 5, 8.0, 6.0, border_col, border_w)
+		sb.border_width_left = 4
+		card.add_theme_stylebox_override("panel", sb)
+		studio_commentary_box.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 2)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cv)
+		var ch := HBoxContainer.new()
+		ch.add_theme_constant_override("separation", 5)
+		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(ch)
+		var dot := KQUi.label("◆", 9, col)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch.add_child(dot)
+		var name_lbl := KQUi.label(str(ent.get("voice_name", vid)), 12, bright, false, true)
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch.add_child(name_lbl)
+		var tag_txt: String = ""
+		var tag_col: Color = Color("#b8a48c")
+		if src == "clue":
+			var ctitle: String = str(ent.get("clue_title", ""))
+			tag_txt = ("✦ 新线索 · 「%s」" % ctitle) if fresh else ("线索 · 「%s」" % ctitle)
+			tag_col = Color("#ffcf87") if fresh else Color("#e7c27a")
+		elif src == "check":
+			tag_txt = "实时点评"
+			tag_col = Color("#d8ccb6")
+		else:
+			tag_txt = "起笔提示" if empty_draft else "下一步"
+			tag_col = Color("#b8a48c")
+		var tag_lbl := KQUi.label(tag_txt, 10, tag_col, false)
+		tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tag_lbl.clip_text = true
+		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch.add_child(tag_lbl)
+		var body_lbl := KQUi.label(str(ent.get("text", "")), 12, Color(0.95, 0.92, 0.86, 0.95), true)
+		body_lbl.add_theme_constant_override("line_spacing", 1)
+		body_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(body_lbl)
 
 func _on_editor_changed() -> void:
 	if editor_ref == null:

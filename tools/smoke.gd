@@ -255,6 +255,9 @@ func _initialize() -> void:
 	# ---- R12: character panel + legacy-save on-disk migration regression
 	await _run_r12_tests(game, ds)
 
+	# ---- R13: studio inner-voice commentary (live 2-4 remarks from checks + clues)
+	await _run_r13_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -1060,6 +1063,183 @@ func _run_r12_tests(game: Node, ds: Node) -> void:
 	await _step()
 	_check(game.current_screen == "adventure" and not game.char_panel_open and game.overlay_host.get_child_count() == 0, "r12 state restored (adventure, no overlay)")
 	print("[smoke] ---- R12 done ----")
+
+
+func _c_has(entries: Array, issue_key: String, voice: String = "") -> bool:
+	for e in entries:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("issue_key", "")) == issue_key and (voice == "" or str(e.get("voice", "")) == voice):
+			return true
+	return false
+
+func _c_count_source(entries: Array, src: String) -> int:
+	var n: int = 0
+	for e in entries:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("source", "")) == src:
+			n += 1
+	return n
+
+func _c_all_in_pool(entries: Array, pool: Dictionary) -> bool:
+	if entries.is_empty():
+		return false
+	for e in entries:
+		if typeof(e) != TYPE_DICTIONARY:
+			return false
+		var txt: String = str(e.get("text", ""))
+		var found: bool = false
+		for k in pool.keys():
+			for line in pool[k].get("lines", []):
+				if str(line) == txt:
+					found = true
+					break
+			if found:
+				break
+		if not found:
+			return false
+	return true
+
+func _run_r13_tests(game: Node, ds: Node) -> void:
+	var keep_save: Dictionary = game.save
+	var keep_path: String = game.save_path
+	var sc = load("res://scripts/StudioCommentary.gd")
+	var gr = load("res://scripts/Grader.gd")
+	var content: Dictionary = ds.rpg_content
+	var pool: Dictionary = content.get("commentary", {}) if typeof(content.get("commentary", {})) == TYPE_DICTIONARY else {}
+	var camp: Array = ds.campaign()
+	var st0: Dictionary = camp[0]
+	var threads0: Array = game._stage_threads(st0)
+	var post0: Dictionary = threads0[0]
+	var sub_id: String = str(post0.get("sub", "askhistorians"))
+	var kws: Array = post0.get("keywords", [])
+	var mode: String = str(st0.get("defaultMode", "History Answer"))
+
+	# ---- 1) commentary pool sanity (existing rpg_content data, unchanged)
+	_check(pool.size() >= 15 and pool.has("default") and pool.has("word_count") and pool.has("dates") and pool.has("causal") and pool.has("vocab") and pool.has("structure") and pool.has("tone"), "r13 commentary pool has default + 6 mapped voices keys (%d keys)" % pool.size())
+	var pool_ok: bool = true
+	for k in pool.keys():
+		var ent: Dictionary = pool[k]
+		if not sc.VOICE_NAMES.has(str(ent.get("voice", ""))) or typeof(ent.get("lines", [])) != TYPE_ARRAY or ent.get("lines", []).is_empty():
+			pool_ok = false
+	_check(pool_ok, "r13 every commentary entry has a valid voice + non-empty lines")
+
+	# ---- 2) pure builder: empty draft gives 3 onboarding tips from the pool
+	var s: Dictionary = game._default_save()
+	var e_empty: Array = sc.build(s, content, "askhistorians", sub_id, mode, "", kws, 0)
+	_check(e_empty.size() == 3, "r13 empty draft yields 3 tips (got %d)" % e_empty.size())
+	_check(_c_has(e_empty, "word_count", "empathy") and _c_has(e_empty, "thesis", "oratory") and _c_has(e_empty, "source", "evidence"), "r13 empty tips map word_count->共情, thesis->辩才, source->考据")
+	_check(_c_count_source(e_empty, "tip") == 3 and _c_all_in_pool(e_empty, pool), "r13 empty tips are sourced from rpg_content commentary pool")
+
+	# ---- 3) missing evidence / dates -> 考据 (evidence)
+	var e_short: Array = sc.build(s, content, "askhistorians", sub_id, mode, "History is very very good and very nice.", kws, 0)
+	_check(e_short.size() >= 2 and e_short.size() <= 4 and _c_has(e_short, "word_count", "empathy"), "r13 short draft gives 2-4 entries incl. 共情 word_count")
+	var low_hist: String = "Long ago people threw trash in the streets. It was bad."
+	var e_low: Array = sc.build(s, content, "askhistorians", sub_id, mode, low_hist, kws, 0)
+	_check(e_low.size() >= 2 and e_low.size() <= 4 and _c_has(e_low, "dates", "evidence"), "r13 missing dates maps to 考据 evidence")
+	_check(_c_all_in_pool(e_low, pool), "r13 check-driven comments come from the commentary pool")
+
+	# ---- 4) repeated words -> 修辞 (rhetoric)
+	var rep: String = "People people people people people people people people people people people people people people people people."
+	var e_rep: Array = sc.build(s, content, "askhistorians", sub_id, mode, rep, kws, 0)
+	_check(_c_has(e_rep, "vocab", "rhetoric"), "r13 repeated words / low vocab maps to 修辞 rhetoric")
+
+	# ---- 5) missing causal links -> 逻辑 (logic)
+	var logic_txt: String = "Medieval towns had dirty streets. People threw waste outside. Officials made rules. Inspectors checked the streets. The streets became cleaner."
+	var e_logic: Array = sc.build(s, content, "askhistorians", sub_id, mode, logic_txt, kws, 0)
+	_check(_c_has(e_logic, "causal", "logic"), "r13 missing links / causal chain maps to 逻辑 logic")
+
+	# ---- 6) one-paragraph structure -> 辩才 (oratory)
+	var struct_txt: String = "In the 14th century, medieval towns faced filthy streets because residents dumped waste into gutters. According to court rolls and civic records, local authorities fined offenders and appointed inspectors. As a result, sanitation improved in wealthier districts, although poorer families still relied on public latrines. Therefore the popular image exaggerates the problem, since towns produced rules and repairs long before modern sewage systems."
+	var e_struct: Array = sc.build(s, content, "askhistorians", sub_id, mode, struct_txt, kws, 0)
+	_check(_c_has(e_struct, "structure", "oratory"), "r13 single-paragraph draft maps to 辩才 oratory structure")
+
+	# ---- 7) ALL CAPS -> 淡定 (composure)
+	var caps_txt: String = "PEOPLE THREW TRASH INTO THE STREETS BECAUSE THE TOWN HAD NO RULES. INSPECTORS FINED THEM AND CLEANED THE GUTTERS."
+	var e_caps: Array = sc.build(s, content, "askhistorians", sub_id, mode, caps_txt, kws, 0)
+	_check(_c_has(e_caps, "tone", "composure"), "r13 ALL CAPS draft maps to 淡定 composure tone")
+
+	# ---- 8) collected clues come first, 2-4 total, no duplicate clue, builder is pure
+	var s_clue: Dictionary = game._default_save()
+	s_clue.rpg.clues["clue_askhistorians_npc"] = true
+	s_clue.rpg.clues["clue_askhistorians_spot"] = true
+	var e_clue_empty: Array = sc.build(s_clue, content, "askhistorians", sub_id, mode, "", kws, 0)
+	_check(e_clue_empty.size() == 3 and _c_count_source(e_clue_empty, "clue") == 2, "r13 2 clues + empty draft -> 3 entries, 2 clue hints first")
+	_check(str(e_clue_empty[0].get("clue_id", "")) == "clue_askhistorians_npc" and str(e_clue_empty[1].get("clue_id", "")) == "clue_askhistorians_spot" and str(e_clue_empty[0].get("clue_title", "")) == "钟楼里的年份刻痕" and str(e_clue_empty[0].get("text", "")) != "", "r13 clue entry keeps id/title/voice_line and case order")
+	var showcase_txt: String = "People in medieval towns threw trash into the streets. People did not care about the smell. People kept dumping waste outside their houses. Later, some people made rules, but people still threw trash everywhere."
+	var e_clue_txt: Array = sc.build(s_clue, content, "askhistorians", sub_id, mode, showcase_txt, kws, 0)
+	_check(e_clue_txt.size() == 4 and _c_count_source(e_clue_txt, "clue") == 2 and _c_count_source(e_clue_txt, "check") >= 1, "r13 2 clues + draft -> 4 entries (clues + live check)")
+	var clue_first: bool = str(e_clue_txt[0].get("source", "")) == "clue" and str(e_clue_txt[1].get("source", "")) == "clue"
+	_check(clue_first, "r13 collected clue hints stay first in the commentary list")
+	var s_three: Dictionary = s_clue.duplicate(true)
+	s_three.rpg.clues["clue_askhistorians_thread"] = true
+	var before_json: String = JSON.stringify(s_three)
+	var e_three: Array = sc.build(s_three, content, "askhistorians", sub_id, mode, showcase_txt, kws, 0)
+	var ids_three: Dictionary = {}
+	for e in e_three:
+		if str(e.get("source", "")) == "clue":
+			ids_three[str(e.get("clue_id", ""))] = true
+	_check(e_three.size() == 4 and ids_three.size() == 3 and _c_count_source(e_three, "check") >= 1, "r13 3 clues each appear once + 1 live check (4 total)")
+	_check(JSON.stringify(s_three) == before_json, "r13 commentary builder never mutates the save")
+
+	# ---- 9) UI: studio renders the strip, highlights new clues once, refreshes live, old UI intact
+	game.save = game._default_save()
+	game.save_path = "res://.cache/r13_commentary_test.json"
+	game.save.rpg.clues["clue_askhistorians_npc"] = true
+	game.save.rpg.clues["clue_askhistorians_spot"] = true
+	game.studio_commentary_clue_seen.clear()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _step()
+	_check(game.current_screen == "studio" and game.studio_commentary_root != null and game.studio_commentary_box != null, "r13 studio builds inner-voice strip")
+	_check(_find_label_exact(game, "内心声音") != null and _find_label_prefix(game, "INNER VOICES") != null, "r13 strip shows 内心声音 / INNER VOICES title")
+	_check(game.studio_commentary_count_lbl != null and game.studio_commentary_count_lbl.text.begins_with("实时点评") and game.studio_commentary_count_lbl.text.contains("线索 2/3"), "r13 count label shows entry count + clue count (%s)" % (game.studio_commentary_count_lbl.text if game.studio_commentary_count_lbl != null else ""))
+	_check(game.studio_commentary_entries.size() >= 2 and game.studio_commentary_entries.size() <= 4 and game.studio_commentary_box.get_child_count() == game.studio_commentary_entries.size(), "r13 strip renders 2-4 cards matching entries")
+	var fresh_ok: bool = game.studio_commentary_entries.size() == 3 and bool(game.studio_commentary_entries[0].get("fresh", false)) and bool(game.studio_commentary_entries[1].get("fresh", false)) and game.studio_commentary_clue_seen.size() == 2
+	_check(fresh_ok, "r13 collected clues are highlighted fresh once on first render")
+	_check(_label_contains(game.screen_host, str(e_clue_empty[0].get("text", ""))) and _label_contains(game.screen_host, "钟楼里的年份刻痕") and _label_contains(game.screen_host, "鸽舍下的旧年鉴"), "r13 rendered cards contain clue hint + clue title")
+	_check(_find_button(game, "Submit 提交评分") != null and _find_button(game, "清空") != null and _find_button(game, "4 步教程") != null and _find_label_prefix(game.screen_host, "评分重点 · RUBRIC") != null, "r13 old studio UI preserved (Submit/清空/4步教程/RUBRIC)")
+	# live update while typing: clues persist but are no longer 'fresh', live check cards appear
+	game.editor_ref.text = showcase_txt
+	game._on_editor_changed()
+	await _step()
+	var live_entries: Array = game.studio_commentary_entries
+	var live_fresh: int = 0
+	for e in live_entries:
+		if bool(e.get("fresh", false)):
+			live_fresh += 1
+	_check(live_entries.size() == 4 and _c_count_source(live_entries, "clue") == 2 and _c_count_source(live_entries, "check") >= 1, "r13 typing refreshes commentary live (2 clues + check = 4)")
+	_check(live_fresh == 0 and game.studio_commentary_clue_seen.size() == 2 and game.studio_commentary_box.get_child_count() == live_entries.size(), "r13 clue highlight is one-time per case; card count tracks entries")
+	_check(_label_contains(game.screen_host, "实时点评") and _label_contains(game.screen_host, str(live_entries[2].get("text", ""))), "r13 refreshed check remark is rendered in the strip")
+	# typing a different weak draft changes the live remarks (dates + word_count)
+	game.editor_ref.text = low_hist
+	game._on_editor_changed()
+	await _step()
+	_check(game.studio_commentary_entries.size() >= 2 and game.studio_commentary_entries.size() <= 4 and _c_has(game.studio_commentary_entries, "causal", "logic") and _c_has(game.studio_commentary_entries, "word_count", "empathy"), "r13 live update reacts to weak draft (链接->逻辑 + 字数->共情)")
+	# 清空 -> onboarding tips + clues still present
+	await _press_prefix("清空", "r13 清空")
+	await _step()
+	_check(game.studio_text == "" and game.studio_commentary_entries.size() == 3 and _c_count_source(game.studio_commentary_entries, "clue") == 2 and _c_count_source(game.studio_commentary_entries, "tip") == 1, "r13 清空 returns to 3 entries (2 clues + 1 onboarding tip)")
+	# demo fill still works and the grader still scores it on its own unchanged rubric
+	game._demo_fill_text()
+	await _step()
+	var demo_text: String = game.editor_ref.text if game.editor_ref != null else ""
+	var ctx: Dictionary = {"keywords": kws, "title": "", "mode": game.studio_mode}
+	var g_demo: Dictionary = gr.grade(sub_id, game.studio_mode, demo_text, ctx)
+	var g_demo2: Dictionary = gr.grade(sub_id, game.studio_mode, demo_text, ctx)
+	_check(demo_text != "" and game.studio_commentary_entries.size() >= 2 and game.studio_commentary_entries.size() <= 4, "r13 demo fill still populates the editor + 2-4 live remarks")
+	_check(JSON.stringify(g_demo.get("checks", [])) == JSON.stringify(g_demo2.get("checks", [])) and g_demo.get("checks", []).size() > 0, "r13 commentary never feeds back into grader checks")
+	_check(int(g_demo.get("score", 0)) >= 75 and _find_button(game, "Submit 提交评分") != null, "r13 demo grade still passes with unchanged grading and Submit remains")
+
+	# ---- 10) restore state
+	game.save = keep_save
+	game.save_path = keep_path
+	game.studio_commentary_clue_seen.clear()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	var tmp_abs: String = ProjectSettings.globalize_path("res://.cache/r13_commentary_test.json")
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp_abs), "r13 state restored (adventure, no overlay, temp save removed)")
+	print("[smoke] ---- R13 done ----")
 
 
 func _find_label_prefix(node: Node, prefix: String) -> Label:

@@ -345,6 +345,56 @@ func _initialize() -> void:
 			_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0, "closing plate-opened panel restores clean HUD")
 	_check(not bool(game.crpg_world.input_locked) and game.crpg_world.nameplates_enabled, "world restored after plate-opened character panel")
 
+	# ============ 14. R13 studio inner voices: full-width strip fits 1440x860, live refresh, real 清空 click
+	for cid in ["clue_askhistorians_npc", "clue_askhistorians_spot", "clue_askhistorians_thread"]:
+		game.save.rpg.clues.erase(cid)
+	game.save.rpg.clues["clue_askhistorians_npc"] = true
+	game.save.rpg.clues["clue_askhistorians_thread"] = true
+	game.studio_commentary_clue_seen.clear()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _frames(8)
+	_check(game.current_screen == "studio" and game.studio_commentary_root != null and game.studio_commentary_box != null, "R13 studio renders inner-voice strip")
+	var strip_rect: Rect2 = game.studio_commentary_root.get_global_rect()
+	print("[e2e] R13 voice strip rect=", strip_rect, " viewport=", root.get_visible_rect().size)
+	_check(strip_rect.position.y >= 64.0 and strip_rect.end.x <= 1440.0 and strip_rect.end.y <= 860.0 and strip_rect.size.x >= 1200.0 and strip_rect.size.y >= 54.0 and strip_rect.size.y <= 140.0, "R13 voice strip fits 1440x860 below header (full width, compact height)")
+	_check(_find_label(game.screen_host, "内心声音") != null and _find_label_prefix(game.screen_host, "INNER VOICES") != null, "R13 strip shows 内心声音 title")
+	_check(game.studio_commentary_entries.size() == 3 and game.studio_commentary_box.get_child_count() == 3, "R13 empty draft + 2 clues renders 3 cards")
+	_check(bool(game.studio_commentary_entries[0].get("fresh", false)) and bool(game.studio_commentary_entries[1].get("fresh", false)) and game.studio_commentary_clue_seen.size() == 2, "R13 two clue cards highlighted fresh once")
+	_check(_find_label_prefix(game.screen_host, "✦ 新线索 · 「钟楼里的年份刻痕」") != null, "R13 fresh clue card shows 新线索 + title")
+	var cards_fit: bool = true
+	for c in game.studio_commentary_box.get_children():
+		if c is Control:
+			var cr: Rect2 = c.get_global_rect()
+			if cr.position.x < strip_rect.position.x - 1.0 or cr.end.x > strip_rect.end.x + 1.0 or cr.position.y < strip_rect.position.y - 1.0 or cr.end.y > strip_rect.end.y + 1.0:
+				cards_fit = false
+	_check(cards_fit, "R13 all voice cards sit inside the strip (no overflow)")
+	_check(_find_button(game, "Submit 提交评分") != null and _find_button(game, "4 步教程") != null and _find_label_prefix(game.screen_host, "评分重点 · RUBRIC") != null, "R13 old studio controls preserved (Submit / 4步教程 / RUBRIC)")
+	var showcase_txt: String = "People in medieval towns threw trash into the streets. People did not care about the smell. People kept dumping waste outside their houses. Later, some people made rules, but people still threw trash everywhere."
+	game.editor_ref.text = showcase_txt
+	game._on_editor_changed()
+	await _frames(5)
+	_check(game.studio_commentary_entries.size() == 4 and game.studio_commentary_box.get_child_count() == 4, "R13 typing live-updates strip to 4 cards")
+	var any_fresh: bool = false
+	for e in game.studio_commentary_entries:
+		if bool(e.get("fresh", false)):
+			any_fresh = true
+	_check(not any_fresh and game.studio_commentary_clue_seen.size() == 2, "R13 clue highlight does not repeat on live refresh")
+	_check(_find_label(game.screen_host, "实时点评") != null and _find_label(game.screen_host, "共情") != null and _find_label(game.screen_host, "辩才") != null, "R13 live check cards show 实时点评 + 共情/辩才 voices")
+	var clear_b: Button = _find_button(game, "清空")
+	_check(clear_b != null, "R13 清空 button present in studio")
+	if clear_b != null:
+		var clear_rect: Rect2 = clear_b.get_global_rect()
+		print("[e2e] R13 clear btn rect=", clear_rect)
+		_check(clear_rect.end.y <= 860.0 and clear_rect.position.y >= 64.0 and clear_rect.size.x > 20.0, "R13 清空 button visible inside 1440x860")
+		await _click_control(clear_b)
+		await _frames(6)
+	_check(game.studio_text == "" and game.studio_commentary_entries.size() == 3 and _find_label_prefix(game.screen_host, "新线索") == null, "R13 real 清空 click resets editor + commentary to 3 cards (no repeat highlight)")
+	_check(_find_label_prefix(game, "先写明年代与出处") != null or _find_label(game.screen_host, "考据") != null, "R13 clue hints persist after clearing the draft")
+	var h_adv2: Button = _find_header_button("冒险")
+	await _click_control(h_adv2)
+	await _frames(6)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R13 header 冒险 returns to adventure after studio check")
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
 
