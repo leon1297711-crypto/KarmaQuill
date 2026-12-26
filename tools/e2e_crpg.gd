@@ -76,6 +76,11 @@ func _initialize() -> void:
 	_check(int(game.save.karma) == 1, "first meet reward karma == 1 (got %d)" % int(game.save.karma))
 	var dlg_rect: Rect2 = game.crpg_dialog.get_global_rect()
 	print("[e2e] dialogue rect=", dlg_rect)
+	_check(game.crpg_portrait_frame != null and game.crpg_dialog.is_ancestor_of(game.crpg_portrait_frame), "v4 portrait frame embedded in dialogue")
+	_check(game.crpg_portrait_rig != null and game.crpg_portrait_rig.is_visible_in_tree(), "live painted portrait rig visible in dialogue")
+	_check(game.crpg_voice_column != null and game.crpg_voice_column.get_voice_count() == 6, "v4 inner voice column shows 6 voices")
+	_check(game.crpg_voice_column.get_active_ids() == ["evidence", "logic"], "available historian highlights 考据+逻辑 (got %s)" % str(game.crpg_voice_column.get_active_ids()))
+	_check(not game.crpg_world.nameplates_enabled, "world nameplates hidden while dialogue open")
 
 	# clicking inside dialogue body must NOT walk the player / close dialogue
 	var p_pre: Vector2 = w.get_player_xz()
@@ -122,10 +127,14 @@ func _initialize() -> void:
 	_check(bool(game.save.crpg.claimed.get("0", false)), "quest claimed saved")
 	_check(int(game.save.karma) == k1 + 15 and int(game.save.coins) == c1 + 8 and int(game.save.xp) == x1 + 25, "claim reward +15/+8/+25 (got +%d/+%d/+%d)" % [int(game.save.karma) - k1, int(game.save.coins) - c1, int(game.save.xp) - x1])
 	_check(_find_button(game.crpg_dialog, "再写一版 · 打开写作台") != null, "dialogue refreshed to claimed state")
+	_check(game.crpg_voice_column.get_active_ids() == ["evidence", "composure"], "claimed historian highlights 考据+淡定 (got %s)" % str(game.crpg_voice_column.get_active_ids()))
+	_check(game.crpg_voice_column.get_displayed_line("evidence") == "史实不会替你说话，但会替你作证。", "claimed inner-voice line refreshed (got %s)" % game.crpg_voice_column.get_displayed_line("evidence"))
+	_check(game.crpg_portrait_frame.get_status_text() == "已完成", "portrait frame status pill 已完成 (got %s)" % game.crpg_portrait_frame.get_status_text())
 	var leave_b: Button = _find_button(game.crpg_dialog, "离开")
 	await _click_control(leave_b)
 	await _frames(4)
 	_check(not bool(game.crpg_dialog_open), "离开 closes dialogue")
+	_check(game.crpg_world.nameplates_enabled, "world nameplates restored after 离开")
 
 	# ============ 8. minimap click moves the player
 	w.stop()

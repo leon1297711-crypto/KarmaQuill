@@ -59,6 +59,8 @@ var crpg_dialog_open: bool = false
 var crpg_dialog_npc: String = ""
 var crpg_dialog_box: VBoxContainer = null
 var crpg_portrait_rig = null
+var crpg_portrait_frame: KQPortraitFrame = null
+var crpg_voice_column: KQVoiceColumn = null
 var crpg_plate_lv: Label = null
 var crpg_plate_karma: Label = null
 var crpg_plate_coins: Label = null
@@ -439,6 +441,8 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	crpg_dialog_box = null
 	crpg_dialog = null
 	crpg_portrait_rig = null
+	crpg_portrait_frame = null
+	crpg_voice_column = null
 	crpg_hud_root = null
 	crpg_minimap = null
 	crpg_tooltip = null
@@ -2171,13 +2175,13 @@ func _build_adventure() -> void:
 	# ---------------- dialogue panel (hidden until a scholar cat is clicked)
 	crpg_dialog = KQFiligree.new()
 	crpg_dialog.accent = Color("#f0c27a")
-	crpg_dialog.anchor_left = 0.5
-	crpg_dialog.anchor_right = 0.5
+	crpg_dialog.anchor_left = 0.0
+	crpg_dialog.anchor_right = 1.0
 	crpg_dialog.anchor_top = 1.0
 	crpg_dialog.anchor_bottom = 1.0
-	crpg_dialog.offset_left = -490.0
-	crpg_dialog.offset_right = 490.0
-	crpg_dialog.offset_top = -436.0
+	crpg_dialog.offset_left = 64.0
+	crpg_dialog.offset_right = -64.0
+	crpg_dialog.offset_top = -548.0
 	crpg_dialog.offset_bottom = -100.0
 	var dsb := KQUi.style_flat(Color(0.018, 0.026, 0.044, 0.955), 18, 18.0, 14.0, Color(1, 0.82, 0.52, 0.38), 1)
 	KQUi.shadow(dsb, Color(0, 0, 0, 0.55), 22, Vector2(0, 8))
@@ -2463,12 +2467,45 @@ func _crpg_add_choice(parent: VBoxContainer, text: String, primary: bool, cb: Ca
 	b.pressed.connect(cb)
 	parent.add_child(b)
 
+func _crpg_voice_defs() -> Dictionary:
+	var src: Dictionary = DataStore.rpg_voices()
+	var out: Dictionary = {}
+	for vid in KQUiV4.VOICE_ORDER:
+		var v: Dictionary = {}
+		if src.has(vid) and src[vid] is Dictionary:
+			v = src[vid]
+		out[vid] = {
+			"name": str(v.get("name", KQUiV4.VOICE_NAMES.get(vid, vid))),
+			"en": str(v.get("en", "")),
+			"color": str(v.get("color", KQUiV4.VOICE_COLOR_HEX.get(vid, "#6f8f9a"))),
+		}
+	for vid in src.keys():
+		if out.has(vid) or not (src[vid] is Dictionary):
+			continue
+		var v2: Dictionary = src[vid]
+		out[vid] = {"name": str(v2.get("name", vid)), "color": str(v2.get("color", "#6f8f9a"))}
+	return out
+
+func _crpg_dialogue_status(state: String, ncol: Color) -> Dictionary:
+	match state:
+		"locked":
+			return {"text": "未解锁", "color": Color("#8d897b")}
+		"ready":
+			return {"text": "可领奖励", "color": Color("#ffc857")}
+		"claimed":
+			return {"text": "已完成", "color": Color("#42d9a5")}
+		"active":
+			return {"text": "进行中", "color": Color("#6f8f9a")}
+	return {"text": "可接委托", "color": ncol}
+
 func _crpg_render_dialogue() -> void:
 	if crpg_dialog == null:
 		return
-	# Keep the live-portrait rig alive across re-renders (e.g. 问问写作技巧): detach before clearing.
-	if crpg_portrait_rig != null and is_instance_valid(crpg_portrait_rig) and crpg_portrait_rig.get_parent() != null:
-		crpg_portrait_rig.get_parent().remove_child(crpg_portrait_rig)
+	# R09: the v4 portrait frame (owner of the live SubViewport rig) and the inner-voice column
+	# persist across re-renders (e.g. 问问写作技巧): detach both before clearing the dialogue panel.
+	for keep in [crpg_portrait_frame, crpg_voice_column]:
+		if keep != null and is_instance_valid(keep) and keep.get_parent() != null:
+			keep.get_parent().remove_child(keep)
 	KQUi.clear_children(crpg_dialog)
 	var npc: Dictionary = DataStore.crpg_npc(crpg_dialog_npc)
 	if npc.is_empty():
@@ -2480,56 +2517,77 @@ func _crpg_render_dialogue() -> void:
 	var state: String = _crpg_stage_state(idx)
 	var rec: Dictionary = _stage_rec(idx)
 	var ncol: Color = Color(str(npc.get("color", "#ff8a3d")))
-	var h := KQUi.hbox(16)
+	var h := KQUi.hbox(14)
 	crpg_dialog.add_child(h)
-	# portrait column
-	var pcol := KQUi.vbox(6)
-	pcol.custom_minimum_size.x = 122
-	h.add_child(pcol)
-	# R08: live SubViewport oil-painted portrait of the same scholar cat 3D model.
+
+	# ---------------- left: v4 old-paper PortraitFrame + live oil-painted SubViewport portrait
+	if crpg_portrait_frame == null or not is_instance_valid(crpg_portrait_frame):
+		crpg_portrait_frame = KQPortraitFrame.new()
+		crpg_portrait_frame.name = "DialoguePortraitFrame"
+		crpg_portrait_frame.set_meta("v4_skip_subtree", true)
+	crpg_portrait_frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	crpg_portrait_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if crpg_portrait_rig == null or not is_instance_valid(crpg_portrait_rig):
 		crpg_portrait_rig = KQPortraitRig.new()
 		crpg_portrait_rig.name = "DialoguePortraitRig"
-		crpg_portrait_rig.custom_minimum_size = Vector2(132, 146)
-	var av_p := PanelContainer.new()
-	var av_sb := KQUi.style_flat(Color(ncol.r * 0.22, ncol.g * 0.22, ncol.b * 0.22, 0.88), 24, 3.0, 3.0, Color(ncol.r, ncol.g, ncol.b, 0.85), 2)
-	KQUi.shadow(av_sb, Color(0, 0, 0, 0.42), 10, Vector2(0, 4))
-	av_p.add_theme_stylebox_override("panel", av_sb)
-	av_p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	av_p.add_child(crpg_portrait_rig)
-	pcol.add_child(av_p)
+		crpg_portrait_rig.custom_minimum_size = Vector2(120, 120)
+		crpg_portrait_rig.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		crpg_portrait_rig.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		crpg_portrait_frame.set_portrait_control(crpg_portrait_rig)
+	elif crpg_portrait_rig.get_parent() == null:
+		crpg_portrait_frame.set_portrait_control(crpg_portrait_rig)
+	if crpg_portrait_rig.get_parent() != null:
+		# Keep the scholar's ears / hat clear of the old-paper frame overlay (21px painted border).
+		crpg_portrait_rig.offset_left = 10.0
+		crpg_portrait_rig.offset_right = -10.0
+		crpg_portrait_rig.offset_top = 22.0
+		crpg_portrait_rig.offset_bottom = -4.0
 	crpg_portrait_rig.set_character(str(npc.get("avatar", "npc_historian")), ncol)
-	var live_lbl := KQUi.label("LIVE · 实时油画肖像", 9.0, Color("#d6c6a4"), false, false)
-	live_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pcol.add_child(live_lbl)
-	var gate_pill := KQUi.pill("第 %d 门" % (idx + 1), ncol, Color(ncol.r, ncol.g, ncol.b, 0.16), 11)
-	gate_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pcol.add_child(gate_pill)
-	# right column
-	var rv := KQUi.vbox(6)
+	var status_info: Dictionary = _crpg_dialogue_status(state, ncol)
+	crpg_portrait_frame.setup(
+		str(npc.get("full_name", npc.get("name", ""))),
+		str(status_info.get("text", "")),
+		status_info.get("color", ncol),
+		"LIVE · 实时油画肖像")
+	h.add_child(crpg_portrait_frame)
+
+	# ---------------- middle: stage header + lines + original choices
+	var rv := KQUi.vbox(7)
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	h.add_child(rv)
 	var head := KQUi.hbox(8)
-	head.add_child(KQUi.label(str(npc.get("full_name", npc.get("name", ""))), 20, Color("#ffe4c4"), false, true, true))
+	var gate_pill := KQUi.pill("第 %d 门 · %s" % [idx + 1, str(st.get("name", ""))], ncol, Color(ncol.r, ncol.g, ncol.b, 0.16), 11)
+	gate_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(gate_pill)
 	var title_l := KQUi.label(str(npc.get("title", "")), 12.5, KQUi.C_MUTED, false)
 	title_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(title_l)
-	var np_pill := KQUi.pill(str(st.get("name", "")), ncol, Color(ncol.r, ncol.g, ncol.b, 0.14), 11)
-	np_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(np_pill)
-	var sp := _crpg_state_pill(state)
-	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(sp)
 	head.add_child(KQUi.spacer(true))
 	head.add_child(KQUi.label("ESC 离开", 10.5, KQUi.C_DIM, false))
 	rv.add_child(head)
 	rv.add_child(KQUi.ornament_rule(true, 1.5))
-	var bl := KQUi.label(_crpg_dialogue_text(npc, idx, state, rec), 13.5, Color("#f2e7d6"), true)
-	bl.custom_minimum_size.y = 46
+	var bl := KQUi.label(_crpg_dialogue_text(npc, idx, state, rec), 14.0, Color("#f2e7d6"), true)
+	bl.custom_minimum_size.y = 60
+	bl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(bl)
 	var choices := KQUi.vbox(5)
 	rv.add_child(choices)
 	_crpg_build_choices(choices, npc, idx, state, rec)
+
+	# ---------------- right: six inner voices (data/rpg_content.json → voices + dialog)
+	if crpg_voice_column == null or not is_instance_valid(crpg_voice_column):
+		crpg_voice_column = KQVoiceColumn.new()
+		crpg_voice_column.name = "DialogueVoiceColumn"
+		crpg_voice_column.set_meta("v4_skip_subtree", true)
+	crpg_voice_column.size_flags_horizontal = Control.SIZE_SHRINK_END
+	crpg_voice_column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	crpg_voice_column.setup(_crpg_voice_defs())
+	for item in DataStore.rpg_dialog_voices(crpg_dialog_npc, state):
+		if item is Dictionary:
+			crpg_voice_column.set_line(str(item.get("voice", "")), str(item.get("line", "")), true)
+	h.add_child(crpg_voice_column)
+
 	_v4_reskin(crpg_dialog, "dark")
 
 func _crpg_build_choices(choices: VBoxContainer, npc: Dictionary, idx: int, state: String, _rec: Dictionary) -> void:
@@ -2591,6 +2649,8 @@ func _crpg_open_dialogue(npc_id: String, fresh: bool = true) -> void:
 			_crpg_apply_rewards(int(rw.get("meet_karma", 1)), int(rw.get("meet_coins", 2)), int(rw.get("meet_xp", 5)), "初识 · " + str(npc.get("full_name", npc.get("name", ""))), "第一次和守望者交谈的见面礼。", false)
 	crpg_dialog_open = true
 	crpg_dialog_npc = npc_id
+	if crpg_world != null:
+		crpg_world.set_nameplates_visible(false)
 	if crpg_dialog == null:
 		show_screen("adventure")
 	_crpg_render_dialogue()
@@ -2610,6 +2670,8 @@ func _crpg_close_dialogue() -> void:
 	crpg_dialog_extra = ""
 	if crpg_dialog != null:
 		crpg_dialog.visible = false
+	if crpg_world != null and current_screen == "adventure":
+		crpg_world.set_nameplates_visible(true)
 
 func _crpg_claim_quest(idx: int) -> void:
 	var rec: Dictionary = _stage_rec(idx)

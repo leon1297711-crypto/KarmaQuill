@@ -67,6 +67,20 @@ func _initialize() -> void:
 	_check(game.save.crpg.met.has("npc_historian"), "first meet recorded")
 	_check(int(game.save.karma) == k0 + 1 and int(game.save.coins) == c0 + 2 and int(game.save.xp) == x0 + 5, "first-meet reward +1/+2/+5 (got %d/%d/%d)" % [int(game.save.karma) - k0, int(game.save.coins) - c0, int(game.save.xp) - x0])
 	_check(game.crpg_reward_banner.visible, "reward banner shown")
+	# ---- R09: v4 dialogue HUD (PortraitFrame + live portrait + six inner voices)
+	var ds = game.get_node("/root/DataStore")
+	var vd: Dictionary = ds.rpg_voices()
+	_check(vd.size() == 6, "rpg_content voices == 6 (got %d)" % vd.size())
+	var min_lines: int = 99
+	for vid in vd.keys():
+		min_lines = mini(min_lines, (vd[vid].get("lines", []) as Array).size())
+	_check(min_lines >= 6, "each inner voice has >= 6 lines (min %d)" % min_lines)
+	_check(game.crpg_portrait_frame != null and is_instance_valid(game.crpg_portrait_frame), "v4 dialogue portrait frame present")
+	_check(game.crpg_portrait_rig != null and is_instance_valid(game.crpg_portrait_rig) and bool(game.crpg_portrait_rig.get_debug_info().get("load_ok", false)), "live portrait rig loaded inside portrait frame")
+	_check(game.crpg_portrait_frame.get_status_text() == "可接委托", "portrait frame status pill 可接委托 (got %s)" % game.crpg_portrait_frame.get_status_text())
+	_check(game.crpg_voice_column != null and game.crpg_voice_column.get_voice_count() == 6, "inner voice column shows 6 voices")
+	_check(game.crpg_voice_column.get_active_ids() == ["evidence", "logic"], "historian available highlights 考据+逻辑 (got %s)" % str(game.crpg_voice_column.get_active_ids()))
+	_check(not game.crpg_world.nameplates_enabled, "world nameplates hidden during dialogue")
 	var take_b: Button = _find_button(game.crpg_dialog, "接取委托")
 	_check(take_b != null, "available NPC offers 接取委托")
 	if take_b != null:
@@ -100,6 +114,8 @@ func _initialize() -> void:
 			_check(game.current_screen == "adventure", "claim CTA returns to adventure")
 			_check(bool(game.crpg_dialog_open) and game.crpg_dialog_npc == "npc_historian", "claim CTA opens historian dialogue")
 			_check(game._crpg_stage_state(0) == "ready", "stage 0 ready at NPC")
+		_check(game.crpg_portrait_frame.get_status_text() == "可领奖励", "portrait frame status pill 可领奖励 (got %s)" % game.crpg_portrait_frame.get_status_text())
+		_check(game.crpg_voice_column.get_displayed_line("evidence") == "出处齐了，这封回信经得起翻检。", "ready state swaps inner-voice lines (got %s)" % game.crpg_voice_column.get_displayed_line("evidence"))
 
 	# ---- claim quest reward
 	var k1: int = int(game.save.karma)
@@ -119,6 +135,7 @@ func _initialize() -> void:
 			leave_b.pressed.emit()
 			await _step()
 			_check(not bool(game.crpg_dialog_open), "离开 closes dialogue")
+			_check(game.crpg_world.nameplates_enabled, "world nameplates restored after dialogue closes")
 
 	# ---- pickup & idempotency
 	var k2: int = int(game.save.karma)
@@ -142,6 +159,8 @@ func _initialize() -> void:
 	await _step()
 	if game._crpg_stage_state(3) == "locked":
 		_check(_find_button(game.crpg_dialog, "先去写作台练手") != null, "locked NPC offers practice detour")
+		_check(game.crpg_voice_column.get_active_ids() == ["empathy", "composure"], "locked teacher highlights 共情+淡定 (got %s)" % str(game.crpg_voice_column.get_active_ids()))
+		_check(game.crpg_portrait_frame.get_status_text() == "未解锁", "portrait frame status pill 未解锁")
 	game._crpg_close_dialogue()
 	await _step()
 

@@ -7,6 +7,7 @@ var real_items: Array = []
 var real_meta: Dictionary = {}
 var subs: Dictionary = {}
 var crpg: Dictionary = {}
+var rpg_content: Dictionary = {}
 var sub_order: Array = ["askhistorians", "neutralpolitics", "amitheasshole", "explainlikeimfive", "historymemes"]
 var load_error: String = ""
 
@@ -47,6 +48,32 @@ func load_all() -> void:
 		else:
 			load_error = "Invalid crpg_data.json"
 			push_error(load_error)
+	var rcp := "res://data/rpg_content.json"
+	if FileAccess.file_exists(rcp):
+		var rct := FileAccess.get_file_as_string(rcp)
+		var rcj = JSON.parse_string(rct)
+		if typeof(rcj) == TYPE_DICTIONARY:
+			rpg_content = rcj
+		else:
+			load_error = "Invalid rpg_content.json"
+			push_error(load_error)
+
+# ---------------------------------------------------------------- v4 RPG content (R09: voices + dialog lines)
+func rpg_voices() -> Dictionary:
+	return rpg_content.get("voices", {})
+
+func rpg_voice(vid: String) -> Dictionary:
+	return rpg_voices().get(vid, {})
+
+## Lines for the inner-voice column during a scholar dialogue: state = available/active/locked/ready/claimed.
+func rpg_dialog_voices(npc_id: String, state: String) -> Array:
+	var dlg: Dictionary = rpg_content.get("dialog", {})
+	var per: Dictionary = dlg.get(npc_id, {})
+	if per.has(state) and per[state] is Array:
+		return per[state]
+	if per.has("available") and per["available"] is Array:
+		return per["available"]
+	return []
 
 func crpg_npcs() -> Array:
 	return crpg.get("npcs", [])

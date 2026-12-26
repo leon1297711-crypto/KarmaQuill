@@ -81,6 +81,7 @@ var _light_warm: OmniLight3D = null
 var _scholars_scene: PackedScene = null
 var nameplate_layer: CanvasLayer = null
 var nameplate_root: Control = null
+var nameplates_enabled: bool = true
 
 func _ready() -> void:
 	set_process(true)
@@ -94,6 +95,7 @@ func enter(scene: Node, cam: Camera3D) -> void:
 		_build_all()
 	active = true
 	visible = true
+	nameplates_enabled = true
 	if nameplate_root != null:
 		nameplate_root.visible = true
 	has_target = false
@@ -113,6 +115,11 @@ func exit() -> void:
 		nameplate_root.visible = false
 	_clear_hover()
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+func set_nameplates_visible(v: bool) -> void:
+	nameplates_enabled = v
+	if nameplate_root != null:
+		nameplate_root.visible = v and active and visible
 
 func is_built() -> bool:
 	return _built
@@ -773,7 +780,7 @@ func _build_nameplate_layer() -> void:
 func _process_ui_labels() -> void:
 	if nameplate_root == null:
 		return
-	if not active or not visible or camera == null or not is_instance_valid(camera):
+	if not active or not visible or camera == null or not is_instance_valid(camera) or not nameplates_enabled:
 		nameplate_root.visible = false
 		return
 	nameplate_root.visible = true

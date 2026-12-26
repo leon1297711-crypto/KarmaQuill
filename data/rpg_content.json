@@ -1,0 +1,212 @@
+{
+  "meta": {
+    "version": "4.0-draft-r09",
+    "title": "内心声音与对话台词",
+    "note": "R09 最小内容：voices（6 个内心声音台词池，各 7 句）+ dialog（5 位学者猫按状态的对话高亮台词）。R10 在本文件继续扩充 clues / thoughts / shop_items / reputation 等字段。",
+    "updated": "2026-12-26"
+  },
+  "voices": {
+    "evidence": {
+      "name": "考据",
+      "en": "EVIDENCE",
+      "color": "#6f8f9a",
+      "attribute": "intellect",
+      "lines": [
+        "年份、地方、出处，一个都别漏。",
+        "没有出处的断言，只是漂亮的猜测。",
+        "先分清事实与后来人的转述。",
+        "细节越具体，你的论证越站得住。",
+        "别让情绪替你改写已经发生的事。",
+        "把时间线摆直，因果自然显形。",
+        "一条可靠的证据，胜过十句口号。"
+      ]
+    },
+    "logic": {
+      "name": "逻辑",
+      "en": "LOGIC",
+      "color": "#b78445",
+      "attribute": "intellect",
+      "lines": [
+        "结论先行，理由排队跟上。",
+        "这两步之间，缺了一座桥。",
+        "先问「所以呢」，再问「为什么」。",
+        "把反例也放进天平里称一称。",
+        "概念一含糊，争论就会打滑。",
+        "别把相关，错认成因果。",
+        "拆开来看，问题没那么吓人。"
+      ]
+    },
+    "rhetoric": {
+      "name": "修辞",
+      "en": "RHETORIC",
+      "color": "#9e3b2f",
+      "attribute": "psyche",
+      "lines": [
+        "同一个意思，换一种说法就有体温。",
+        "形容词太多，动词就没了力气。",
+        "短句落下，像鼓点一样清楚。",
+        "别重复同一个词，换个角度说。",
+        "比喻要贴切，不要只图好听。",
+        "一段话，只留一个最亮的词。",
+        "句子太长，读者会先走神。"
+      ]
+    },
+    "empathy": {
+      "name": "共情",
+      "en": "EMPATHY",
+      "color": "#42d9a5",
+      "attribute": "psyche",
+      "lines": [
+        "先听听提问的人，究竟在怕什么。",
+        "把脚放进对方的旧鞋里走两步。",
+        "他需要的不是判决，是被理解。",
+        "语气放软一点，道理才进得去。",
+        "别急着反驳，先复述他的难处。",
+        "回应那个问题，而不只是回应情绪。",
+        "五岁小孩听不懂术语，但懂关心。"
+      ]
+    },
+    "oratory": {
+      "name": "辩才",
+      "en": "ORATORY",
+      "color": "#ff8a3d",
+      "attribute": "expression",
+      "lines": [
+        "把主张说响亮，也把退路留好。",
+        "开头要抓人，结尾要落地。",
+        "承认对方合理之处，再亮你的剑。",
+        "一段一个意思，别让人绕晕。",
+        "用一句干净的话，收住整段论证。",
+        "站上台之前，先想好你要谁点头。",
+        "观点要锋利，姿态要从容。"
+      ]
+    },
+    "composure": {
+      "name": "淡定",
+      "en": "COMPOSURE",
+      "color": "#e6d8b8",
+      "attribute": "composure",
+      "lines": [
+        "深呼吸。字可以慢慢写。",
+        "被激怒时写下的句子，通常要重写。",
+        "全大写不会让你更有道理。",
+        "先别急着下结论，让子弹飞一会儿。",
+        "语速放慢，破绽就少了。",
+        "承认不确定，也是一种力量。",
+        "把事情做完，比把事情写满重要。"
+      ]
+    }
+  },
+  "dialog": {
+    "npc_historian": {
+      "available": [
+        { "voice": "evidence", "line": "先给出年份与出处，再谈你的判断。" },
+        { "voice": "logic", "line": "从史实到结论，那一步要写明白。" }
+      ],
+      "active": [
+        { "voice": "evidence", "line": "把年代补上，你的论点就立住了。" },
+        { "voice": "logic", "line": "结论有了，证据链还缺一环。" }
+      ],
+      "locked": [
+        { "voice": "evidence", "line": "这道历史门还欠一点火候，别急。" },
+        { "voice": "composure", "line": "先把别的门敲开，史官等你回来。" }
+      ],
+      "ready": [
+        { "voice": "evidence", "line": "出处齐了，这封回信经得起翻检。" },
+        { "voice": "logic", "line": "因果站得住，史官自然给你盖章。" }
+      ],
+      "claimed": [
+        { "voice": "evidence", "line": "史实不会替你说话，但会替你作证。" },
+        { "voice": "composure", "line": "写完一封信，胜过空谈十次。" }
+      ]
+    },
+    "npc_mod": {
+      "available": [
+        { "voice": "oratory", "line": "先把立场说清，再给两边留台阶。" },
+        { "voice": "logic", "line": "情绪退半步，证据往前站。" }
+      ],
+      "active": [
+        { "voice": "composure", "line": "别被对方的音量带跑，稳住。" },
+        { "voice": "oratory", "line": "承认对方一半，再说服另一半。" }
+      ],
+      "locked": [
+        { "voice": "composure", "line": "门还没开，先回去多写几篇。" },
+        { "voice": "oratory", "line": "好辩手不急着上台，先攒底气。" }
+      ],
+      "ready": [
+        { "voice": "oratory", "line": "这一辩漂亮，收尾干净利落。" },
+        { "voice": "composure", "line": "打赢了也别得意，去领你的奖励。" }
+      ],
+      "claimed": [
+        { "voice": "logic", "line": "下一次争论，先拆前提再亮观点。" },
+        { "voice": "oratory", "line": "立场可以硬，措辞记得体面。" }
+      ]
+    },
+    "npc_everyday": {
+      "available": [
+        { "voice": "empathy", "line": "先弄清发生了什么，再谈过不过分。" },
+        { "voice": "composure", "line": "别急着骂人，也别急着和稀泥。" }
+      ],
+      "active": [
+        { "voice": "empathy", "line": "先回应感受，再说清边界。" },
+        { "voice": "logic", "line": "事实、边界、结论，一样都别少。" }
+      ],
+      "locked": [
+        { "voice": "composure", "line": "书记官正忙，稍后再来拍桌子。" },
+        { "voice": "empathy", "line": "别憋气，门开了再好好说理。" }
+      ],
+      "ready": [
+        { "voice": "empathy", "line": "这一判有分寸，既讲情也讲理。" },
+        { "voice": "oratory", "line": "理由写清了，裁决才站得住。" }
+      ],
+      "claimed": [
+        { "voice": "composure", "line": "判完了就放下，下一桩案子还等着。" },
+        { "voice": "empathy", "line": "别忘了，被评判的人也会疼。" }
+      ]
+    },
+    "npc_teacher": {
+      "available": [
+        { "voice": "empathy", "line": "想想五岁小孩，哪里会听不懂？" },
+        { "voice": "rhetoric", "line": "把术语收起来，换个生活里的比喻。" }
+      ],
+      "active": [
+        { "voice": "empathy", "line": "想象小孩眨着眼问你「然后呢」。" },
+        { "voice": "rhetoric", "line": "一个比喻讲清一件事，就够了。" }
+      ],
+      "locked": [
+        { "voice": "empathy", "line": "别灰心，老师的大门很快就开。" },
+        { "voice": "composure", "line": "先去练手，攒够 Karma 再来。" }
+      ],
+      "ready": [
+        { "voice": "empathy", "line": "讲明白了，奖励就是最好的小红花。" },
+        { "voice": "oratory", "line": "能把难题讲简单，才算真懂了。" }
+      ],
+      "claimed": [
+        { "voice": "rhetoric", "line": "慢一点讲，别让聪明绊住脚。" },
+        { "voice": "logic", "line": "先举例，再总结，顺序别反了。" }
+      ]
+    },
+    "npc_memeuser": {
+      "available": [
+        { "voice": "rhetoric", "line": "先把史实摆正，再抖你的包袱。" },
+        { "voice": "evidence", "line": "梗会过时，时间地点人物不会。" }
+      ],
+      "active": [
+        { "voice": "evidence", "line": "别为了好笑，把年代写错了。" },
+        { "voice": "rhetoric", "line": "反差越准，笑点才越响。" }
+      ],
+      "locked": [
+        { "voice": "composure", "line": "宝箱锁着呢，先去别处攒点本事。" },
+        { "voice": "oratory", "line": "好戏压轴，别急着掀幕布。" }
+      ],
+      "ready": [
+        { "voice": "rhetoric", "line": "这个包袱响得漂亮，赏你的。" },
+        { "voice": "empathy", "line": "笑完了，也记得把史实说圆。" }
+      ],
+      "claimed": [
+        { "voice": "logic", "line": "下一次，让笑点落在逻辑的拐弯处。" },
+        { "voice": "evidence", "line": "先查两遍，再讲笑话。" }
+      ]
+    }
+  }
+}
