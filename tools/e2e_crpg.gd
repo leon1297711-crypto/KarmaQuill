@@ -782,6 +782,98 @@ func _initialize() -> void:
 	game.save_path = prev_path16
 	_check(not game.casebook_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled and not FileAccess.file_exists(tmp16_abs), "R16 casebook closed, world restored, temp save removed")
 
+	# ============ 18. R17 stationery shop (real clicks: open, equip, buy, equip, unequip, switch, close)
+	print("[e2e] ---- R17 stationery shop / 4 slots / buy + equip ----")
+	var ds17 = game.get_node("/root/DataStore")
+	var rules17: Dictionary = ds17.rpg_rules()
+	var prev_path17: String = game.save_path
+	game.save_path = "res://.cache/e2e_r17_save.json"
+	var tmp17_abs: String = ProjectSettings.globalize_path("res://.cache/e2e_r17_save.json")
+	if FileAccess.file_exists(tmp17_abs):
+		DirAccess.remove_absolute(tmp17_abs)
+	var s17: Dictionary = game._default_save()
+	s17["karma"] = 500
+	s17["coins"] = 100
+	s17["inspiration"] = 2
+	s17["xp"] = 0
+	s17["last_day"] = ""
+	s17["badges"] = ["first_reply", "historian", "diplomat", "karma100"]
+	s17["mastered_questions"] = []
+	s17["read_posts"] = []
+	s17["question_progress"] = {}
+	s17["crpg"] = {"met": ["npc_historian"], "claimed": {"1": true}, "pages": {}}
+	s17["rpg"] = RpgSystem.default_rpg(rules17)
+	s17["rpg"]["level"] = 3
+	s17["rpg"]["xp"] = RpgSystem.total_xp_to_level(3, rules17)
+	s17["rpg"]["rewards_claimed_level"] = 3
+	s17["rpg"]["skill_points"] = 0
+	s17["rpg"]["attr_points"] = 0
+	s17["rpg"]["thoughts_unlocked"] = []
+	s17["rpg"]["thoughts_equipped"] = []
+	s17["rpg"]["stationery_owned"] = ["nib_brass", "nib_wolf", "ink_archive_waterproof", "paper_archive_grid", "paper_old_blotter", "lamp_kerosene"]
+	s17["rpg"]["stationery_equipped"] = {"nib": "nib_brass", "ink": "ink_archive_waterproof", "paper": "paper_archive_grid", "lamp": "lamp_kerosene"}
+	game.save = s17
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _frames(10)
+	_check(game.crpg_btn_shop != null and is_instance_valid(game.crpg_btn_shop), "R17 adventure HUD action bar has 书报亭 button")
+	# 18a. real click HUD 书报亭 -> shop panel
+	await _click_control(game.crpg_btn_shop)
+	await _frames(8)
+	_check(game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.shop_panel_paper != null and str(game.shop_panel_paper.name) == "ShopPaper", "R17 clicking HUD 书报亭 opens shop paper panel")
+	_check(bool(game.crpg_world.input_locked) and not bool(game.crpg_world.nameplates_enabled), "R17 shop locks world input + hides nameplates")
+	var vs17: Vector2 = game.get_viewport().get_visible_rect().size
+	var pr17: Rect2 = game.shop_panel_paper.get_global_rect()
+	_check(pr17.size.x >= 1100.0 and pr17.position.x >= -0.5 and pr17.position.y >= 60.0 and pr17.end.x <= vs17.x + 0.5 and pr17.end.y <= vs17.y + 0.5, "R17 shop paper fits 1440x860 below header (rect=%s)" % str(pr17))
+	_check(game.shop_slot_cards.size() == 4 and game.shop_item_widgets.size() == 12, "R17 shop shows 4 slot cards + 12 item cards")
+	_check(str(game.shop_pills["coins"].text) == "墨币 100" and str(game.shop_pills["owned"].text) == "已购 6/12" and str(game.shop_pills["equipped"].text) == "已装备 4/4" and str(game.shop_pills["slots"].text) == "槽位 4/4" and str(game.shop_pills["level"].text) == "等级 Lv.3", "R17 shop pills show 墨币 100 / 已购 6/12 / 已装备 4/4 / 槽位 4/4 / 等级 Lv.3")
+	_check(str(game.shop_item_widgets["nib_brass"].state) == "equipped" and str(game.shop_item_widgets["nib_wolf"].state) == "owned" and str(game.shop_item_widgets["nib_quill_old"].state) == "buyable" and str(game.shop_item_widgets["ink_ember"].state) == "coins_low", "R17 shop shows 已装备 / 已拥有 / 可购买 / 墨币不足 state cards")
+	# 18b. real click 装备 on owned nib_wolf -> replaces nib_brass
+	await _click_control(game.shop_item_widgets["nib_wolf"].btn)
+	await _frames(8)
+	_check(str(game.save.rpg.stationery_equipped["nib"]) == "nib_wolf" and str(game.shop_item_widgets["nib_wolf"].state) == "equipped" and str(game.shop_item_widgets["nib_brass"].state) == "owned", "R17 click 装备 on 狼毫小楷 equips it; 黄铜蘸水笔 returns to 已拥有")
+	_check(str(game.shop_slot_cards["nib"].name_lbl.text).contains("狼毫小楷") and str(game.shop_summary_lbl.text).contains("辩才检定 +1") and not str(game.shop_summary_lbl.text).contains("修辞检定 +1"), "R17 nib slot strip + active summary switch to 狼毫小楷 / 辩才检定 +1")
+	_check(game.toast_label.visible and game.toast_label.text.contains("已装备文具「狼毫小楷」") and game.toast_label.text.contains("辩才检定 +1"), "R17 equip toast shows 已装备文具「狼毫小楷」 + 辩才检定 +1")
+	# 18c. real click 购买 on 午夜蓝墨 (70) -> coins 30; then 装备 it
+	await _click_control(game.shop_item_widgets["ink_midnight"].btn)
+	await _frames(8)
+	_check(int(game.save.coins) == 30 and (game.save.rpg.stationery_owned as Array).has("ink_midnight") and str(game.shop_item_widgets["ink_midnight"].state) == "owned", "R17 click 购买 on 午夜蓝墨: coins 100 -> 30, card becomes 已拥有")
+	_check(str(game.shop_pills["coins"].text) == "墨币 30" and str(game.shop_pills["owned"].text) == "已购 7/12" and str(game.shop_item_widgets["nib_quill_old"].state) == "coins_low", "R17 pills refresh (墨币 30 / 已购 7/12) and 100-coin 旧鹅毛笔 flips to 墨币不足")
+	_check(game.toast_label.text.contains("已购买文具「午夜蓝墨」") and game.toast_label.text.contains("-70"), "R17 buy toast 已购买文具「午夜蓝墨」 -70")
+	await _click_control(game.shop_item_widgets["ink_midnight"].btn)
+	await _frames(8)
+	_check(str(game.save.rpg.stationery_equipped["ink"]) == "ink_midnight" and str(game.shop_item_widgets["ink_midnight"].state) == "equipped" and str(game.shop_item_widgets["ink_archive_waterproof"].state) == "owned", "R17 click 装备 on 午夜蓝墨 equips it; 防水档案墨 returns to 已拥有")
+	_check(str(game.shop_summary_lbl.text).contains("逻辑检定 +1") and not str(game.shop_summary_lbl.text).contains("墨币奖励 +15%"), "R17 active summary after 午夜蓝墨: 逻辑检定 +1 replaces 墨币奖励 +15%")
+	var disk17: Dictionary = {}
+	if FileAccess.file_exists(tmp17_abs):
+		var parsed17 = JSON.parse_string(FileAccess.get_file_as_string(tmp17_abs))
+		if typeof(parsed17) == TYPE_DICTIONARY:
+			disk17 = parsed17
+	_check(int(disk17.get("coins", -1)) == 30 and str((((disk17.get("rpg", {}) as Dictionary).get("stationery_equipped", {}) as Dictionary)).get("ink", "")) == "ink_midnight", "R17 buy + equip persisted to disk (coins 30, equipped.ink ink_midnight)")
+	# 18d. real click 卸下 on ink_midnight
+	await _click_control(game.shop_item_widgets["ink_midnight"].btn)
+	await _frames(8)
+	_check(str(game.save.rpg.stationery_equipped["ink"]) == "" and str(game.shop_item_widgets["ink_midnight"].state) == "owned" and str(game.shop_slot_cards["ink"].name_lbl.text).contains("空槽"), "R17 click 卸下 empties ink slot and card returns to 已拥有")
+	_check(game.toast_label.text.contains("已卸下文具「午夜蓝墨」") and game.toast_label.text.contains("墨槽空出"), "R17 unequip toast 已卸下文具「午夜蓝墨」 墨槽空出")
+	# 18e. real click footer 角色面板 → then footer 书报亭 · 文具 4/4 back to shop
+	await _click_control(game.shop_char_btn)
+	await _frames(8)
+	_check(game.char_panel_open and not game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.char_panel_paper != null, "R17 click 角色面板 → switches to character panel")
+	var char_shop17: Button = _find_button(game.overlay_host, "书报亭")
+	_check(char_shop17 != null and str(char_shop17.text).contains("3/4"), "R17 character panel footer shows 书报亭 · 文具 3/4 after unequip (got %s)" % (str(char_shop17.text) if char_shop17 != null else "null"))
+	await _click_control(char_shop17)
+	await _frames(8)
+	_check(game.shop_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 1 and game.shop_item_widgets.size() == 12, "R17 click character panel 书报亭 · 文具 returns to shop")
+	# 18f. real click 关闭 -> clean close
+	await _click_control(game.shop_close_btn)
+	await _frames(8)
+	if FileAccess.file_exists(tmp17_abs):
+		DirAccess.remove_absolute(tmp17_abs)
+	game.save_path = prev_path17
+	_check(not game.shop_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled and not FileAccess.file_exists(tmp17_abs), "R17 shop closed cleanly, world restored, temp save removed")
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
 

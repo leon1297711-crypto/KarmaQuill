@@ -1089,6 +1089,234 @@ static func stationery_equipped_item(save: Dictionary, slot: String, content: Di
 	var iid: String = str(eq.get(slot, ""))
 	return shop_item_def(iid, content) if iid != "" else {}
 
+# ============================================================ R17 stationery / shop UI helpers
+static func stationery_slot_labels(rules: Dictionary = {}) -> Dictionary:
+	var st: Dictionary = _as_dict(_as_dict(rules.get("slots", {})).get("stationery", {}))
+	var labels: Dictionary = _as_dict(st.get("labels", {}))
+	var fallback: Dictionary = {"nib": "笔", "ink": "墨", "paper": "纸", "lamp": "灯"}
+	var out: Dictionary = {}
+	for slot in _slot_order(rules):
+		var s: String = str(slot)
+		out[s] = str(labels.get(s, fallback.get(s, s)))
+	return out
+
+static func stationery_slot_unlock_level(slot: String, rules: Dictionary = {}) -> int:
+	var st: Dictionary = _as_dict(_as_dict(rules.get("slots", {})).get("stationery", {}))
+	var map: Dictionary = _as_dict(st.get("unlock_by_level", {"1": ["nib"], "2": ["nib", "ink"], "3": ["nib", "ink", "paper", "lamp"]}))
+	var best: int = 99
+	for k in map.keys():
+		if _as_array(map[k]).has(slot):
+			best = mini(best, maxi(1, _to_int(k, 99)))
+	return best if best < 99 else 1
+
+static func stationery_items_for_slot(slot: String, content: Dictionary = {}) -> Array:
+	var out: Array = []
+	for item in _as_array(content.get("shop_items", [])):
+		if typeof(item) == TYPE_DICTIONARY and str(item.get("slot", "")) == slot:
+			out.append(item)
+	return out
+
+## R17: repair stationery progress (legacy saves without owned/equipped fields, dedupe, invalid equipped refs).
+static func normalize_stationery_progress(save: Dictionary, rules: Dictionary = {}, content: Dictionary = {}) -> Dictionary:
+	ensure_rpg(save, rules, content)
+	var rp: Dictionary = save["rpg"]
+	var owned_clean: Array = []
+	for v in _as_array(rp.get("stationery_owned", [])):
+		var iid: String = str(v).strip_edges()
+		if iid != "" and not owned_clean.has(iid):
+			owned_clean.append(iid)
+	rp["stationery_owned"] = owned_clean
+	var eq: Dictionary = _as_dict(rp.get("stationery_equipped", {}))
+	for slot in _slot_order(rules):
+		if not eq.has(str(slot)):
+			eq[str(slot)] = ""
+	for slot_k in eq.keys():
+		var s: String = str(slot_k)
+		var eq_id: String = str(eq.get(slot_k, ""))
+		if eq_id == "":
+			continue
+		if not owned_clean.has(eq_id):
+			eq[slot_k] = ""
+			continue
+		if not content.is_empty():
+			var idef: Dictionary = shop_item_def(eq_id, content)
+			if idef.is_empty() or str(idef.get("slot", "")) != s:
+				eq[slot_k] = ""
+	rp["stationery_equipped"] = eq
+	return save
+
+## R17: UI state for one shop item (equipped / owned / slot locked / coins low / buyable).
+static func stationery_item_state(save: Dictionary, item_id: String, rules: Dictionary = {}, content: Dictionary = {}) -> Dictionary:
+	ensure_rpg(save, rules, content)
+	var item: Dictionary = shop_item_def(item_id, content)
+	if item.is_empty():
+		return {"ok": false, "reason": "not_found", "item_id": item_id}
+	var rpg: Dictionary = save["rpg"]
+	var slot: String = str(item.get("slot", ""))
+	var owned: bool = _as_array(rpg.get("stationery_owned", [])).has(item_id)
+	var equipped_id: String = str(_as_dict(rpg.get("stationery_equipped", {})).get(slot, ""))
+	var equipped: bool = equipped_id == item_id and item_id != ""
+	var level: int = _to_int(rpg.get("level", 1), 1)
+	var unlocked: bool = stationery_slots_unlocked(level, rules).has(slot)
+	var unlock_level: int = stationery_slot_unlock_level(slot, rules)
+	var price: int = maxi(0, _to_int(item.get("price", 0), 0))
+	var coins: int = _to_int(save.get("coins", 0), 0)
+	var affordable: bool = coins >= price
+	var state: String = "buyable"
+	var state_label: String = "可购买"
+	if equipped:
+		state = "equipped"
+		state_label = "已装备"
+	elif not unlocked:
+		state = "slot_locked"
+		state_label = "槽位未解锁"
+	elif owned:
+		state = "owned"
+		state_label = "已拥有"
+	elif not affordable:
+		state = "coins_low"
+		state_label = "墨币不足"
+	return {
+		"ok": true, "item_id": item_id, "item": item, "slot": slot,
+		"slot_name": str(item.get("slot_name", slot)),
+		"price": price, "owned": owned, "equipped": equipped,
+		"slot_unlocked": unlocked, "unlock_level": unlock_level,
+		"affordable": affordable, "coins": coins,
+		"state": state, "state_label": state_label,
+		"can_buy": (not owned) and unlocked and affordable,
+		"can_equip": owned and unlocked and not equipped,
+		"can_unequip": equipped,
+		"effect_lines": _as_array(item.get("effect_lines", []))
+	}
+
+## R17: effects contributed by equipped stationery only (no thoughts).
+static func stationery_active_effects(save: Dictionary, rules: Dictionary = {}, content: Dictionary = {}) -> Dictionary:
+	var acc: Dictionary = {"sources": []}
+	var rpg: Dictionary = _as_dict(save.get("rpg", {}))
+	var eq: Dictionary = _as_dict(rpg.get("stationery_equipped", {}))
+	var items_list: Array = _as_array(content.get("shop_items", []))
+	for slot in eq.keys():
+		var iid: String = str(eq[slot])
+		if iid == "":
+			continue
+		var item: Dictionary = _content_def(items_list, iid)
+		if item.is_empty():
+			continue
+		_merge_effects(acc, _as_dict(item.get("effects", {})))
+		acc["sources"].append({"id": iid, "slot": str(slot), "name": str(item.get("name", iid))})
+	return acc
+
+static func stationery_bonus_summary(save: Dictionary, rules: Dictionary = {}, content: Dictionary = {}) -> Dictionary:
+	var eff: Dictionary = stationery_active_effects(save, rules, content)
+	var smods: Dictionary = _as_dict(eff.get("skill_mods", {}))
+	var out: Dictionary = {
+		"xp_bonus_pct": _to_int(eff.get("xp_bonus_pct", 0), 0),
+		"coin_bonus_pct": _to_int(eff.get("coin_bonus_pct", 0), 0),
+		"clue_xp_bonus_pct": _to_int(eff.get("clue_xp_bonus_pct", 0), 0),
+		"hotspot_radius_pct": _to_int(eff.get("hotspot_radius_pct", 0), 0),
+		"skill_mods": {}, "lines": []
+	}
+	var skill_names: Dictionary = {"evidence": "考据", "logic": "逻辑", "rhetoric": "修辞", "empathy": "共情", "oratory": "辩才", "composure": "淡定"}
+	for sid in _skill_order(rules):
+		var v: int = _to_int(smods.get(str(sid), 0), 0)
+		if v != 0:
+			out["skill_mods"][str(sid)] = v
+			out["lines"].append("%s检定 +%d" % [str(skill_names.get(str(sid), str(sid))), v])
+	if int(out["xp_bonus_pct"]) != 0:
+		out["lines"].append("经验 +%d%%" % int(out["xp_bonus_pct"]))
+	if int(out["coin_bonus_pct"]) != 0:
+		out["lines"].append("墨币奖励 +%d%%" % int(out["coin_bonus_pct"]))
+	if int(out["clue_xp_bonus_pct"]) != 0:
+		out["lines"].append("线索经验 +%d%%" % int(out["clue_xp_bonus_pct"]))
+	if int(out["hotspot_radius_pct"]) != 0:
+		out["lines"].append("热点高亮半径 +%d%%" % int(out["hotspot_radius_pct"]))
+	return out
+
+## R17: full 4-slot summary for the stationery panel (slots + active effects + bonus totals).
+static func stationery_summary(save: Dictionary, rules: Dictionary = {}, content: Dictionary = {}) -> Dictionary:
+	ensure_rpg(save, rules, content)
+	var rpg: Dictionary = save["rpg"]
+	var labels: Dictionary = stationery_slot_labels(rules)
+	var unlocked: Array = stationery_slots_unlocked(_to_int(rpg.get("level", 1), 1), rules)
+	var slots: Array = []
+	var active_lines: Array = []
+	var eq_count: int = 0
+	for slot_v in _slot_order(rules):
+		var slot: String = str(slot_v)
+		var item: Dictionary = stationery_equipped_item(save, slot, content)
+		var item_id: String = str(item.get("id", ""))
+		if item_id != "":
+			eq_count += 1
+		var eff_lines: Array = []
+		for ln in _as_array(item.get("effect_lines", [])):
+			var lns: String = str(ln)
+			if lns != "":
+				eff_lines.append(lns)
+				if not active_lines.has(lns):
+					active_lines.append(lns)
+		slots.append({
+			"slot": slot, "slot_name": str(labels.get(slot, slot)),
+			"unlocked": unlocked.has(slot),
+			"unlock_level": stationery_slot_unlock_level(slot, rules),
+			"item_id": item_id, "item_name": str(item.get("name", "")),
+			"effect_lines": eff_lines, "empty": item_id == ""
+		})
+	var bonuses: Dictionary = stationery_bonus_summary(save, rules, content)
+	var total_items: int = _as_array(content.get("shop_items", [])).size()
+	return {
+		"level": _to_int(rpg.get("level", 1), 1),
+		"slots": slots, "slot_order": _slot_order(rules), "labels": labels,
+		"owned_count": _as_array(rpg.get("stationery_owned", [])).size(),
+		"total_items": total_items, "equipped_count": eq_count,
+		"slot_unlocked_count": unlocked.size(), "active_lines": active_lines,
+		"bonuses": bonuses,
+		"summary_text": ("  ｜  ".join(active_lines) if not active_lines.is_empty() else "尚未装备文具 · 检定、奖励与提示保持原样。")
+	}
+
+static func shop_catalog(save: Dictionary, rules: Dictionary = {}, content: Dictionary = {}) -> Array:
+	var out: Array = []
+	for item in _as_array(content.get("shop_items", [])):
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var iid: String = str(item.get("id", ""))
+		if iid == "":
+			continue
+		var st: Dictionary = stationery_item_state(save, iid, rules, content)
+		if bool(st.get("ok", false)):
+			out.append(st)
+	return out
+
+## R17: coin reward breakdown with thought + stationery percentages (min +1 for tiny rewards).
+static func coin_reward_breakdown(save: Dictionary, base_coins: int, rules: Dictionary = {}, content: Dictionary = {}, ensure_positive_bonus: bool = true) -> Dictionary:
+	var base: int = maxi(0, int(base_coins))
+	var item_pct: int = _to_int(stationery_active_effects(save, rules, content).get("coin_bonus_pct", 0), 0)
+	var total_pct: int = bonus_coin_pct(save, rules, content)
+	var thought_pct: int = maxi(0, total_pct - item_pct)
+	var total: int = base
+	if base > 0 and total_pct > 0:
+		total = int(floor(float(base) * (1.0 + float(total_pct) / 100.0) + 0.0001))
+		if total <= base and ensure_positive_bonus:
+			total = base + 1
+	var bonus: int = total - base
+	var thought_part: int = 0
+	if thought_pct > 0 and base > 0:
+		var t_total: int = int(floor(float(base) * (1.0 + float(thought_pct) / 100.0) + 0.0001))
+		if t_total <= base and ensure_positive_bonus:
+			t_total = base + 1
+		thought_part = mini(bonus, maxi(0, t_total - base))
+	var item_part: int = maxi(0, bonus - thought_part)
+	var note_parts: Array = []
+	if thought_part > 0:
+		note_parts.append("思绪 +%d" % thought_part)
+	if item_part > 0:
+		note_parts.append("文具 +%d" % item_part)
+	var note: String = "" if bonus <= 0 else ("（含" + "、".join(note_parts) + "）" if not note_parts.is_empty() else "")
+	return {
+		"base": base, "total": total, "bonus": bonus, "pct": total_pct,
+		"thought_pct": thought_pct, "item_pct": item_pct,
+		"thought_bonus": thought_part, "item_bonus": item_part, "note": note
+	}
+
 # ============================================================ legacy save migration
 static func level_from_legacy_karma(karma: int, legacy_levels: Array = []) -> int:
 	var levels: Array = legacy_levels if legacy_levels.size() > 0 else LEGACY_LEVELS_DEFAULT

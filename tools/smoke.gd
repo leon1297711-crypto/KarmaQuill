@@ -272,6 +272,9 @@ func _initialize() -> void:
 	# ---- R16: casebook (5 gates x 4 questions) + 5 reputation bars + full XP/level reward pipeline
 	await _run_r16_tests(game, ds)
 
+	# ---- R17: stationery 4 slots + kiosk shop (coins buy/equip) + effect calculations
+	await _run_r17_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -2239,3 +2242,338 @@ func _run_r16_tests(game: Node, ds: Node) -> void:
 		DirAccess.remove_absolute(tmp_abs)
 	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not game.casebook_panel_open and not game.char_panel_open and not game.thought_panel_open and not FileAccess.file_exists(tmp_abs), "r16 state restored (adventure, no overlay, temp save removed)")
 	print("[smoke] ---- R16 done ----")
+
+func _r17_make_save(game: Node, rules: Dictionary, content: Dictionary, level: int, coins: int, owned: Array, equipped: Array) -> Dictionary:
+	var s: Dictionary = game._default_save()
+	s["karma"] = 400
+	s["coins"] = coins
+	s["inspiration"] = 0
+	s["xp"] = 0
+	s["streak"] = 0
+	s["last_day"] = ""
+	s["badges"] = []
+	s["mastered_questions"] = []
+	s["read_posts"] = []
+	s["question_progress"] = {}
+	s["crpg"] = {"met": [], "claimed": {}, "pages": {}}
+	s["rpg"] = RpgSystem.default_rpg(rules)
+	RpgSystem.ensure_rpg(s, rules, content)
+	s["rpg"]["level"] = level
+	s["rpg"]["xp"] = RpgSystem.total_xp_to_level(level, rules)
+	s["rpg"]["rewards_claimed_level"] = level
+	s["rpg"]["stationery_owned"] = owned.duplicate()
+	s["rpg"]["stationery_equipped"] = {"nib": "", "ink": "", "paper": "", "lamp": ""}
+	for iid_v in equipped:
+		var idef: Dictionary = RpgSystem.shop_item_def(str(iid_v), content)
+		if not idef.is_empty():
+			s["rpg"]["stationery_equipped"][str(idef.get("slot", ""))] = str(iid_v)
+	return s
+
+func _run_r17_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R17 stationery 4 slots + kiosk shop + effect wiring ----")
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var camp: Array = ds.campaign()
+	var keep_save: Dictionary = game.save.duplicate(true)
+	var keep_path: String = game.save_path
+	var tmp_path: String = "res://.cache/smoke_r17_save.json"
+	var tmp_abs: String = ProjectSettings.globalize_path(tmp_path)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.cache"))
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+
+	# ---- 1) pure RpgSystem: slot labels/unlocks, catalog, item states, summary
+	var labels: Dictionary = RpgSystem.stationery_slot_labels(rules)
+	_check(labels.get("nib", "") == "笔" and labels.get("ink", "") == "墨" and labels.get("paper", "") == "纸" and labels.get("lamp", "") == "灯", "r17 slot labels = 笔 / 墨 / 纸 / 灯")
+	_check(RpgSystem.stationery_slot_unlock_level("nib", rules) == 1 and RpgSystem.stationery_slot_unlock_level("ink", rules) == 2 and RpgSystem.stationery_slot_unlock_level("paper", rules) == 3 and RpgSystem.stationery_slot_unlock_level("lamp", rules) == 3, "r17 unlock levels: nib Lv1 / ink Lv2 / paper+lamp Lv3")
+	_check(RpgSystem.stationery_items_for_slot("nib", content).size() == 3 and RpgSystem.stationery_items_for_slot("ink", content).size() == 3 and RpgSystem.stationery_items_for_slot("paper", content).size() == 3 and RpgSystem.stationery_items_for_slot("lamp", content).size() == 3, "r17 each slot has 3 shop items (4 x 3 = 12)")
+	var s_main: Dictionary = _r17_make_save(game, rules, content, 3, 100, ["nib_brass", "nib_wolf", "ink_archive_waterproof", "paper_archive_grid", "paper_old_blotter", "lamp_kerosene"], ["nib_brass", "ink_archive_waterproof", "paper_archive_grid", "lamp_kerosene"])
+	var catalog: Array = RpgSystem.shop_catalog(s_main, rules, content)
+	_check(catalog.size() == 12, "r17 shop_catalog returns 12 item states (got %d)" % catalog.size())
+	var state_counts: Dictionary = {"equipped": 0, "owned": 0, "buyable": 0, "coins_low": 0, "slot_locked": 0}
+	for st_v in catalog:
+		var stn: String = str((st_v as Dictionary).get("state", ""))
+		state_counts[stn] = int(state_counts.get(stn, 0)) + 1
+	_check(int(state_counts["equipped"]) == 4 and int(state_counts["owned"]) == 2 and int(state_counts["buyable"]) == 4 and int(state_counts["coins_low"]) == 2 and int(state_counts["slot_locked"]) == 0, "r17 catalog states: 4 equipped + 2 owned + 4 buyable + 2 coins_low (got %s)" % str(state_counts))
+	var st_brass: Dictionary = RpgSystem.stationery_item_state(s_main, "nib_brass", rules, content)
+	_check(str(st_brass.get("state", "")) == "equipped" and str(st_brass.get("state_label", "")) == "已装备" and bool(st_brass.get("can_unequip", false)) and not bool(st_brass.get("can_equip", true)) and not bool(st_brass.get("can_buy", true)), "r17 nib_brass state=equipped / 已装备 / can_unequip only")
+	var st_wolf: Dictionary = RpgSystem.stationery_item_state(s_main, "nib_wolf", rules, content)
+	_check(str(st_wolf.get("state", "")) == "owned" and str(st_wolf.get("state_label", "")) == "已拥有" and bool(st_wolf.get("can_equip", false)) and not bool(st_wolf.get("can_buy", true)) and not bool(st_wolf.get("can_unequip", true)), "r17 nib_wolf state=owned / 已拥有 / can_equip only")
+	var st_quill: Dictionary = RpgSystem.stationery_item_state(s_main, "nib_quill_old", rules, content)
+	_check(str(st_quill.get("state", "")) == "buyable" and str(st_quill.get("state_label", "")) == "可购买" and bool(st_quill.get("can_buy", false)) and int(st_quill.get("price", 0)) == 100 and bool(st_quill.get("affordable", false)) and str(st_quill.get("slot_name", "")) == "笔" and int(st_quill.get("unlock_level", 0)) == 1, "r17 nib_quill_old state=buyable / 可购买 / 100 墨币 / 笔 / Lv1")
+	var st_ember: Dictionary = RpgSystem.stationery_item_state(s_main, "ink_ember", rules, content)
+	_check(str(st_ember.get("state", "")) == "coins_low" and str(st_ember.get("state_label", "")) == "墨币不足" and not bool(st_ember.get("can_buy", true)) and not bool(st_ember.get("affordable", true)) and int(st_ember.get("price", 0)) == 110, "r17 ink_ember state=coins_low / 墨币不足 / price 110")
+	var st_mid: Dictionary = RpgSystem.stationery_item_state(s_main, "ink_midnight", rules, content)
+	_check(str(st_mid.get("state", "")) == "buyable" and str(st_mid.get("slot", "")) == "ink" and str(st_mid.get("slot_name", "")) == "墨" and int(st_mid.get("unlock_level", 0)) == 2 and int(st_mid.get("price", 0)) == 70, "r17 ink_midnight slot=ink 墨 / Lv2 / 70 墨币")
+	var s_lv1: Dictionary = _r17_make_save(game, rules, content, 1, 100, [], [])
+	var st_lamp1: Dictionary = RpgSystem.stationery_item_state(s_lv1, "lamp_kerosene", rules, content)
+	_check(str(st_lamp1.get("state", "")) == "slot_locked" and str(st_lamp1.get("state_label", "")) == "槽位未解锁" and not bool(st_lamp1.get("can_buy", true)) and not bool(st_lamp1.get("can_equip", true)) and int(st_lamp1.get("unlock_level", 0)) == 3, "r17 Lv1 lamp_kerosene state=slot_locked / 槽位未解锁 (unlock Lv3)")
+	var s_lv2: Dictionary = _r17_make_save(game, rules, content, 2, 100, [], [])
+	var unlock1: Array = RpgSystem.stationery_slots_unlocked(1, rules)
+	var unlock2: Array = RpgSystem.stationery_slots_unlocked(2, rules)
+	var unlock3: Array = RpgSystem.stationery_slots_unlocked(3, rules)
+	_check(unlock1.size() == 1 and str(unlock1[0]) == "nib" and unlock2.size() == 2 and unlock2.has("ink") and unlock3.size() == 4, "r17 stationery_slots_unlocked: Lv1 1 slot / Lv2 2 slots / Lv3 4 slots")
+	_check(str(RpgSystem.stationery_item_state(s_lv2, "paper_linen", rules, content).get("state", "")) == "slot_locked", "r17 Lv2 paper_linen stays slot_locked")
+	var summ: Dictionary = RpgSystem.stationery_summary(s_main, rules, content)
+	_check(int(summ.get("level", 0)) == 3 and int(summ.get("equipped_count", -1)) == 4 and int(summ.get("owned_count", -1)) == 6 and int(summ.get("slot_unlocked_count", -1)) == 4 and int(summ.get("total_items", -1)) == 12 and (summ.get("slots", []) as Array).size() == 4, "r17 stationery_summary: Lv3 / 4 equipped / 6 owned / 4 unlocked / 12 total")
+	var slots_arr: Array = summ.get("slots", [])
+	var slot_names: Array = []
+	for sl_v in slots_arr:
+		slot_names.append(str((sl_v as Dictionary).get("slot_name", "")))
+	_check(slot_names == ["笔", "墨", "纸", "灯"], "r17 summary slots ordered 笔 / 墨 / 纸 / 灯 (got %s)" % str(slot_names))
+	_check(str((slots_arr[0] as Dictionary).get("item_name", "")) == "黄铜蘸水笔" and ((slots_arr[0] as Dictionary).get("effect_lines", []) as Array).has("修辞检定 +1") and str((slots_arr[0] as Dictionary).get("slot", "")) == "nib", "r17 slot 1 shows 黄铜蘸水笔 + 修辞检定 +1")
+	_check(str((slots_arr[2] as Dictionary).get("item_name", "")) == "档案馆方格纸" and ((slots_arr[2] as Dictionary).get("effect_lines", []) as Array).has("线索经验 +25%") and ((slots_arr[2] as Dictionary).get("effect_lines", []) as Array).has("考据检定 +1"), "r17 slot 3 shows 档案馆方格纸 + 考据检定 +1 / 线索经验 +25%")
+	var bon_main: Dictionary = summ.get("bonuses", {})
+	_check(int(bon_main.get("xp_bonus_pct", -1)) == 0 and int(bon_main.get("coin_bonus_pct", -1)) == 15 and int(bon_main.get("clue_xp_bonus_pct", -1)) == 25 and int(bon_main.get("hotspot_radius_pct", -1)) == 25 and int((bon_main.get("skill_mods", {}) as Dictionary).get("rhetoric", 0)) == 1 and int((bon_main.get("skill_mods", {}) as Dictionary).get("evidence", 0)) == 1, "r17 bonuses: coin +15%% / clue xp +25%% / radius +25%% / rhetoric +1 / evidence +1")
+	_check((summ.get("active_lines", []) as Array).size() == 5 and str(summ.get("summary_text", "")).contains("修辞检定 +1") and str(summ.get("summary_text", "")).contains("墨币奖励 +15%") and str(summ.get("summary_text", "")).contains("考据检定 +1") and str(summ.get("summary_text", "")).contains("线索经验 +25%") and str(summ.get("summary_text", "")).contains("热点高亮半径 +25%"), "r17 summary_text joins all 5 active effect lines")
+	var s_xp: Dictionary = _r17_make_save(game, rules, content, 3, 0, ["nib_quill_old", "paper_old_blotter", "lamp_reader"], ["nib_quill_old", "paper_old_blotter", "lamp_reader"])
+	var bx: Dictionary = RpgSystem.stationery_bonus_summary(s_xp, rules, content)
+	_check(int(bx.get("xp_bonus_pct", -1)) == 20 and int(bx.get("coin_bonus_pct", -1)) == 0 and int(bx.get("clue_xp_bonus_pct", -1)) == 0 and int(bx.get("hotspot_radius_pct", -1)) == 0 and int((bx.get("skill_mods", {}) as Dictionary).get("evidence", 0)) == 1 and int((bx.get("skill_mods", {}) as Dictionary).get("logic", 0)) == 1, "r17 xp build: xp +20%% (5+10+5) / evidence +1 / logic +1")
+	_check((bx.get("lines", []) as Array).size() == 3 and str(bx.get("lines", [])).contains("经验 +20%") and str(bx.get("lines", [])).contains("考据检定 +1") and str(bx.get("lines", [])).contains("逻辑检定 +1"), "r17 xp build lines exactly 经验 +20%% + 考据 +1 + 逻辑 +1")
+
+	# ---- 2) RpgSystem calculations wired: XP%, clue XP%, checks, coin%, hotspot radius
+	var xp_before_ax: int = int(s_xp.rpg.xp)
+	var ax: Dictionary = RpgSystem.award_xp(s_xp, 20, "askhistorians", rules, content)
+	_check(int(ax.get("gained", -1)) == 24 and int(s_xp.rpg.xp) == xp_before_ax + 24 and int(ax.get("bonus_pct", -1)) == 20, "r17 award_xp(20) with paper_old_blotter + quill + lamp -> +24 XP (+20%%)")
+	var s_clue: Dictionary = _r17_make_save(game, rules, content, 3, 0, ["paper_archive_grid"], ["paper_archive_grid"])
+	var dc: Dictionary = RpgSystem.discover_clue(s_clue, "clue_askhistorians_npc", rules, content)
+	_check(bool(dc.get("new", false)) and int(dc.get("bonus_pct", -1)) == 25 and int(dc.get("xp_gained", -1)) == 10, "r17 clue discover with 档案馆方格纸 -> +25%% clue XP (8 -> 10, got %d)" % int(dc.get("xp_gained", -1)))
+	var s_combo: Dictionary = _r17_make_save(game, rules, content, 3, 0, ["nib_brass", "ink_archive_waterproof"], ["nib_brass", "ink_archive_waterproof"])
+	s_combo.rpg.thoughts_unlocked = ["warm_rhetoric"]
+	s_combo.rpg.thoughts_equipped = ["warm_rhetoric"]
+	var mods_rh: Dictionary = RpgSystem.collect_modifiers(s_combo, "rhetoric", rules, content)
+	_check(int(mods_rh.get("bonus", -1)) == 2 and int(mods_rh.get("total", -1)) == 4 and (mods_rh.get("breakdown", []) as Array).size() == 3, "r17 collect_modifiers(rhetoric): warm_rhetoric + nib_brass stack to +2 (total 4)")
+	var has_th_src: bool = false
+	var has_item_src: bool = false
+	for e_v in mods_rh.get("breakdown", []):
+		var ed: Dictionary = e_v
+		if str(ed.get("source", "")) == "thought" and str(ed.get("label", "")) == "修辞的体温":
+			has_th_src = true
+		if str(ed.get("source", "")) == "item" and str(ed.get("label", "")) == "黄铜蘸水笔":
+			has_item_src = true
+	_check(has_th_src and has_item_src, "r17 check breakdown carries thought source 修辞的体温 + item source 黄铜蘸水笔")
+	var s_wolf: Dictionary = _r17_make_save(game, rules, content, 3, 0, ["nib_wolf"], ["nib_wolf"])
+	_check(int(RpgSystem.collect_modifiers(s_wolf, "oratory", rules, content).get("bonus", -1)) == 1, "r17 wolf nib adds +1 oratory")
+	var cb_main: Dictionary = RpgSystem.coin_reward_breakdown(s_main, 8, rules, content)
+	_check(int(cb_main.get("total", -1)) == 9 and int(cb_main.get("bonus", -1)) == 1 and int(cb_main.get("item_bonus", -1)) == 1 and int(cb_main.get("thought_bonus", -1)) == 0 and int(cb_main.get("item_pct", -1)) == 15 and int(cb_main.get("thought_pct", -1)) == 0 and str(cb_main.get("note", "")) == "（含文具 +1）", "r17 coin breakdown item-only: 8 -> 9, note （含文具 +1）")
+	var cb_combo: Dictionary = RpgSystem.coin_reward_breakdown(s_combo, 8, rules, content)
+	_check(int(cb_combo.get("total", -1)) == 10 and int(cb_combo.get("bonus", -1)) == 2 and int(cb_combo.get("thought_bonus", -1)) == 1 and int(cb_combo.get("item_bonus", -1)) == 1 and int(cb_combo.get("pct", -1)) == 25 and str(cb_combo.get("note", "")) == "（含思绪 +1、文具 +1）", "r17 coin breakdown stacked: 10%% + 15%% -> 8 becomes 10, note （含思绪 +1、文具 +1）")
+	_check(RpgSystem.coin_reward_with_bonus(s_combo, 10, rules, content) == 12, "r17 coin_reward_with_bonus(10) with 25%% = 12")
+	var s_warm: Dictionary = _r17_make_save(game, rules, content, 3, 0, [], [])
+	s_warm.rpg.thoughts_equipped = ["warm_rhetoric"]
+	var cb_warm: Dictionary = RpgSystem.coin_reward_breakdown(s_warm, 8, rules, content)
+	_check(int(cb_warm.get("total", -1)) == 9 and int(cb_warm.get("thought_bonus", -1)) == 1 and int(cb_warm.get("item_bonus", -1)) == 0 and str(cb_warm.get("note", "")) == "（含思绪 +1）", "r17 thought-only coin note preserved: （含思绪 +1）")
+	var cb_small: Dictionary = RpgSystem.coin_reward_breakdown(s_main, 2, rules, content)
+	_check(int(cb_small.get("total", -1)) == 3 and int(cb_small.get("bonus", -1)) == 1 and int(cb_small.get("item_bonus", -1)) == 1, "r17 small coin reward 2 with +15%% gets min +1 (-> 3)")
+	_check(RpgSystem.hotspot_radius_pct(s_main, rules, content) == 25, "r17 hotspot_radius_pct with 煤油风灯 = 25")
+	var s_night: Dictionary = _r17_make_save(game, rules, content, 3, 0, ["lamp_kerosene"], ["lamp_kerosene"])
+	s_night.rpg.thoughts_equipped = ["night_lamp"]
+	_check(RpgSystem.hotspot_radius_pct(s_night, rules, content) == 50, "r17 night_lamp (+25) stacks with 煤油风灯 (+25) -> hotspot radius 50%%")
+
+	# ---- 3) normalize_stationery_progress + legacy save repair
+	var s_norm: Dictionary = {"save_version": 4, "karma": 0, "coins": 0, "rpg": {"level": 2, "xp": 80, "rewards_claimed_level": 2}}
+	RpgSystem.normalize_stationery_progress(s_norm, rules, content)
+	var eq_norm: Dictionary = s_norm.rpg.stationery_equipped
+	_check(s_norm.rpg.stationery_owned is Array and (s_norm.rpg.stationery_owned as Array).is_empty() and eq_norm.has("nib") and eq_norm.has("ink") and eq_norm.has("paper") and eq_norm.has("lamp") and str(eq_norm.get("nib", "x")) == "" and str(eq_norm.get("lamp", "x")) == "", "r17 normalize fills 4 empty stationery slots for legacy rpg")
+	var s_norm2: Dictionary = {"rpg": {"level": 1, "xp": 0, "stationery_owned": ["nib_brass", "nib_brass", ""], "stationery_equipped": {"nib": "nib_wolf", "ink": "nib_brass", "paper": "", "lamp": ""}}}
+	RpgSystem.normalize_stationery_progress(s_norm2, rules, content)
+	_check((s_norm2.rpg.stationery_owned as Array).size() == 1 and str((s_norm2.rpg.stationery_owned as Array)[0]) == "nib_brass", "r17 normalize dedupes stationery_owned and drops empty ids")
+	_check(str(s_norm2.rpg.stationery_equipped["nib"]) == "" and str(s_norm2.rpg.stationery_equipped["ink"]) == "", "r17 normalize clears equipped refs that are unowned or wrong-slot")
+
+	# ---- 4) UI: HUD + header entries, open shop on Lv3 state, verify panel, states, pills
+	game.save = s_main.duplicate(true)
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	_check(game.crpg_btn_shop != null and str(game.crpg_btn_shop.text).strip_edges() == "书报亭", "r17 adventure HUD bottom bar has 书报亭 button")
+	_check(_find_button(game.header, "书报亭") != null, "r17 header tool bar has 书报亭 button")
+	game.crpg_btn_shop.pressed.emit()
+	await _step()
+	_check(game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.shop_panel_paper != null and game.shop_panel_paper.name == "ShopPaper", "r17 HUD 书报亭 opens ShopPaper overlay (1 child)")
+	_check(bool(game.crpg_world.input_locked) and not bool(game.crpg_world.nameplates_enabled) and game.current_screen == "adventure", "r17 shop locks world input and hides nameplates")
+	var vs: Vector2 = game.get_viewport().get_visible_rect().size
+	var pr: Rect2 = game.shop_panel_paper.get_global_rect()
+	_check(pr.size.x >= 1100.0 and pr.size.x <= vs.x and pr.size.y <= vs.y and pr.position.x >= -0.5 and pr.position.y >= 60.0 and pr.end.x <= vs.x + 0.5 and pr.end.y <= vs.y + 0.5, "r17 shop paper fits viewport below header (rect=%s / viewport=%s)" % [str(pr), str(vs)])
+	_check(game.shop_slot_cards.size() == 4 and game.shop_item_widgets.size() == 12, "r17 shop renders 4 slot cards + 12 item cards (got %d / %d)" % [game.shop_slot_cards.size(), game.shop_item_widgets.size()])
+	_check(str(game.shop_pills["coins"].text) == "墨币 100" and str(game.shop_pills["owned"].text) == "已购 6/12" and str(game.shop_pills["equipped"].text) == "已装备 4/4" and str(game.shop_pills["slots"].text) == "槽位 4/4" and str(game.shop_pills["level"].text) == "等级 Lv.3", "r17 top pills: 墨币 100 / 已购 6/12 / 已装备 4/4 / 槽位 4/4 / 等级 Lv.3")
+	_check(str(game.shop_desc_lbl.text).contains("Lv.1 笔") and str(game.shop_desc_lbl.text).contains("Lv.2 墨") and str(game.shop_desc_lbl.text).contains("Lv.3 纸 + 灯") and str(game.shop_desc_lbl.text).contains("检定修正"), "r17 description explains level unlocks + calculation wiring")
+	_check(str(game.shop_slot_cards["nib"].name_lbl.text).contains("黄铜蘸水笔") and str(game.shop_slot_cards["nib"].status_lbl.text) == "已装备" and str(game.shop_slot_cards["nib"].effect_lbl.text).contains("修辞检定 +1") and bool(game.shop_slot_cards["nib"].unlocked), "r17 nib slot card: 黄铜蘸水笔 / 已装备 / 修辞检定 +1")
+	_check(str(game.shop_slot_cards["ink"].name_lbl.text).contains("防水档案墨") and str(game.shop_slot_cards["ink"].effect_lbl.text).contains("墨币奖励 +15%") and str(game.shop_slot_cards["paper"].effect_lbl.text).contains("线索经验 +25%") and str(game.shop_slot_cards["lamp"].effect_lbl.text).contains("热点高亮半径 +25%"), "r17 ink/paper/lamp slot cards show their equipped effects")
+	_check(str(game.shop_summary_lbl.text).contains("修辞检定 +1") and str(game.shop_summary_lbl.text).contains("墨币奖励 +15%") and str(game.shop_summary_lbl.text).contains("线索经验 +25%") and str(game.shop_summary_lbl.text).contains("热点高亮半径 +25%"), "r17 active effects summary label lists equipped stationery lines")
+	_check(str(game.shop_item_widgets["nib_brass"].state) == "equipped" and str(game.shop_item_widgets["nib_brass"].status_lbl.text) == "已装备" and str(game.shop_item_widgets["nib_brass"].btn.text).strip_edges() == "卸下", "r17 equipped item card: 已装备 pill + 卸下 button")
+	_check(str(game.shop_item_widgets["nib_wolf"].state) == "owned" and str(game.shop_item_widgets["nib_wolf"].status_lbl.text) == "已拥有" and str(game.shop_item_widgets["nib_wolf"].btn.text).strip_edges() == "装备" and not game.shop_item_widgets["nib_wolf"].btn.disabled, "r17 owned item card: 已拥有 pill + 装备 button")
+	_check(str(game.shop_item_widgets["nib_quill_old"].state) == "buyable" and str(game.shop_item_widgets["nib_quill_old"].status_lbl.text) == "可购买" and str(game.shop_item_widgets["nib_quill_old"].btn.text).strip_edges() == "购买" and str(game.shop_item_widgets["nib_quill_old"].price_lbl.text) == "价 100 墨币", "r17 buyable item card: 可购买 + 购买 button + 价 100 墨币")
+	_check(str(game.shop_item_widgets["ink_ember"].state) == "coins_low" and str(game.shop_item_widgets["ink_ember"].status_lbl.text) == "墨币不足" and game.shop_item_widgets["ink_ember"].btn.disabled and str(game.shop_item_widgets["ink_ember"].btn.text).strip_edges() == "墨币不足", "r17 unaffordable item card: 墨币不足 pill + disabled button")
+	_check(int(game.crpg_world.hotspot_radius_pct) == 25, "r17 equipping 煤油风灯 updates world hotspot radius to +25%% (got %d)" % int(game.crpg_world.hotspot_radius_pct))
+	_check(game.shop_close_btn != null and game.shop_char_btn != null and game.shop_thought_btn != null and _find_button(game.overlay_host, "关闭") != null and _find_button(game.overlay_host, "角色面板") != null and _find_button(game.overlay_host, "思维阁") != null, "r17 footer has 角色面板 / 思维阁 / 关闭 buttons")
+
+	# ---- 5) real button signals: buy -> equip -> unequip -> re-equip (with disk persistence)
+	game.shop_item_widgets["ink_midnight"].btn.pressed.emit()
+	await _step()
+	_check(int(game.save.coins) == 30 and (game.save.rpg.stationery_owned as Array).size() == 7 and (game.save.rpg.stationery_owned as Array).has("ink_midnight"), "r17 buy 午夜蓝墨: coins 100 -> 30, owned 6 -> 7")
+	_check(str(game.shop_item_widgets["ink_midnight"].state) == "owned" and str(game.shop_item_widgets["ink_midnight"].status_lbl.text) == "已拥有" and str(game.shop_item_widgets["ink_midnight"].btn.text).strip_edges() == "装备", "r17 after buy: 午夜蓝墨 card becomes 已拥有 + 装备")
+	_check(str(game.shop_pills["coins"].text) == "墨币 30" and str(game.shop_pills["owned"].text) == "已购 7/12", "r17 top pills refresh after buy: 墨币 30 / 已购 7/12")
+	_check(str(game.shop_item_widgets["nib_quill_old"].state) == "coins_low" and game.shop_item_widgets["nib_quill_old"].btn.disabled, "r17 after buy: 100 墨币 旧鹅毛笔 flips to coins_low")
+	_check(game.toast_label.visible and game.toast_label.text.contains("已购买文具「午夜蓝墨」") and game.toast_label.text.contains("-70"), "r17 buy toast: 已购买文具「午夜蓝墨」 -70 (got %s)" % game.toast_label.text)
+	var d_buy: Dictionary = _r15_read_disk_save(tmp_abs)
+	_check(int(d_buy.get("coins", 0)) == 30 and ((d_buy.get("rpg", {}) as Dictionary).get("stationery_owned", []) as Array).has("ink_midnight"), "r17 buy persisted to disk (coins 30 + stationery_owned has ink_midnight)")
+	var owned_n0: int = (game.save.rpg.stationery_owned as Array).size()
+	game._shop_buy("ink_ember")
+	await _step()
+	_check(int(game.save.coins) == 30 and (game.save.rpg.stationery_owned as Array).size() == owned_n0 and game.toast_label.text.contains("墨币不足") and game.toast_label.text.contains("还差 80"), "r17 direct buy with 30 coins for 110 item rejected (还差 80)")
+	game.shop_item_widgets["ink_midnight"].btn.pressed.emit()
+	await _step()
+	_check(str(game.save.rpg.stationery_equipped["ink"]) == "ink_midnight" and str(game.shop_item_widgets["ink_midnight"].state) == "equipped" and str(game.shop_item_widgets["ink_midnight"].btn.text).strip_edges() == "卸下", "r17 equip 午夜蓝墨: ink slot -> ink_midnight, button becomes 卸下")
+	_check(str(game.shop_item_widgets["ink_archive_waterproof"].state) == "owned" and str(game.shop_item_widgets["ink_archive_waterproof"].status_lbl.text) == "已拥有" and str(game.shop_item_widgets["ink_archive_waterproof"].btn.text).strip_edges() == "装备", "r17 replaced 防水档案墨 returns to 已拥有 + 装备")
+	_check(str(game.shop_summary_lbl.text).contains("逻辑检定 +1") and not str(game.shop_summary_lbl.text).contains("墨币奖励 +15%") and str(game.shop_slot_cards["ink"].name_lbl.text).contains("午夜蓝墨"), "r17 summary + slot strip update after equip (逻辑检定 +1, no 墨币 +15%%)")
+	_check(game.toast_label.text.contains("已装备文具「午夜蓝墨」") and game.toast_label.text.contains("逻辑检定 +1"), "r17 equip toast names item + effect (got %s)" % game.toast_label.text)
+	var d_eq: Dictionary = _r15_read_disk_save(tmp_abs)
+	_check(str(((d_eq.get("rpg", {}) as Dictionary).get("stationery_equipped", {}) as Dictionary).get("ink", "")) == "ink_midnight", "r17 equip persisted to disk (equipped.ink == ink_midnight)")
+	_check(RpgSystem.bonus_coin_pct(game.save, rules, content) == 0 and int(RpgSystem.collect_modifiers(game.save, "logic", rules, content).get("bonus", 0)) == 1, "r17 equipped 午夜蓝墨 changes live modifiers (logic +1, coin +0)")
+	game.shop_item_widgets["ink_midnight"].btn.pressed.emit()
+	await _step()
+	_check(str(game.save.rpg.stationery_equipped["ink"]) == "" and str(game.shop_item_widgets["ink_midnight"].state) == "owned" and not str(game.shop_summary_lbl.text).contains("逻辑检定") and str(game.shop_slot_cards["ink"].name_lbl.text).contains("空槽"), "r17 unequip 午夜蓝墨 empties ink slot and clears 逻辑检定 +1")
+	_check(game.toast_label.text.contains("已卸下文具「午夜蓝墨」") and game.toast_label.text.contains("墨槽空出"), "r17 unequip toast (got %s)" % game.toast_label.text)
+	game.shop_item_widgets["ink_archive_waterproof"].btn.pressed.emit()
+	await _step()
+	_check(str(game.save.rpg.stationery_equipped["ink"]) == "ink_archive_waterproof" and str(game.shop_item_widgets["ink_archive_waterproof"].state) == "equipped" and str(game.shop_summary_lbl.text).contains("墨币奖励 +15%"), "r17 re-equip 防水档案墨 restores 墨币奖励 +15%%")
+
+	# ---- 6) mutual switching: shop <-> character panel <-> thought cabinet + close
+	game.shop_char_btn.pressed.emit()
+	await _step()
+	_check(game.char_panel_open and not game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.char_panel_paper != null, "r17 shop footer 角色面板 → switches to character panel cleanly")
+	var char_shop_btn: Button = _find_button(game.overlay_host, "书报亭")
+	_check(char_shop_btn != null and str(char_shop_btn.text).contains("4/4"), "r17 character panel footer shows 书报亭 · 文具 4/4 (got %s)" % (str(char_shop_btn.text) if char_shop_btn != null else "null"))
+	if char_shop_btn != null:
+		char_shop_btn.pressed.emit()
+		await _step()
+	_check(game.shop_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 1 and game.shop_item_widgets.size() == 12, "r17 character panel 书报亭 button reopens shop (12 items)")
+	game.shop_thought_btn.pressed.emit()
+	await _step()
+	_check(game.thought_panel_open and not game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.thought_cards.size() == 8, "r17 shop footer 思维阁 → switches to thought cabinet cleanly")
+	game.show_stationery_shop()
+	await _step()
+	_check(game.shop_panel_open and not game.thought_panel_open and game.shop_item_widgets.size() == 12, "r17 show_stationery_shop from thought cabinet returns to shop")
+	game.shop_close_btn.pressed.emit()
+	await _step()
+	_check(not game.shop_panel_open and game.overlay_host.get_child_count() == 0 and not bool(game.crpg_world.input_locked) and bool(game.crpg_world.nameplates_enabled), "r17 关闭 closes shop, unlocks world and restores nameplates")
+
+	# ---- 7) Lv1 locked slots UI + equip rejection + slot strip update + close
+	var s_lv1_ui: Dictionary = _r17_make_save(game, rules, content, 1, 80, ["nib_brass", "nib_wolf", "lamp_kerosene"], [])
+	game.save = s_lv1_ui
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	game.show_stationery_shop()
+	await _step()
+	_check(int(game.shop_panel_data.summary.slot_unlocked_count) == 1 and str(game.shop_pills["slots"].text) == "槽位 1/4" and str(game.shop_pills["level"].text) == "等级 Lv.1" and str(game.shop_pills["owned"].text) == "已购 3/12" and str(game.shop_pills["equipped"].text) == "已装备 0/4", "r17 Lv1 shop pills: 槽位 1/4 / 等级 Lv.1 / 已购 3/12 / 已装备 0/4")
+	_check(bool(game.shop_slot_cards["nib"].unlocked) and not bool(game.shop_slot_cards["ink"].unlocked) and not bool(game.shop_slot_cards["paper"].unlocked) and not bool(game.shop_slot_cards["lamp"].unlocked), "r17 Lv1 slot strip unlocks nib only")
+	_check(str(game.shop_slot_cards["ink"].status_lbl.text) == "Lv.2 解锁" and str(game.shop_slot_cards["lamp"].status_lbl.text) == "Lv.3 解锁" and str(game.shop_slot_cards["nib"].name_lbl.text).contains("空槽"), "r17 locked slot cards show Lv.2 / Lv.3 unlock labels; nib empty")
+	_check(str(game.shop_item_widgets["ink_archive_waterproof"].state) == "slot_locked" and str(game.shop_item_widgets["ink_archive_waterproof"].status_lbl.text) == "槽位未解锁" and game.shop_item_widgets["ink_archive_waterproof"].btn.disabled and str(game.shop_item_widgets["ink_archive_waterproof"].btn.text).strip_edges() == "Lv.2 解锁", "r17 Lv1 ink item shows 槽位未解锁 + disabled Lv.2 解锁 button")
+	_check(str(game.shop_item_widgets["lamp_kerosene"].state) == "slot_locked" and str(game.shop_item_widgets["lamp_kerosene"].btn.text).strip_edges() == "Lv.3 解锁" and str(game.shop_item_widgets["nib_brass"].state) == "owned" and str(game.shop_item_widgets["nib_brass"].btn.text).strip_edges() == "装备", "r17 Lv1 owned lamp still slot_locked (Lv.3), owned nib shows 装备")
+	_check(str(game.shop_item_widgets["nib_quill_old"].state) == "coins_low" and str(game.shop_summary_lbl.text).contains("尚未装备文具") and int(game.crpg_world.hotspot_radius_pct) == 0, "r17 Lv1 empty summary + no hotspot radius; 100 coin nib is coins_low at 80 coins")
+	game._shop_equip("lamp_kerosene")
+	await _step()
+	_check(str(game.save.rpg.stationery_equipped["lamp"]) == "" and game.toast_label.text.contains("槽位未解锁") and game.toast_label.text.contains("Lv.3"), "r17 equip locked lamp rejected with Lv.3 toast (got %s)" % game.toast_label.text)
+	game._shop_equip("nib_wolf")
+	await _step()
+	_check(str(game.save.rpg.stationery_equipped["nib"]) == "nib_wolf" and str(game.shop_slot_cards["nib"].name_lbl.text).contains("狼毫小楷") and str(game.shop_summary_lbl.text).contains("辩才检定 +1") and game.toast_label.text.contains("已装备文具「狼毫小楷」"), "r17 equip 狼毫小楷 at Lv1 updates slot strip + summary 辩才检定 +1")
+	game._shop_unequip("nib")
+	await _step()
+	_check(str(game.save.rpg.stationery_equipped["nib"]) == "" and str(game.shop_slot_cards["nib"].name_lbl.text).contains("空槽") and game.toast_label.text.contains("已卸下文具「狼毫小楷」"), "r17 slot card returns to 空槽 after unequip")
+	game.shop_close_btn.pressed.emit()
+	await _step()
+	_check(not game.shop_panel_open and game.overlay_host.get_child_count() == 0 and not bool(game.crpg_world.input_locked), "r17 关闭 from Lv1 shop cleans overlay + unlocks world")
+
+	# ---- 8) legacy on-disk save missing stationery fields -> _load_save repairs 4 slots
+	var legacy: Dictionary = {"save_version": 4, "karma": 100, "coins": 5, "rpg": {"level": 2, "xp": 80, "rewards_claimed_level": 2}}
+	var lf: FileAccess = FileAccess.open(tmp_abs, FileAccess.WRITE)
+	if lf != null:
+		lf.store_string(JSON.stringify(legacy))
+		lf.close()
+	game._load_save(tmp_path)
+	_check((game.save.rpg.stationery_owned as Array).is_empty() and game.save.rpg.stationery_equipped.has("nib") and game.save.rpg.stationery_equipped.has("ink") and game.save.rpg.stationery_equipped.has("paper") and game.save.rpg.stationery_equipped.has("lamp") and str(game.save.rpg.stationery_equipped["nib"]) == "", "r17 _load_save repairs legacy save: stationery_owned [] + 4 empty equipped slots")
+
+	# ---- 9) check modal shows thought + stationery modifiers and formula total
+	var s_chk: Dictionary = _r17_make_save(game, rules, content, 3, 0, ["nib_quill_old", "paper_archive_grid"], ["nib_quill_old", "paper_archive_grid"])
+	s_chk.rpg.thoughts_unlocked = ["iron_evidence"]
+	s_chk.rpg.thoughts_equipped = ["iron_evidence"]
+	game.save = s_chk
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	var chk_res: Dictionary = game._crpg_start_clue_check("clue_askhistorians_npc", "npc")
+	await _step()
+	_check(not chk_res.is_empty() and bool(game.crpg_check_active) and game.overlay_host.get_child_count() > 0, "r17 clue check modal opens with stationery equipped")
+	_check(_label_contains(game.overlay_host, "额外修正 · 铁证如山 +1（思绪）、旧鹅毛笔 +1（文具）、档案馆方格纸 +1（文具）"), "r17 check modal lists 铁证如山（思绪）+ 旧鹅毛笔（文具）+ 档案馆方格纸（文具）")
+	_check(_label_contains(game.overlay_host, "2d6 + 5"), "r17 check formula total = 2d6 + 5 (skill 2 + thought 1 + stationery 2)")
+	game._crpg_close_check_modal()
+	await _step()
+
+	# ---- 10) claim quest coin bonus: ink only (+15%) and warm_rhetoric + ink (+25%) labels + totals
+	var s_claim: Dictionary = _r16_make_save(game, rules, content, camp)
+	s_claim["coins"] = 0
+	s_claim["rpg"]["level"] = 3
+	s_claim["rpg"]["xp"] = RpgSystem.total_xp_to_level(3, rules)
+	s_claim["rpg"]["rewards_claimed_level"] = 3
+	s_claim["rpg"]["stationery_owned"] = ["ink_archive_waterproof"]
+	s_claim["rpg"]["stationery_equipped"] = {"nib": "", "ink": "ink_archive_waterproof", "paper": "", "lamp": ""}
+	game.save = s_claim
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	game._crpg_claim_quest(0)
+	await _step()
+	_check(bool(game.save.crpg.claimed.get("0", false)) and int(game.save.coins) == 9, "r17 claim quest with 防水档案墨: coin +15%% turns 8 into 9 墨币 (got %d)" % int(game.save.coins))
+	_check(_label_contains(game.crpg_reward_box, "+9 墨币（含文具 +1）") and _label_contains(game.crpg_reward_box, "+10 声望 · AskHistorians"), "r17 reward banner shows +9 墨币（含文具 +1） + +10 声望 · AskHistorians")
+	var s_claim2: Dictionary = _r16_make_save(game, rules, content, camp)
+	s_claim2["coins"] = 0
+	s_claim2["rpg"]["level"] = 3
+	s_claim2["rpg"]["xp"] = RpgSystem.total_xp_to_level(3, rules)
+	s_claim2["rpg"]["rewards_claimed_level"] = 3
+	s_claim2["rpg"]["stationery_owned"] = ["ink_archive_waterproof"]
+	s_claim2["rpg"]["stationery_equipped"] = {"nib": "", "ink": "ink_archive_waterproof", "paper": "", "lamp": ""}
+	s_claim2["rpg"]["thoughts_unlocked"] = ["warm_rhetoric"]
+	s_claim2["rpg"]["thoughts_equipped"] = ["warm_rhetoric"]
+	game.save = s_claim2
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	game._crpg_claim_quest(0)
+	await _step()
+	_check(int(game.save.coins) == 10 and _label_contains(game.crpg_reward_box, "+10 墨币（含思绪 +1、文具 +1）"), "r17 claim quest with warm_rhetoric + 防水档案墨: 8 -> 10 墨币, label （含思绪 +1、文具 +1）")
+
+	# ---- 11) restore
+	game._modal_close()
+	game._crpg_close_dialogue()
+	game.close_stationery_shop()
+	game.close_character_panel()
+	game.close_thought_cabinet()
+	game.close_casebook_panel()
+	game._crpg_close_check_modal()
+	game.save = keep_save
+	game.save_path = keep_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not game.shop_panel_open and not game.char_panel_open and not game.thought_panel_open and not FileAccess.file_exists(tmp_abs), "r17 state restored (adventure, no overlay, temp save removed)")
+	print("[smoke] ---- R17 done ----")

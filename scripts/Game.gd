@@ -154,6 +154,22 @@ var casebook_thought_btn: Button = null
 var casebook_panel_data: Dictionary = {}
 var last_submit_result: Dictionary = {}
 
+# ---- R17 stationery shop (4 slots nib/ink/paper/lamp, 12 items, coins buy + equip)
+var shop_panel_open: bool = false
+var shop_panel_root: Control = null
+var shop_panel_paper: KQPaperPanel = null
+var shop_slots_strip: KQPaperPanel = null
+var shop_slot_cards: Dictionary = {}
+var shop_item_widgets: Dictionary = {}
+var shop_pills: Dictionary = {}
+var shop_summary_lbl: Label = null
+var shop_desc_lbl: Label = null
+var shop_close_btn: Button = null
+var shop_char_btn: Button = null
+var shop_thought_btn: Button = null
+var shop_panel_data: Dictionary = {}
+var crpg_btn_shop: Button = null
+
 const CRPG_PORTAL_POS := [[-2.65, -5.15], [3.85, -4.72], [6.02, -0.30], [-4.15, 4.05], [4.15, 4.18]]
 const CRPG_QUALITY_ORDER := ["low", "medium", "high", "ultra"]
 const CRPG_QUALITY_NAMES := {"low": "低", "medium": "中", "high": "高（默认）", "ultra": "极致"}
@@ -509,6 +525,8 @@ func _load_save(path_override: String = "") -> void:
 			qr["last_score"] = int(qr.get("last_score", 0))
 			qp_norm[pid_k] = qr
 	save["question_progress"] = qp_norm
+	# R17: stationery progress normalization (legacy fields, dedupe, invalid equipped refs)
+	RpgSystem.normalize_stationery_progress(save, rpg_rules, rpg_content)
 
 func write_save() -> void:
 	if save_path == "":
@@ -608,6 +626,7 @@ func _build_header_contents() -> void:
 	# help + graphics settings buttons (compact, always reachable)
 	hb.add_child(_make_tool_btn("角色", "角色面板：4 属性 / 6 技能 / 经验条 / 五门声望", show_character_panel, 54.0))
 	hb.add_child(_make_tool_btn("思维阁", "思维阁：8 条思绪 · 3 槽位（按等级解锁）· 装备 / 卸下", show_thought_cabinet, 64.0))
+	hb.add_child(_make_tool_btn("书报亭", "书报亭 · 文具商店：墨币购买 12 件文具（笔 / 墨 / 纸 / 灯）并装备，改写检定 / 奖励 / 热点半径", show_stationery_shop, 64.0))
 	hb.add_child(_make_tool_btn("?", "玩法指南 · 4 步教程", show_tutorial, 34.0))
 	hb.add_child(_make_tool_btn("画质", "画面与画质设置", show_settings_modal, 56.0))
 
@@ -696,6 +715,12 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 			crpg_world.input_locked = false
 		if overlay_host != null:
 			KQUi.clear_children(overlay_host)
+	if shop_panel_open:
+		_shop_panel_reset_state()
+		if crpg_world != null:
+			crpg_world.input_locked = false
+		if overlay_host != null:
+			KQUi.clear_children(overlay_host)
 	if current_screen == "studio" and name != "studio":
 		_save_studio_draft()
 	if current_screen == "adventure" and name != "adventure" and crpg_world != null:
@@ -722,6 +747,7 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	crpg_tracker_box = null
 	crpg_pages_lbl = null
 	crpg_casebook_open_btn = null
+	crpg_btn_shop = null
 	crpg_check_active = false
 	crpg_check_phase = "ready"
 	crpg_check_clue_id = ""
@@ -1872,6 +1898,8 @@ func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.
 		close_thought_cabinet()
 	if casebook_panel_open:
 		close_casebook_panel()
+	if shop_panel_open:
+		close_stationery_shop()
 	KQUi.clear_children(overlay_host)
 	var dim := ColorRect.new()
 	dim.color = Color(0.008, 0.014, 0.026, 0.80)
@@ -2491,6 +2519,9 @@ func _build_adventure() -> void:
 	bh.add_child(crpg_btn_studio)
 	crpg_btn_archive = _crpg_bar_btn("档案室", false, func(): show_screen("archive"))
 	bh.add_child(crpg_btn_archive)
+	crpg_btn_shop = _crpg_bar_btn("书报亭", false, show_stationery_shop)
+	crpg_btn_shop.tooltip_text = "五门镇书报亭：用墨币购买并装备 4 槽文具（笔 / 墨 / 纸 / 灯）"
+	bh.add_child(crpg_btn_shop)
 	crpg_btn_real = _crpg_bar_btn("原帖库", false, func(): show_screen("real"))
 	bh.add_child(crpg_btn_real)
 	bh.add_child(_crpg_bar_btn("人设", false, show_persona_modal))
@@ -2764,16 +2795,17 @@ func _crpg_show_reward(title: String, detail: String, items: Array) -> void:
 	var tw: Tween = crpg_reward_banner.create_tween()
 	tw.tween_property(crpg_reward_banner, "modulate:a", 1.0, 0.18)
 
-func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail: String, refresh_ui: bool = true, apply_thought_coin: bool = false, rpg_xp: int = 0, rpg_stage: String = "", rpg_source: String = "", rep_gain: int = 0, rep_stage: String = "") -> Array:
+func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail: String, refresh_ui: bool = true, apply_coin_bonus: bool = false, rpg_xp: int = 0, rpg_stage: String = "", rpg_source: String = "", rep_gain: int = 0, rep_stage: String = "") -> Array:
 	var rules: Dictionary = _rpg_rules_dict()
 	var content: Dictionary = DataStore.rpg_content
 	var coin_bonus: int = 0
-	if apply_thought_coin and coins > 0:
-		var total_coins: int = RpgSystem.coin_reward_with_bonus(save, coins, rules, content)
-		coin_bonus = total_coins - coins
-		if coin_bonus <= 0 and RpgSystem.bonus_coin_pct(save, rules, content) > 0:
-			coin_bonus = 1  # 「修辞的体温」: small rewards still gain at least +1 墨币
-		coins += coin_bonus
+	var coin_note: String = ""
+	if coins > 0:
+		var cinfo: Dictionary = RpgSystem.coin_reward_breakdown(save, coins, rules, content, true)
+		if apply_coin_bonus and int(cinfo.get("bonus", 0)) > 0:
+			coin_bonus = int(cinfo.get("bonus", 0))
+			coins = int(cinfo.get("total", coins))
+			coin_note = str(cinfo.get("note", ""))
 	save["karma"] = int(save.get("karma", 0)) + karma
 	save["coins"] = int(save.get("coins", 0)) + coins
 	save["xp"] = int(save.get("xp", 0)) + xp
@@ -2800,7 +2832,10 @@ func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail:
 	if karma > 0:
 		items.append(["+%d Karma" % karma, "#ffc57d"])
 	if coins > 0:
-		items.append([("+%d 墨币（含思绪 +%d）" % [coins, coin_bonus]) if coin_bonus > 0 else ("+%d 墨币" % coins), "#ffe08a"])
+		if coin_bonus > 0 and coin_note != "":
+			items.append(["+%d 墨币%s" % [coins, coin_note], "#ffe08a"])
+		else:
+			items.append(["+%d 墨币" % coins, "#ffe08a"])
 	if xp > 0:
 		items.append(["+%d 灵感" % xp, "#8ec8ff"])
 	if rep_applied > 0:
@@ -3053,7 +3088,7 @@ func _crpg_open_dialogue(npc_id: String, fresh: bool = true) -> void:
 			c["met"] = met
 			var rw: Dictionary = DataStore.crpg_rewards()
 			# R16: meet NPC XP source (+5 base) goes through RPG XP pipeline too
-			_crpg_apply_rewards(int(rw.get("meet_karma", 1)), int(rw.get("meet_coins", 2)), int(rw.get("meet_xp", 5)), "初识 · " + str(npc.get("full_name", npc.get("name", ""))), "第一次和守望者交谈的见面礼。", false, false, 5, str(npc.get("stage", "")), "meet_npc")
+			_crpg_apply_rewards(int(rw.get("meet_karma", 1)), int(rw.get("meet_coins", 2)), int(rw.get("meet_xp", 5)), "初识 · " + str(npc.get("full_name", npc.get("name", ""))), "第一次和守望者交谈的见面礼。", false, true, 5, str(npc.get("stage", "")), "meet_npc")
 	crpg_dialog_open = true
 	crpg_dialog_npc = npc_id
 	if crpg_world != null:
@@ -3210,7 +3245,7 @@ func _on_crpg_pickup(pid: String) -> void:
 		crpg_world.stop()
 	var rw: Dictionary = DataStore.crpg_rewards()
 	# R16: pickup page XP source (+5 base) goes through RPG XP pipeline
-	_crpg_apply_rewards(int(rw.get("page_karma", 2)), int(rw.get("page_coins", 3)), int(rw.get("page_xp", 4)), "拾取 · " + str(pk.get("name", "遗失的书页")), str(pk.get("note", "")), true, false, 5, "", "pickup_page")
+	_crpg_apply_rewards(int(rw.get("page_karma", 2)), int(rw.get("page_coins", 3)), int(rw.get("page_xp", 4)), "拾取 · " + str(pk.get("name", "遗失的书页")), str(pk.get("note", "")), true, true, 5, "", "pickup_page")
 
 func _on_crpg_minimap_click(world_pos: Vector2) -> void:
 	if current_screen != "adventure" or crpg_world == null:
@@ -3263,6 +3298,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_ESCAPE and casebook_panel_open:
 			close_casebook_panel()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_ESCAPE and shop_panel_open:
+			close_stationery_shop()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_ESCAPE and current_screen == "adventure" and crpg_check_active:
@@ -4361,7 +4400,19 @@ func _submit_studio() -> void:
 	RpgSystem.record_question_progress(save, post_id, score, today)
 
 	save["karma"] = int(save.get("karma", 0)) + int(result.get("karma", 0))
-	save["coins"] = int(save.get("coins", 0)) + int(result.get("coins", 0))
+	# R17: stationery + thought coin bonus applies to submission 羽毛 rewards as well (Grader coins untouched)
+	var rules16: Dictionary = _rpg_rules_dict()
+	var content16: Dictionary = DataStore.rpg_content
+	var sub_coin_base16: int = maxi(0, int(result.get("coins", 0)))
+	var sub_coin_info16: Dictionary = RpgSystem.coin_reward_breakdown(save, sub_coin_base16, rules16, content16, true) if sub_coin_base16 > 0 else {}
+	var sub_coin_total16: int = int(sub_coin_info16.get("total", sub_coin_base16)) if not sub_coin_info16.is_empty() else sub_coin_base16
+	var sub_coin_bonus16: int = sub_coin_total16 - sub_coin_base16
+	save["coins"] = int(save.get("coins", 0)) + sub_coin_total16
+	result["coins_base"] = sub_coin_base16
+	result["coins_total"] = sub_coin_total16
+	result["coins_bonus"] = sub_coin_bonus16
+	result["coins_note"] = str(sub_coin_info16.get("note", "")) if sub_coin_bonus16 > 0 else ""
+	result["coins_item_bonus"] = int(sub_coin_info16.get("item_bonus", 0)) if sub_coin_bonus16 > 0 else 0
 	save["xp"] = int(save.get("xp", 0)) + int(result.get("xp", 0))
 	var stats: Dictionary = save.get("stats", {})
 	stats["submissions"] = int(stats.get("submissions", 0)) + 1
@@ -4411,8 +4462,6 @@ func _submit_studio() -> void:
 	save["studio_draft"] = d
 	var new_badges: Array = _check_badges()
 	# ---- R16: full RPG XP pipeline for submissions + new badges + reputation + level rewards
-	var rules16: Dictionary = _rpg_rules_dict()
-	var content16: Dictionary = DataStore.rpg_content
 	var rep_rewards16: Dictionary = rules16.get("reputation", {}).get("rewards", {})
 	var rep_gain16: int = 0
 	if first_mastery_for_xp:
@@ -4536,6 +4585,8 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 
 	# R16: RPG XP / reputation / level rewards row (keeps legacy Karma/XP/羽毛 pills above untouched)
 	var rpg_row := KQUi.hflow(6, 6)
+	if int(result.get("coins_bonus", 0)) > 0:
+		rpg_row.add_child(KQUi.pill("✎ 文具 · 墨币 +%d" % int(result.get("coins_bonus", 0)), Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
 	var rpg_gain: int = int(result.get("rpg_xp_gained", 0))
 	if rpg_gain > 0:
 		rpg_row.add_child(KQUi.pill("+%d 经验" % rpg_gain, Color("#9fe8c8"), Color(0.25, 0.65, 0.50, 0.16), 11))
@@ -6357,6 +6408,8 @@ func show_character_panel() -> void:
 		_thought_panel_reset_state()
 	if casebook_panel_open:
 		_casebook_panel_reset_state()
+	if shop_panel_open:
+		_shop_panel_reset_state()
 	if char_panel_open:
 		_render_character_panel()
 		return
@@ -6671,6 +6724,12 @@ func _render_character_panel() -> void:
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(fl)
+	var shop_n: int = int(RpgSystem.stationery_summary(save, rules, content).get("equipped_count", 0))
+	var sh_btn: KQInkButton = KQUiV4.ink_button("书报亭 · 文具 %d/4" % shop_n, "secondary", true)
+	sh_btn.name = "CharShopBtn"
+	sh_btn.tooltip_text = "打开五门镇书报亭：墨币购买与装备 4 槽文具（笔 / 墨 / 纸 / 灯）"
+	sh_btn.pressed.connect(show_stationery_shop)
+	foot.add_child(sh_btn)
 	var th_btn: KQInkButton = KQUiV4.ink_button("思维阁 · %d/%d" % [(rpg.get("thoughts_equipped", []) as Array).size(), RpgSystem.thought_slots_unlocked(save, rules)], "secondary", true)
 	th_btn.name = "CharThoughtBtn"
 	th_btn.tooltip_text = "打开思维阁：装备 / 卸下思绪（按等级解锁 1/2/3 槽）"
@@ -6773,6 +6832,8 @@ func show_thought_cabinet() -> void:
 		_char_panel_reset_state()
 	if casebook_panel_open:
 		_casebook_panel_reset_state()
+	if shop_panel_open:
+		_shop_panel_reset_state()
 	thought_panel_open = true
 	if current_screen == "adventure" and crpg_world != null:
 		crpg_world.stop()
@@ -7208,6 +7269,8 @@ func show_casebook_panel() -> void:
 		_char_panel_reset_state()
 	if thought_panel_open:
 		_thought_panel_reset_state()
+	if shop_panel_open:
+		_shop_panel_reset_state()
 	casebook_panel_open = true
 	if current_screen == "adventure" and crpg_world != null:
 		crpg_world.stop()
@@ -7529,3 +7592,468 @@ func _render_casebook_panel() -> void:
 	casebook_close_btn.name = "CasebookCloseBtn"
 	casebook_close_btn.pressed.connect(close_casebook_panel)
 	foot.add_child(casebook_close_btn)
+
+# ============================================================ R17 stationery shop (4 slots / 12 items / buy + equip + effects)
+func _shop_panel_reset_state() -> void:
+	shop_panel_open = false
+	shop_panel_root = null
+	shop_panel_paper = null
+	shop_slots_strip = null
+	shop_slot_cards = {}
+	shop_item_widgets = {}
+	shop_pills = {}
+	shop_summary_lbl = null
+	shop_desc_lbl = null
+	shop_close_btn = null
+	shop_char_btn = null
+	shop_thought_btn = null
+	shop_panel_data = {}
+
+func show_stationery_shop() -> void:
+	if overlay_host == null or crpg_check_active:
+		return
+	if shop_panel_open:
+		_render_stationery_shop()
+		return
+	if char_panel_open:
+		_char_panel_reset_state()
+	if thought_panel_open:
+		_thought_panel_reset_state()
+	if casebook_panel_open:
+		_casebook_panel_reset_state()
+	shop_panel_open = true
+	if current_screen == "adventure" and crpg_world != null:
+		crpg_world.stop()
+		crpg_world.input_locked = true
+		crpg_world.set_nameplates_visible(false)
+		_crpg_hide_tooltip()
+	_render_stationery_shop()
+
+func close_stationery_shop() -> void:
+	if not shop_panel_open:
+		return
+	_shop_panel_reset_state()
+	if overlay_host != null:
+		KQUi.clear_children(overlay_host)
+	if crpg_world != null:
+		crpg_world.input_locked = false
+		if current_screen == "adventure":
+			crpg_world.set_nameplates_visible(not crpg_dialog_open)
+			crpg_world.stop()
+		_crpg_hide_tooltip()
+	if current_screen == "adventure":
+		_crpg_refresh_all()
+
+func _shop_switch_to(which: String) -> void:
+	if not shop_panel_open:
+		return
+	_shop_panel_reset_state()
+	if which == "char":
+		show_character_panel()
+	elif which == "thought":
+		show_thought_cabinet()
+
+func _shop_buy(item_id: String) -> void:
+	if not shop_panel_open:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var res: Dictionary = RpgSystem.buy_stationery(save, item_id, rules, content)
+	if not bool(res.get("ok", false)):
+		var why: String = str(res.get("reason", ""))
+		var item0: Dictionary = RpgSystem.shop_item_def(item_id, content)
+		if why == "coins":
+			show_toast("墨币不足：购买「%s」需要 %d 墨币，还差 %d。" % [str(item0.get("name", item_id)), int(res.get("price", 0)), maxi(0, int(res.get("price", 0)) - int(res.get("coins", 0)))])
+		elif why == "owned":
+			show_toast("已经拥有「%s」，无需重复购买。" % str(item0.get("name", item_id)))
+		else:
+			show_toast("无法购买这件文具。")
+		return
+	write_save()
+	refresh_header()
+	_crpg_refresh_all()
+	_render_stationery_shop()
+	var item: Dictionary = res.get("item", {})
+	show_toast("已购买文具「%s」 · -%d 墨币（剩 %d） · 点击「装备」上身" % [str(item.get("name", item_id)), int(res.get("price", 0)), int(res.get("coins", 0))], 3.0)
+
+func _shop_equip(item_id: String) -> void:
+	if not shop_panel_open:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var res: Dictionary = RpgSystem.equip_stationery(save, item_id, rules, content)
+	var item: Dictionary = RpgSystem.shop_item_def(item_id, content)
+	if not bool(res.get("ok", false)):
+		var why: String = str(res.get("reason", ""))
+		var slot: String = str(item.get("slot", ""))
+		var labels: Dictionary = RpgSystem.stationery_slot_labels(rules)
+		if why == "slot_locked":
+			var need_lv: int = RpgSystem.stationery_slot_unlock_level(slot, rules)
+			show_toast("槽位未解锁：「%s」需要 Lv.%d（当前 Lv.%d）。" % [str(item.get("name", item_id)), need_lv, int(RpgSystem.xp_progress(save, rules).get("level", 1))])
+		elif why == "not_owned":
+			show_toast("还没有「%s」：先在书报亭购买。" % str(item.get("name", item_id)))
+		else:
+			show_toast("无法装备这件文具。")
+		return
+	write_save()
+	refresh_header()
+	_crpg_refresh_all()
+	_render_stationery_shop()
+	var slot2: String = str(res.get("slot", item.get("slot", "")))
+	var slot_name: String = str(RpgSystem.stationery_slot_labels(rules).get(slot2, slot2))
+	var eff: Array = item.get("effect_lines", [])
+	var eff_txt: String = (" · " + str(eff[0])) if not eff.is_empty() else ""
+	show_toast("已装备文具「%s」 · %s槽%s" % [str(item.get("name", item_id)), slot_name, eff_txt], 2.8)
+
+func _shop_unequip(slot: String) -> void:
+	if not shop_panel_open:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var prev_name: String = str(RpgSystem.stationery_equipped_item(save, slot, content).get("name", "文具"))
+	var res: Dictionary = RpgSystem.unequip_stationery(save, slot, rules)
+	if not bool(res.get("ok", false)):
+		show_toast("这个槽位没有可卸下的文具。")
+		return
+	write_save()
+	refresh_header()
+	_crpg_refresh_all()
+	_render_stationery_shop()
+	var slot_name: String = str(RpgSystem.stationery_slot_labels(rules).get(slot, slot))
+	show_toast("已卸下文具「%s」 · %s槽空出" % [prev_name, slot_name], 2.6)
+
+func _render_stationery_shop() -> void:
+	if not shop_panel_open or overlay_host == null:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	RpgSystem.ensure_rpg(save, rules, content)
+	RpgSystem.normalize_stationery_progress(save, rules, content)
+	var data: Dictionary = RpgSystem.stationery_summary(save, rules, content)
+	var catalog: Array = RpgSystem.shop_catalog(save, rules, content)
+	shop_panel_data = {"summary": data, "catalog": catalog}
+	shop_slot_cards = {}
+	shop_item_widgets = {}
+	shop_pills = {}
+	shop_summary_lbl = null
+	shop_desc_lbl = null
+	shop_close_btn = null
+	shop_char_btn = null
+	shop_thought_btn = null
+	shop_panel_open = true
+	KQUi.clear_children(overlay_host)
+
+	var c_ink: Color = KQUiV4.C_INK
+	var c_soft: Color = KQUiV4.C_INK_SOFT
+	var c_ochre: Color = KQUiV4.C_OCHRE_DARK
+	var c_green: Color = Color("#2c7a60")
+	var c_rust: Color = KQUiV4.C_RUST
+	var c_locked: Color = Color("#6f6455")
+	var slot_colors: Dictionary = {"nib": Color("#a24f2c"), "ink": Color("#3c5b86"), "paper": Color("#8a6b38"), "lamp": Color("#b57a22")}
+	var level: int = int(data.get("level", 1))
+	var coins: int = int(save.get("coins", 0))
+	var equipped_count: int = int(data.get("equipped_count", 0))
+	var owned_count: int = int(data.get("owned_count", 0))
+	var total_items: int = int(data.get("total_items", 12))
+	var slot_unlocked_count: int = int(data.get("slot_unlocked_count", 1))
+	var active_lines: Array = data.get("active_lines", [])
+
+	var root := Control.new()
+	root.name = "ShopPanel"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay_host.add_child(root)
+	shop_panel_root = root
+	var dim := ColorRect.new()
+	dim.color = Color(0.012, 0.018, 0.018, 0.76)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	var panel: KQPaperPanel = KQUiV4.paper_panel("paper", 30.0, 14.0)
+	panel.name = "ShopPaper"
+	panel.custom_minimum_size = Vector2(1188, 0)
+	panel.set_meta("v4_skip_subtree", true)
+	center.add_child(panel)
+	shop_panel_paper = panel
+	var vb := KQUi.vbox(6)
+	vb.custom_minimum_size = Vector2(1128, 0)
+	panel.add_child(vb)
+
+	# ---- top pills + ESC hint
+	var top := KQUi.hbox(7)
+	shop_pills["title"] = _thought_add_pill(top, "书报亭 · STATIONERY & SHOP", c_ochre, 11)
+	shop_pills["coins"] = _thought_add_pill(top, "墨币 %d" % coins, (c_rust if coins < 30 else c_ochre), 11)
+	shop_pills["owned"] = _thought_add_pill(top, "已购 %d/%d" % [owned_count, total_items], c_ink, 11)
+	shop_pills["equipped"] = _thought_add_pill(top, "已装备 %d/4" % equipped_count, (c_green if equipped_count > 0 else c_soft), 11)
+	shop_pills["slots"] = _thought_add_pill(top, "槽位 %d/4" % slot_unlocked_count, (c_green if slot_unlocked_count >= 4 else c_ochre), 11)
+	shop_pills["level"] = _thought_add_pill(top, "等级 Lv.%d" % level, c_green, 11)
+	top.add_child(KQUi.spacer(true))
+	top.add_child(KQUi.label("ESC 关闭", 10.5, c_soft, false))
+	vb.add_child(top)
+
+	shop_desc_lbl = KQUi.label("五门镇书报亭：用墨币购买 12 件文具（笔 / 墨 / 纸 / 灯），在下方直接装备或卸下。4 槽按等级解锁：Lv.1 笔 · Lv.2 墨 · Lv.3 纸 + 灯。装备后即时改写检定修正、墨币奖励、经验、线索经验与热点高亮半径，并与思维阁效果叠加。", 10.8, c_soft, true)
+	vb.add_child(shop_desc_lbl)
+
+	# ---- 4-slot strip (dark ink-green plate matching thought cabinet)
+	var strip: KQPaperPanel = KQUiV4.paper_panel("dark", 14.0, 6.0)
+	strip.name = "ShopSlotsStrip"
+	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.set_meta("v4_skip_subtree", true)
+	vb.add_child(strip)
+	shop_slots_strip = strip
+	var sh := KQUi.hbox(6)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_child(sh)
+	for slot_v in data.get("slots", []):
+		var sd: Dictionary = slot_v
+		var slot: String = str(sd.get("slot", ""))
+		var slot_name: String = str(sd.get("slot_name", slot))
+		var unlocked: bool = bool(sd.get("unlocked", true))
+		var unlock_level: int = int(sd.get("unlock_level", 1))
+		var item_name: String = str(sd.get("item_name", ""))
+		var item_id: String = str(sd.get("item_id", ""))
+		var filled: bool = item_name != ""
+		var accent: Color = slot_colors.get(slot, c_ochre)
+		var sc := PanelContainer.new()
+		sc.name = "ShopSlot_" + slot
+		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sc.set_meta("v4_skip_subtree", true)
+		var sbg: Color = Color(0.12, 0.16, 0.13, 0.58) if unlocked else Color(0.07, 0.08, 0.075, 0.40)
+		var sbcol: Color = Color(accent.r, accent.g, accent.b, 0.85) if filled else (Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.26) if unlocked else Color(0.5, 0.5, 0.48, 0.18))
+		var ssb := KQUi.style_flat(sbg, 8, 9.0, 5.0, sbcol, 1)
+		ssb.border_width_left = 3
+		ssb.border_color = sbcol
+		sc.add_theme_stylebox_override("panel", ssb)
+		sh.add_child(sc)
+		var sv := KQUi.vbox(1)
+		sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sc.add_child(sv)
+		var s1 := KQUi.hbox(5)
+		s1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sv.add_child(s1)
+		var sl1 := KQUi.label("%s · %s" % [slot_name, slot.to_upper()], 9.6, (Color("#ffcf87") if filled else Color(0.85, 0.80, 0.72, 0.62 if unlocked else 0.36)), false, true)
+		sl1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		s1.add_child(sl1)
+		var st_txt: String = "已装备" if filled else ("空槽 · 已开启" if unlocked else "Lv.%d 解锁" % unlock_level)
+		var st_col: Color = (Color("#9fe8c8") if filled else (Color(0.85, 0.80, 0.72, 0.66) if unlocked else Color(0.78, 0.78, 0.76, 0.42)))
+		var sl2 := KQUi.label(st_txt, 9.0, st_col, false, true)
+		sl2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sl2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		s1.add_child(sl2)
+		var sl3_txt: String = ("「%s」" % item_name) if filled else ("空槽 · 从下方选择" if unlocked else "未开启 · 达到 Lv.%d" % unlock_level)
+		var sl3 := KQUi.label(sl3_txt, 12.0, (KQUiV4.C_PAPER_LIGHT if filled else Color(0.88, 0.84, 0.76, 0.72 if unlocked else 0.42)), false, true, true)
+		sl3.clip_text = true
+		sl3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sv.add_child(sl3)
+		var eff_txt: String = ""
+		var eff_lines: Array = sd.get("effect_lines", [])
+		if filled:
+			eff_txt = " · ".join(eff_lines)
+		elif unlocked:
+			eff_txt = "未装备 · 无加成"
+		else:
+			eff_txt = "解锁后可装备%s槽文具" % slot_name
+		var sl4 := KQUi.label(eff_txt, 9.2, (Color("#ffcf87") if filled else Color(0.82, 0.78, 0.70, 0.58 if unlocked else 0.34)), false, true)
+		sl4.clip_text = true
+		sl4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sv.add_child(sl4)
+		shop_slot_cards[slot] = {"panel": sc, "title_lbl": sl1, "status_lbl": sl2, "name_lbl": sl3, "effect_lbl": sl4, "unlocked": unlocked, "item_id": item_id, "slot_name": slot_name}
+
+	# ---- active stationery effects summary strip
+	var sum_p := PanelContainer.new()
+	sum_p.name = "ShopEffectSummary"
+	var sum_sb := KQUi.style_flat(Color(0.12, 0.10, 0.07, 0.06), 8, 10.0, 5.0, Color(0.35, 0.28, 0.18, 0.24), 1)
+	sum_sb.border_width_left = 3
+	sum_sb.border_color = Color(0.55, 0.38, 0.18, 0.55)
+	sum_p.add_theme_stylebox_override("panel", sum_sb)
+	sum_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(sum_p)
+	var sum_h := KQUi.hbox(8)
+	sum_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sum_p.add_child(sum_h)
+	var sum_tag := KQUi.label("文具生效", 11.0, c_ochre, false, true)
+	sum_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sum_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sum_h.add_child(sum_tag)
+	shop_summary_lbl = KQUi.label(str(data.get("summary_text", "")), 11.2, (c_soft if active_lines.is_empty() else c_ink), true, not active_lines.is_empty())
+	shop_summary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_summary_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	shop_summary_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sum_h.add_child(shop_summary_lbl)
+	var sum_stack := KQUi.label("与思维阁叠加", 9.6, c_soft, false, true)
+	sum_stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sum_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sum_h.add_child(sum_stack)
+
+	# ---- 12 shop cards arranged 4 columns (slots) x 3 rows (tiers)
+	var ordered: Array = []
+	for slot_o in data.get("slot_order", []):
+		for st_v in catalog:
+			if typeof(st_v) == TYPE_DICTIONARY and str(st_v.get("slot", "")) == str(slot_o):
+				ordered.append(st_v)
+	var grid := GridContainer.new()
+	grid.name = "ShopGrid"
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(grid)
+	var slot_seen: Dictionary = {}
+	for st_v2 in ordered:
+		var st: Dictionary = st_v2
+		var iid: String = str(st.get("item_id", ""))
+		var item: Dictionary = st.get("item", {})
+		var item_name: String = str(item.get("name", iid))
+		var slot: String = str(st.get("slot", ""))
+		var slot_name: String = str(st.get("slot_name", slot))
+		var state: String = str(st.get("state", "buyable"))
+		var state_label: String = str(st.get("state_label", "可购买"))
+		var price: int = int(st.get("price", 0))
+		var unlock_level: int = int(st.get("unlock_level", 1))
+		var accent: Color = slot_colors.get(slot, c_ochre)
+		var st_col: Color = c_green
+		if state == "owned":
+			st_col = c_ochre
+		elif state == "slot_locked":
+			st_col = c_locked
+		elif state == "coins_low":
+			st_col = c_rust
+		var card := PanelContainer.new()
+		card.name = "ShopItem_" + iid
+		card.custom_minimum_size = Vector2(270, 128)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.set_meta("v4_skip_subtree", true)
+		var card_bg: Color = Color(0.16, 0.12, 0.08, 0.05)
+		var card_bd: Color = Color(accent.r, accent.g, accent.b, 0.52)
+		if state == "equipped":
+			card_bg = Color(0.80, 0.50, 0.22, 0.12)
+			card_bd = Color(0.55, 0.35, 0.14, 0.76)
+		elif state == "owned":
+			card_bg = Color(0.16, 0.12, 0.08, 0.06)
+			card_bd = Color(accent.r, accent.g, accent.b, 0.58)
+		elif state == "slot_locked":
+			card_bg = Color(0.16, 0.12, 0.08, 0.025)
+			card_bd = Color(0.35, 0.28, 0.18, 0.20)
+		elif state == "coins_low":
+			card_bg = Color(0.16, 0.12, 0.08, 0.035)
+			card_bd = Color(0.45, 0.28, 0.20, 0.28)
+		var csb := KQUi.style_flat(card_bg, 9, 9.0, 6.0, card_bd, 1)
+		csb.border_width_left = 4
+		csb.border_color = card_bd
+		card.add_theme_stylebox_override("panel", csb)
+		grid.add_child(card)
+		var cv := KQUi.vbox(2)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cv)
+		var ch := KQUi.hbox(4)
+		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(ch)
+		var name_l: Label = KQUi.label(item_name, 13.6, (c_ink if state != "slot_locked" else c_locked), false, true, true)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.clip_text = true
+		name_l.tooltip_text = "%s · %s槽 · %s" % [item_name, slot_name, str(item.get("desc", ""))]
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch.add_child(name_l)
+		var st_pill: PanelContainer = _crpg_paper_pill(state_label, st_col, 8.2)
+		st_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch.add_child(st_pill)
+		var desc_l: Label = KQUi.label(str(item.get("desc", "")), 9.4, (c_soft if state != "slot_locked" else Color(0.42, 0.37, 0.31, 0.62)), true)
+		desc_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(desc_l)
+		for ln_v in item.get("effect_lines", []):
+			var eff_col: Color = (c_ochre if state == "equipped" else (c_ink if state == "owned" else (c_soft if state != "slot_locked" else Color(0.42, 0.37, 0.31, 0.66))))
+			var el: Label = KQUi.label("◆ " + str(ln_v), 10.0, eff_col, true, state == "equipped")
+			el.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cv.add_child(el)
+		var vsp := Control.new()
+		vsp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vsp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(vsp)
+		var brow := KQUi.hbox(4)
+		brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(brow)
+		var price_txt: String = ("已购 · %d 墨币" % price) if bool(st.get("owned", false)) else ("价 %d 墨币" % price)
+		var price_col: Color = (c_soft if bool(st.get("owned", false)) else (c_rust if not bool(st.get("affordable", true)) else c_ink))
+		var price_lbl: Label = KQUi.label(price_txt, 10.0, price_col, false, true)
+		price_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		price_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brow.add_child(price_lbl)
+		var btn: KQInkButton
+		if state == "equipped":
+			btn = KQUiV4.ink_button("卸下", "secondary", true)
+			btn.pressed.connect(_shop_unequip.bind(slot))
+			btn.tooltip_text = "卸下%s槽的「%s」，空出槽位" % [slot_name, item_name]
+		elif state == "owned":
+			btn = KQUiV4.ink_button("装备", "primary", true)
+			btn.pressed.connect(_shop_equip.bind(iid))
+			btn.tooltip_text = "把「%s」装入%s槽（立即生效并写入存档）" % [item_name, slot_name]
+		elif state == "slot_locked":
+			btn = KQUiV4.ink_button("Lv.%d 解锁" % unlock_level, "ghost", true)
+			btn.disabled = true
+			btn.tooltip_text = "%s槽在 Lv.%d 解锁（当前 Lv.%d）" % [slot_name, unlock_level, level]
+		elif state == "coins_low":
+			btn = KQUiV4.ink_button("墨币不足", "ghost", true)
+			btn.disabled = true
+			btn.tooltip_text = "还差 %d 墨币（售价 %d，当前 %d）" % [maxi(0, price - coins), price, coins]
+		else:
+			btn = KQUiV4.ink_button("购买", "primary", true)
+			btn.pressed.connect(_shop_buy.bind(iid))
+			btn.tooltip_text = "花 %d 墨币购买「%s」" % [price, item_name]
+		btn.name = "ShopBtn_" + iid
+		btn.custom_minimum_size = Vector2(76, 26)
+		btn.add_theme_font_size_override("font_size", 10.4)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		brow.add_child(btn)
+		var s_idx: int = int(slot_seen.get(slot, 0))
+		slot_seen[slot] = s_idx + 1
+		shop_item_widgets[iid] = {
+			"card": card, "btn": btn, "status_lbl": st_pill.get_child(0) as Label,
+			"price_lbl": price_lbl, "name_lbl": name_l, "state": state, "state_label": state_label,
+			"slot": slot, "slot_index": s_idx, "item": item, "price": price,
+			"owned": bool(st.get("owned", false)), "equipped": bool(st.get("equipped", false)),
+			"slot_unlocked": bool(st.get("slot_unlocked", true))
+		}
+
+	# ---- footer
+	var foot := KQUi.hbox(8)
+	vb.add_child(foot)
+	var fl := KQUi.label("价格以墨币结算 · 购买 / 装备 / 卸下即时写入存档 · 检定、墨币奖励、经验、线索经验与热点半径全部生效", 10.2, c_soft, false, true)
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(fl)
+	shop_char_btn = KQUiV4.ink_button("角色面板 →", "secondary", true)
+	shop_char_btn.name = "ShopCharBtn"
+	shop_char_btn.tooltip_text = "切到角色面板（4 属性 / 6 技能 / 经验条 / 五门声望）"
+	shop_char_btn.pressed.connect(_shop_switch_to.bind("char"))
+	foot.add_child(shop_char_btn)
+	shop_thought_btn = KQUiV4.ink_button("思维阁 →", "secondary", true)
+	shop_thought_btn.name = "ShopThoughtBtn"
+	shop_thought_btn.tooltip_text = "切到思维阁（8 条思绪 · 按等级解锁槽位）"
+	shop_thought_btn.pressed.connect(_shop_switch_to.bind("thought"))
+	foot.add_child(shop_thought_btn)
+	shop_close_btn = KQUiV4.ink_button("关闭 ×", "secondary", true)
+	shop_close_btn.name = "ShopCloseBtn"
+	shop_close_btn.pressed.connect(close_stationery_shop)
+	foot.add_child(shop_close_btn)
