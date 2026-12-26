@@ -1,8 +1,8 @@
 {
   "meta": {
-    "version": "4.0-draft-r09",
-    "title": "内心声音与对话台词",
-    "note": "R09 最小内容：voices（6 个内心声音台词池，各 7 句）+ dialog（5 位学者猫按状态的对话高亮台词）。R10 在本文件继续扩充 clues / thoughts / shop_items / reputation 等字段。",
+    "version": "4.0-r10",
+    "title": "五门镇 RPG 内容",
+    "note": "R09 建立 voices（6 声音台词池）与 dialog（5 学者猫 × 5 状态）；R10 扩充 clues（15 线索 = 5 门 × 3：npc/spot/thread）、thoughts（8 思绪）、shop_items（12 文具 = 4 槽 × 3）、reputation（5 社区 + 声望等级）与 commentary（写作台内心声音短评池）。",
     "updated": "2026-12-26"
   },
   "voices": {
@@ -100,112 +100,1003 @@
   "dialog": {
     "npc_historian": {
       "available": [
-        { "voice": "evidence", "line": "先给出年份与出处，再谈你的判断。" },
-        { "voice": "logic", "line": "从史实到结论，那一步要写明白。" }
+        {
+          "voice": "evidence",
+          "line": "先给出年份与出处，再谈你的判断。"
+        },
+        {
+          "voice": "logic",
+          "line": "从史实到结论，那一步要写明白。"
+        }
       ],
       "active": [
-        { "voice": "evidence", "line": "把年代补上，你的论点就立住了。" },
-        { "voice": "logic", "line": "结论有了，证据链还缺一环。" }
+        {
+          "voice": "evidence",
+          "line": "把年代补上，你的论点就立住了。"
+        },
+        {
+          "voice": "logic",
+          "line": "结论有了，证据链还缺一环。"
+        }
       ],
       "locked": [
-        { "voice": "evidence", "line": "这道历史门还欠一点火候，别急。" },
-        { "voice": "composure", "line": "先把别的门敲开，史官等你回来。" }
+        {
+          "voice": "evidence",
+          "line": "这道历史门还欠一点火候，别急。"
+        },
+        {
+          "voice": "composure",
+          "line": "先把别的门敲开，史官等你回来。"
+        }
       ],
       "ready": [
-        { "voice": "evidence", "line": "出处齐了，这封回信经得起翻检。" },
-        { "voice": "logic", "line": "因果站得住，史官自然给你盖章。" }
+        {
+          "voice": "evidence",
+          "line": "出处齐了，这封回信经得起翻检。"
+        },
+        {
+          "voice": "logic",
+          "line": "因果站得住，史官自然给你盖章。"
+        }
       ],
       "claimed": [
-        { "voice": "evidence", "line": "史实不会替你说话，但会替你作证。" },
-        { "voice": "composure", "line": "写完一封信，胜过空谈十次。" }
+        {
+          "voice": "evidence",
+          "line": "史实不会替你说话，但会替你作证。"
+        },
+        {
+          "voice": "composure",
+          "line": "写完一封信，胜过空谈十次。"
+        }
       ]
     },
     "npc_mod": {
       "available": [
-        { "voice": "oratory", "line": "先把立场说清，再给两边留台阶。" },
-        { "voice": "logic", "line": "情绪退半步，证据往前站。" }
+        {
+          "voice": "oratory",
+          "line": "先把立场说清，再给两边留台阶。"
+        },
+        {
+          "voice": "logic",
+          "line": "情绪退半步，证据往前站。"
+        }
       ],
       "active": [
-        { "voice": "composure", "line": "别被对方的音量带跑，稳住。" },
-        { "voice": "oratory", "line": "承认对方一半，再说服另一半。" }
+        {
+          "voice": "composure",
+          "line": "别被对方的音量带跑，稳住。"
+        },
+        {
+          "voice": "oratory",
+          "line": "承认对方一半，再说服另一半。"
+        }
       ],
       "locked": [
-        { "voice": "composure", "line": "门还没开，先回去多写几篇。" },
-        { "voice": "oratory", "line": "好辩手不急着上台，先攒底气。" }
+        {
+          "voice": "composure",
+          "line": "门还没开，先回去多写几篇。"
+        },
+        {
+          "voice": "oratory",
+          "line": "好辩手不急着上台，先攒底气。"
+        }
       ],
       "ready": [
-        { "voice": "oratory", "line": "这一辩漂亮，收尾干净利落。" },
-        { "voice": "composure", "line": "打赢了也别得意，去领你的奖励。" }
+        {
+          "voice": "oratory",
+          "line": "这一辩漂亮，收尾干净利落。"
+        },
+        {
+          "voice": "composure",
+          "line": "打赢了也别得意，去领你的奖励。"
+        }
       ],
       "claimed": [
-        { "voice": "logic", "line": "下一次争论，先拆前提再亮观点。" },
-        { "voice": "oratory", "line": "立场可以硬，措辞记得体面。" }
+        {
+          "voice": "logic",
+          "line": "下一次争论，先拆前提再亮观点。"
+        },
+        {
+          "voice": "oratory",
+          "line": "立场可以硬，措辞记得体面。"
+        }
       ]
     },
     "npc_everyday": {
       "available": [
-        { "voice": "empathy", "line": "先弄清发生了什么，再谈过不过分。" },
-        { "voice": "composure", "line": "别急着骂人，也别急着和稀泥。" }
+        {
+          "voice": "empathy",
+          "line": "先弄清发生了什么，再谈过不过分。"
+        },
+        {
+          "voice": "composure",
+          "line": "别急着骂人，也别急着和稀泥。"
+        }
       ],
       "active": [
-        { "voice": "empathy", "line": "先回应感受，再说清边界。" },
-        { "voice": "logic", "line": "事实、边界、结论，一样都别少。" }
+        {
+          "voice": "empathy",
+          "line": "先回应感受，再说清边界。"
+        },
+        {
+          "voice": "logic",
+          "line": "事实、边界、结论，一样都别少。"
+        }
       ],
       "locked": [
-        { "voice": "composure", "line": "书记官正忙，稍后再来拍桌子。" },
-        { "voice": "empathy", "line": "别憋气，门开了再好好说理。" }
+        {
+          "voice": "composure",
+          "line": "书记官正忙，稍后再来拍桌子。"
+        },
+        {
+          "voice": "empathy",
+          "line": "别憋气，门开了再好好说理。"
+        }
       ],
       "ready": [
-        { "voice": "empathy", "line": "这一判有分寸，既讲情也讲理。" },
-        { "voice": "oratory", "line": "理由写清了，裁决才站得住。" }
+        {
+          "voice": "empathy",
+          "line": "这一判有分寸，既讲情也讲理。"
+        },
+        {
+          "voice": "oratory",
+          "line": "理由写清了，裁决才站得住。"
+        }
       ],
       "claimed": [
-        { "voice": "composure", "line": "判完了就放下，下一桩案子还等着。" },
-        { "voice": "empathy", "line": "别忘了，被评判的人也会疼。" }
+        {
+          "voice": "composure",
+          "line": "判完了就放下，下一桩案子还等着。"
+        },
+        {
+          "voice": "empathy",
+          "line": "别忘了，被评判的人也会疼。"
+        }
       ]
     },
     "npc_teacher": {
       "available": [
-        { "voice": "empathy", "line": "想想五岁小孩，哪里会听不懂？" },
-        { "voice": "rhetoric", "line": "把术语收起来，换个生活里的比喻。" }
+        {
+          "voice": "empathy",
+          "line": "想想五岁小孩，哪里会听不懂？"
+        },
+        {
+          "voice": "rhetoric",
+          "line": "把术语收起来，换个生活里的比喻。"
+        }
       ],
       "active": [
-        { "voice": "empathy", "line": "想象小孩眨着眼问你「然后呢」。" },
-        { "voice": "rhetoric", "line": "一个比喻讲清一件事，就够了。" }
+        {
+          "voice": "empathy",
+          "line": "想象小孩眨着眼问你「然后呢」。"
+        },
+        {
+          "voice": "rhetoric",
+          "line": "一个比喻讲清一件事，就够了。"
+        }
       ],
       "locked": [
-        { "voice": "empathy", "line": "别灰心，老师的大门很快就开。" },
-        { "voice": "composure", "line": "先去练手，攒够 Karma 再来。" }
+        {
+          "voice": "empathy",
+          "line": "别灰心，老师的大门很快就开。"
+        },
+        {
+          "voice": "composure",
+          "line": "先去练手，攒够 Karma 再来。"
+        }
       ],
       "ready": [
-        { "voice": "empathy", "line": "讲明白了，奖励就是最好的小红花。" },
-        { "voice": "oratory", "line": "能把难题讲简单，才算真懂了。" }
+        {
+          "voice": "empathy",
+          "line": "讲明白了，奖励就是最好的小红花。"
+        },
+        {
+          "voice": "oratory",
+          "line": "能把难题讲简单，才算真懂了。"
+        }
       ],
       "claimed": [
-        { "voice": "rhetoric", "line": "慢一点讲，别让聪明绊住脚。" },
-        { "voice": "logic", "line": "先举例，再总结，顺序别反了。" }
+        {
+          "voice": "rhetoric",
+          "line": "慢一点讲，别让聪明绊住脚。"
+        },
+        {
+          "voice": "logic",
+          "line": "先举例，再总结，顺序别反了。"
+        }
       ]
     },
     "npc_memeuser": {
       "available": [
-        { "voice": "rhetoric", "line": "先把史实摆正，再抖你的包袱。" },
-        { "voice": "evidence", "line": "梗会过时，时间地点人物不会。" }
+        {
+          "voice": "rhetoric",
+          "line": "先把史实摆正，再抖你的包袱。"
+        },
+        {
+          "voice": "evidence",
+          "line": "梗会过时，时间地点人物不会。"
+        }
       ],
       "active": [
-        { "voice": "evidence", "line": "别为了好笑，把年代写错了。" },
-        { "voice": "rhetoric", "line": "反差越准，笑点才越响。" }
+        {
+          "voice": "evidence",
+          "line": "别为了好笑，把年代写错了。"
+        },
+        {
+          "voice": "rhetoric",
+          "line": "反差越准，笑点才越响。"
+        }
       ],
       "locked": [
-        { "voice": "composure", "line": "宝箱锁着呢，先去别处攒点本事。" },
-        { "voice": "oratory", "line": "好戏压轴，别急着掀幕布。" }
+        {
+          "voice": "composure",
+          "line": "宝箱锁着呢，先去别处攒点本事。"
+        },
+        {
+          "voice": "oratory",
+          "line": "好戏压轴，别急着掀幕布。"
+        }
       ],
       "ready": [
-        { "voice": "rhetoric", "line": "这个包袱响得漂亮，赏你的。" },
-        { "voice": "empathy", "line": "笑完了，也记得把史实说圆。" }
+        {
+          "voice": "rhetoric",
+          "line": "这个包袱响得漂亮，赏你的。"
+        },
+        {
+          "voice": "empathy",
+          "line": "笑完了，也记得把史实说圆。"
+        }
       ],
       "claimed": [
-        { "voice": "logic", "line": "下一次，让笑点落在逻辑的拐弯处。" },
-        { "voice": "evidence", "line": "先查两遍，再讲笑话。" }
+        {
+          "voice": "logic",
+          "line": "下一次，让笑点落在逻辑的拐弯处。"
+        },
+        {
+          "voice": "evidence",
+          "line": "先查两遍，再讲笑话。"
+        }
+      ]
+    }
+  },
+  "reputation": {
+    "askhistorians": {
+      "stage": "askhistorians",
+      "name": "历史门",
+      "sub": "r/AskHistorians",
+      "color": "#6f8f9a",
+      "desc": "钟楼与鸽舍之间，史官们替时间记账。",
+      "npc": "npc_historian"
+    },
+    "neutralpolitics": {
+      "stage": "neutralpolitics",
+      "name": "政辩门",
+      "sub": "r/NeutralPolitics",
+      "color": "#b78445",
+      "desc": "讲台两侧都留着台阶，好让道理走下来。",
+      "npc": "npc_mod"
+    },
+    "amitheasshole": {
+      "stage": "amitheasshole",
+      "name": "裁决门",
+      "sub": "r/AmITheAsshole",
+      "color": "#9e3b2f",
+      "desc": "天平、证人席与书记官，替日常纷争留一份体面。",
+      "npc": "npc_everyday"
+    },
+    "explainlikeimfive": {
+      "stage": "explainlikeimfive",
+      "name": "启蒙门",
+      "sub": "r/ExplainLikeImFive",
+      "color": "#42d9a5",
+      "desc": "巨型铅笔立在教室外，提醒人把难事讲简单。",
+      "npc": "npc_teacher"
+    },
+    "historymemes": {
+      "stage": "historymemes",
+      "name": "迷因门",
+      "sub": "r/HistoryMemes",
+      "color": "#ff8a3d",
+      "desc": "旧戏院里悲喜双面具轮流登场，笑点也要有史实底稿。",
+      "npc": "npc_memeuser"
+    }
+  },
+  "reputation_tiers": [
+    {
+      "min": 0,
+      "label": "陌生访客"
+    },
+    {
+      "min": 20,
+      "label": "常客"
+    },
+    {
+      "min": 40,
+      "label": "座上宾"
+    },
+    {
+      "min": 60,
+      "label": "门中知音"
+    },
+    {
+      "min": 80,
+      "label": "五门名士"
+    }
+  ],
+  "clues": [
+    {
+      "id": "clue_askhistorians_npc",
+      "stage": "askhistorians",
+      "kind": "npc",
+      "source": "npc_historian",
+      "title": "钟楼里的年份刻痕",
+      "text": "学院猫艾达用爪尖敲了敲钟楼石壁：「每一段历史都要先问何时、何地、何人记录。把年代与出处钉在开头，再谈你的判断。」",
+      "check": {
+        "skill": "evidence",
+        "difficulty": "medium",
+        "type": "white"
+      },
+      "voice_line": "先写明年代与出处，再让判断落地。"
+    },
+    {
+      "id": "clue_askhistorians_spot",
+      "stage": "askhistorians",
+      "kind": "spot",
+      "source": "town_askhistorians",
+      "title": "鸽舍下的旧年鉴",
+      "text": "钟楼脚的石缝里卡着一本被雨水打湿的旧年鉴，页边有人用铅笔写着：「一手史料与后人转述，要分开摆。」",
+      "check": {
+        "skill": "evidence",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "分清一手史料与后世转述，论证才不掺水。"
+    },
+    {
+      "id": "clue_askhistorians_thread",
+      "stage": "askhistorians",
+      "kind": "thread",
+      "source": "thread",
+      "title": "原帖里的时间线",
+      "text": "细读原帖：提问者要的是具体年代与可靠出处，而不是一句含混的「很久以前」。",
+      "check": {
+        "skill": "logic",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "用具体年份替代 long ago，论点立刻有骨头。"
+    },
+    {
+      "id": "clue_neutralpolitics_npc",
+      "stage": "neutralpolitics",
+      "kind": "npc",
+      "source": "npc_mod",
+      "title": "讲台两侧的台阶",
+      "text": "辩论猫尼科把木槌往讲台边一搁：「先把对方最合理的立场复述一遍，再亮你的主张。立场要清，台阶也要留。」",
+      "check": {
+        "skill": "oratory",
+        "difficulty": "medium",
+        "type": "white"
+      },
+      "voice_line": "先复述对方最合理的一点，再摆自己的论据。"
+    },
+    {
+      "id": "clue_neutralpolitics_spot",
+      "stage": "neutralpolitics",
+      "kind": "spot",
+      "source": "town_neutralpolitics",
+      "title": "公告栏上的半张民调",
+      "text": "公告栏贴着一张被撕去一半的民调：只剩百分比，样本与年份都不见了。数字不会自己说话。",
+      "check": {
+        "skill": "logic",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "只给数字不给样本，是把相关当成了因果。"
+    },
+    {
+      "id": "clue_neutralpolitics_thread",
+      "stage": "neutralpolitics",
+      "kind": "thread",
+      "source": "thread",
+      "title": "原帖里的争议焦点",
+      "text": "原帖争的不是谁嗓门大，而是政策代价由谁承担。开头先定义争议，再给证据与让步。",
+      "check": {
+        "skill": "oratory",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "开头先定义争议，再用让步与证据收拢读者。"
+    },
+    {
+      "id": "clue_amitheasshole_npc",
+      "stage": "amitheasshole",
+      "kind": "npc",
+      "source": "npc_everyday",
+      "title": "证人席的分寸",
+      "text": "判官猫墨墨推了推单片眼镜：「先接住当事人的感受，再讲清边界与规则。判词要有人情，也要有准绳。」",
+      "check": {
+        "skill": "empathy",
+        "difficulty": "medium",
+        "type": "white"
+      },
+      "voice_line": "先回应感受，再讲清边界与结论。"
+    },
+    {
+      "id": "clue_amitheasshole_spot",
+      "stage": "amitheasshole",
+      "kind": "spot",
+      "source": "town_amitheasshole",
+      "title": "天平浮雕的砝码",
+      "text": "法院门廊的天平底座刻着三行小字：事实、边界、结论。三样齐全，裁决才站得住。",
+      "check": {
+        "skill": "logic",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "事实、边界、结论，一个都别少。"
+    },
+    {
+      "id": "clue_amitheasshole_thread",
+      "stage": "amitheasshole",
+      "kind": "thread",
+      "source": "thread",
+      "title": "原帖里没说出口的委屈",
+      "text": "细读原帖：提问者反复问「我是不是太敏感」。先接住这份不安，再给出清晰的判断。",
+      "check": {
+        "skill": "empathy",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "先回应提问者的不安，再给明确裁决。"
+    },
+    {
+      "id": "clue_explainlikeimfive_npc",
+      "stage": "explainlikeimfive",
+      "kind": "npc",
+      "source": "npc_teacher",
+      "title": "黑板前的比喻",
+      "text": "讲学猫苏苏在黑板上画了一只梨：「把术语收起来，用一个生活里的比喻讲清一件事，再回头点出术语的名字。」",
+      "check": {
+        "skill": "rhetoric",
+        "difficulty": "medium",
+        "type": "white"
+      },
+      "voice_line": "一个生活里的比喻，胜过三个术语。"
+    },
+    {
+      "id": "clue_explainlikeimfive_spot",
+      "stage": "explainlikeimfive",
+      "kind": "spot",
+      "source": "town_explainlikeimfive",
+      "title": "教室外的巨型铅笔",
+      "text": "教室外的巨型铅笔雕像底下刻着：先举例，再总结。顺序反了，五岁小孩也会走神。",
+      "check": {
+        "skill": "logic",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "先举例，再总结，让五岁小孩也跟得上。"
+    },
+    {
+      "id": "clue_explainlikeimfive_thread",
+      "stage": "explainlikeimfive",
+      "kind": "thread",
+      "source": "thread",
+      "title": "原帖里的五岁视角",
+      "text": "原帖问的是怎么向五岁小孩解释。少用抽象名词，多用看得见、摸得着的东西。",
+      "check": {
+        "skill": "empathy",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "想想五岁小孩会问什么，再决定先讲哪一句。"
+    },
+    {
+      "id": "clue_historymemes_npc",
+      "stage": "historymemes",
+      "kind": "npc",
+      "source": "npc_memeuser",
+      "title": "戏院后台的史实底稿",
+      "text": "乐子猫皮皮把一张写满年代与出处的底稿拍在化妆台上：「梗可以飞，史实不能错。只说一次，讲清反差从哪来。」",
+      "check": {
+        "skill": "rhetoric",
+        "difficulty": "hard",
+        "type": "red"
+      },
+      "voice_line": "先摆稳史实，再让笑点落在反差的拐弯处。"
+    },
+    {
+      "id": "clue_historymemes_spot",
+      "stage": "historymemes",
+      "kind": "spot",
+      "source": "town_historymemes",
+      "title": "双面具招牌的裂缝",
+      "text": "旧戏院招牌上悲喜双面具之间夹着一行小字：先查两遍，再讲笑话。",
+      "check": {
+        "skill": "evidence",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "先查两遍年代与人物，再抖包袱。"
+    },
+    {
+      "id": "clue_historymemes_thread",
+      "stage": "historymemes",
+      "kind": "thread",
+      "source": "thread",
+      "title": "原帖里的笑点机关",
+      "text": "细读原帖：笑点来自「庄严史料 × 日常琐事」的反差，而不是拿苦难开玩笑。",
+      "check": {
+        "skill": "logic",
+        "difficulty": "easy",
+        "type": "white"
+      },
+      "voice_line": "把反差点明，再补上真实历史背景。"
+    }
+  ],
+  "thoughts": [
+    {
+      "id": "iron_evidence",
+      "name": "铁证如山",
+      "en": "IRON EVIDENCE",
+      "tagline": "先把材料坐实，再让结论开口。",
+      "desc": "你开始在动笔前替每一条断言找出处。考据检定 +1。",
+      "unlock": {
+        "type": "level",
+        "value": 2,
+        "label": "等级达到 Lv2"
+      },
+      "effects": {
+        "skill_mods": {
+          "evidence": 1
+        }
+      },
+      "effect_lines": [
+        "考据检定 +1"
+      ]
+    },
+    {
+      "id": "warm_rhetoric",
+      "name": "修辞的体温",
+      "en": "WARM RHETORIC",
+      "tagline": "句子有了体温，道理才愿意靠近人。",
+      "desc": "你学会把话说到别人心里。修辞检定 +1，结案墨币奖励 +10%。",
+      "unlock": {
+        "type": "badge",
+        "value": "first_reply",
+        "label": "获得徽章 First Reply"
+      },
+      "effects": {
+        "skill_mods": {
+          "rhetoric": 1
+        },
+        "coin_bonus_pct": 10
+      },
+      "effect_lines": [
+        "修辞检定 +1",
+        "墨币奖励 +10%"
+      ]
+    },
+    {
+      "id": "hold_conclusion",
+      "name": "先别急着下结论",
+      "en": "HOLD THE VERDICT",
+      "tagline": "让子弹飞一会儿，破绽自己会露面。",
+      "desc": "你不再被第一反应牵着走。淡定检定 +1；每案首次提交未达 85 分，返还 1 灵感。",
+      "unlock": {
+        "type": "level",
+        "value": 3,
+        "label": "等级达到 Lv3"
+      },
+      "effects": {
+        "skill_mods": {
+          "composure": 1
+        },
+        "first_fail_inspiration": 1
+      },
+      "effect_lines": [
+        "淡定检定 +1",
+        "每案首次未达 85 分的提交返还 1 灵感"
+      ]
+    },
+    {
+      "id": "meme_echo",
+      "name": "梗是历史的回声",
+      "en": "MEME ECHO",
+      "tagline": "每个笑点背后，都站着一段真事。",
+      "desc": "你在笑声里听出了历史的回声。HistoryMemes 相关经验 +20%。",
+      "unlock": {
+        "type": "badge",
+        "value": "meme_archivist",
+        "label": "获得徽章 Meme Archivist"
+      },
+      "effects": {
+        "stage_xp_bonus_pct": {
+          "historymemes": 20
+        }
+      },
+      "effect_lines": [
+        "HistoryMemes 相关经验 +20%"
+      ]
+    },
+    {
+      "id": "five_gates_regular",
+      "name": "五门常客",
+      "en": "FIVE GATES REGULAR",
+      "tagline": "鞋底磨薄了，五条石板路都认得你。",
+      "desc": "你每天都要去五门镇转一圈。每日首个案件 +5 灵感。",
+      "unlock": {
+        "type": "first_clear",
+        "value": "any",
+        "label": "首次掌握任意一门"
+      },
+      "effects": {
+        "daily_first_case_inspiration": 5
+      },
+      "effect_lines": [
+        "每日首个案件 +5 灵感"
+      ]
+    },
+    {
+      "id": "breath_punctuation",
+      "name": "标点的呼吸",
+      "en": "BREATH OF PUNCTUATION",
+      "tagline": "逗号让人换气，句号让人点头。",
+      "desc": "你开始听见段落的呼吸。草稿结构点评更早出现。",
+      "unlock": {
+        "type": "first_clear",
+        "value": "explainlikeimfive",
+        "label": "首次掌握启蒙门"
+      },
+      "effects": {
+        "draft_structure_early": 1
+      },
+      "effect_lines": [
+        "草稿结构点评更早出现"
+      ]
+    },
+    {
+      "id": "night_lamp",
+      "name": "夜航灯",
+      "en": "NIGHT LAMP",
+      "tagline": "灯芯亮一点，暗处的线索就多露一寸。",
+      "desc": "你习惯把灯举高再走路。热点高亮半径 +25%。",
+      "unlock": {
+        "type": "level",
+        "value": 2,
+        "label": "等级达到 Lv2"
+      },
+      "effects": {
+        "hotspot_radius_pct": 25
+      },
+      "effect_lines": [
+        "热点高亮半径 +25%"
+      ]
+    },
+    {
+      "id": "unashamed_question",
+      "name": "不耻下问",
+      "en": "UNASHAMED QUESTION",
+      "tagline": "问出口的笨问题，往往是最好的线索。",
+      "desc": "检定失败时，你会多问一句。白检定失败额外 +2 灵感。",
+      "unlock": {
+        "type": "badge",
+        "value": "historian",
+        "label": "获得徽章 Amateur Historian"
+      },
+      "effects": {
+        "white_fail_inspiration": 2
+      },
+      "effect_lines": [
+        "白检定失败额外 +2 灵感"
+      ]
+    }
+  ],
+  "shop_items": [
+    {
+      "id": "nib_brass",
+      "name": "黄铜蘸水笔",
+      "slot": "nib",
+      "slot_name": "笔",
+      "price": 30,
+      "desc": "笔尖偏软，写比喻时格外顺手。",
+      "effects": {
+        "skill_mods": {
+          "rhetoric": 1
+        }
+      },
+      "effect_lines": [
+        "修辞检定 +1"
+      ]
+    },
+    {
+      "id": "nib_wolf",
+      "name": "狼毫小楷",
+      "slot": "nib",
+      "slot_name": "笔",
+      "price": 60,
+      "desc": "出锋利落，适合把主张写响亮。",
+      "effects": {
+        "skill_mods": {
+          "oratory": 1
+        }
+      },
+      "effect_lines": [
+        "辩才检定 +1"
+      ]
+    },
+    {
+      "id": "nib_quill_old",
+      "name": "旧鹅毛笔",
+      "slot": "nib",
+      "slot_name": "笔",
+      "price": 100,
+      "desc": "笔杆里藏着老档案员的手感。",
+      "effects": {
+        "skill_mods": {
+          "evidence": 1
+        },
+        "xp_bonus_pct": 5
+      },
+      "effect_lines": [
+        "考据检定 +1",
+        "经验 +5%"
+      ]
+    },
+    {
+      "id": "ink_archive_waterproof",
+      "name": "防水档案墨",
+      "slot": "ink",
+      "slot_name": "墨",
+      "price": 40,
+      "desc": "落纸即干，账目也记得更清楚。",
+      "effects": {
+        "coin_bonus_pct": 15
+      },
+      "effect_lines": [
+        "墨币奖励 +15%"
+      ]
+    },
+    {
+      "id": "ink_midnight",
+      "name": "午夜蓝墨",
+      "slot": "ink",
+      "slot_name": "墨",
+      "price": 70,
+      "desc": "沉静的深蓝，适合拆解复杂论证。",
+      "effects": {
+        "skill_mods": {
+          "logic": 1
+        }
+      },
+      "effect_lines": [
+        "逻辑检定 +1"
+      ]
+    },
+    {
+      "id": "ink_ember",
+      "name": "余烬朱砂墨",
+      "slot": "ink",
+      "slot_name": "墨",
+      "price": 110,
+      "desc": "像炉火边的一点暖意，让判词更有人情。",
+      "effects": {
+        "skill_mods": {
+          "empathy": 1
+        },
+        "coin_bonus_pct": 5
+      },
+      "effect_lines": [
+        "共情检定 +1",
+        "墨币奖励 +5%"
+      ]
+    },
+    {
+      "id": "paper_old_blotter",
+      "name": "旧纸垫板",
+      "slot": "paper",
+      "slot_name": "纸",
+      "price": 50,
+      "desc": "垫在稿纸下面，字迹更稳，记性也更好。",
+      "effects": {
+        "xp_bonus_pct": 10
+      },
+      "effect_lines": [
+        "经验 +10%"
+      ]
+    },
+    {
+      "id": "paper_linen",
+      "name": "亚麻稿纸",
+      "slot": "paper",
+      "slot_name": "纸",
+      "price": 80,
+      "desc": "纹理粗粝，适合写响亮的开头与干净的收尾。",
+      "effects": {
+        "skill_mods": {
+          "oratory": 1
+        },
+        "xp_bonus_pct": 5
+      },
+      "effect_lines": [
+        "辩才检定 +1",
+        "经验 +5%"
+      ]
+    },
+    {
+      "id": "paper_archive_grid",
+      "name": "档案馆方格纸",
+      "slot": "paper",
+      "slot_name": "纸",
+      "price": 120,
+      "desc": "横竖都有准绳，抄录线索时一格也不漏。",
+      "effects": {
+        "skill_mods": {
+          "evidence": 1
+        },
+        "clue_xp_bonus_pct": 25
+      },
+      "effect_lines": [
+        "考据检定 +1",
+        "线索经验 +25%"
+      ]
+    },
+    {
+      "id": "lamp_kerosene",
+      "name": "煤油风灯",
+      "slot": "lamp",
+      "slot_name": "灯",
+      "price": 35,
+      "desc": "码头雾夜里最可靠的一团暖光。",
+      "effects": {
+        "hotspot_radius_pct": 25
+      },
+      "effect_lines": [
+        "热点高亮半径 +25%"
+      ]
+    },
+    {
+      "id": "lamp_reader",
+      "name": "阅览室铜灯",
+      "slot": "lamp",
+      "slot_name": "灯",
+      "price": 75,
+      "desc": "灯罩压得低，光落在书页上刚刚好。",
+      "effects": {
+        "skill_mods": {
+          "logic": 1
+        },
+        "xp_bonus_pct": 5
+      },
+      "effect_lines": [
+        "逻辑检定 +1",
+        "经验 +5%"
+      ]
+    },
+    {
+      "id": "lamp_harbor",
+      "name": "港湾灯塔灯",
+      "slot": "lamp",
+      "slot_name": "灯",
+      "price": 120,
+      "desc": "借来灯塔的一束光，再远的线索也照得见。",
+      "effects": {
+        "hotspot_radius_pct": 35,
+        "skill_mods": {
+          "composure": 1
+        }
+      },
+      "effect_lines": [
+        "热点高亮半径 +35%",
+        "淡定检定 +1"
+      ]
+    }
+  ],
+  "commentary": {
+    "word_count": {
+      "voice": "empathy",
+      "lines": [
+        "字数还差一点：再补一个具体细节，别急着交卷。",
+        "先把话写够 100 词，把一个问题讲透。"
+      ]
+    },
+    "structure": {
+      "voice": "oratory",
+      "lines": [
+        "分成 2–3 段：主张、证据、所以呢。",
+        "段落像台阶，一段只上一个意思。"
+      ]
+    },
+    "long_sentence": {
+      "voice": "composure",
+      "lines": [
+        "这句太长了，拆成两句，呼吸才顺。",
+        "长句一多，破绽也跟着变多。"
+      ]
+    },
+    "vocab": {
+      "voice": "rhetoric",
+      "lines": [
+        "重复词太多，换一个更准的动词。",
+        "同一个词反复出现，像一首跑调的歌。"
+      ]
+    },
+    "dates": {
+      "voice": "evidence",
+      "lines": [
+        "补上年代或时期词，论证才有时间坐标。",
+        "别写 long ago，给个具体年份或世纪。"
+      ]
+    },
+    "causal": {
+      "voice": "logic",
+      "lines": [
+        "把「所以」背后的原因写出来。",
+        "这两步之间缺一座桥：为什么结果会跟着发生？"
+      ]
+    },
+    "source": {
+      "voice": "evidence",
+      "lines": [
+        "结尾补一句来源或史料类型，可信度立刻不同。",
+        "告诉读者你是从哪里知道这件事的。"
+      ]
+    },
+    "empathy": {
+      "voice": "empathy",
+      "lines": [
+        "先回应提问者的处境，再给判断。",
+        "把对方的难处复述一句，读者才愿意听下去。"
+      ]
+    },
+    "tone": {
+      "voice": "composure",
+      "lines": [
+        "语气收一点，道理才进得去。",
+        "全大写或人身攻击只会扣分，深呼吸。"
+      ]
+    },
+    "jargon": {
+      "voice": "empathy",
+      "lines": [
+        "把术语换成生活里的比喻，五岁小孩也能懂。",
+        "术语一多，真正要说的东西就藏起来了。"
+      ]
+    },
+    "analogy": {
+      "voice": "rhetoric",
+      "lines": [
+        "加一个生活里的类比：Imagine… / Think of it like…",
+        "好的比喻让抽象的东西长出形状。"
+      ]
+    },
+    "hook": {
+      "voice": "rhetoric",
+      "lines": [
+        "开头要有一记钩子，让人想读下一句。",
+        "用反差或疑问开头，比平铺直叙更抓人。"
+      ]
+    },
+    "thesis": {
+      "voice": "oratory",
+      "lines": [
+        "第一句就把立场亮出来。",
+        "先摆观点，再给理由；别让读者自己猜。"
+      ]
+    },
+    "evidence": {
+      "voice": "logic",
+      "lines": [
+        "给每个理由配一个例子或证据。",
+        "有主张、有理由，还差一块具体的例子。"
+      ]
+    },
+    "default": {
+      "voice": "evidence",
+      "lines": [
+        "再读一遍原帖，确认每个判断都有落点。",
+        "写慢一点，把最想说的那句话留在结尾。"
       ]
     }
   }

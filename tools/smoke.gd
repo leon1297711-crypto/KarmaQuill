@@ -246,9 +246,293 @@ func _initialize() -> void:
 	await _nav("冒险", "adventure")
 	_check(game.current_screen == "adventure", "header 冒险 nav returns to adventure")
 
+	# ---- R10: RPG rules & data layer unit tests (pure, no UI impact)
+	_run_r10_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
+
+func _run_r10_tests(game: Node, ds: Node) -> void:
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	print("[smoke] ---- R10 RPG rules & data layer ----")
+	# ---- data files loaded / structural counts
+	_check(rules.get("attributes", {}).size() == 4, "r10 rpg_rules attributes == 4 (got %d)" % rules.get("attributes", {}).size())
+	_check(rules.get("skills", {}).size() == 6, "r10 rpg_rules skills == 6 (got %d)" % rules.get("skills", {}).size())
+	var diff_count: int = rules.get("difficulties", {}).size()
+	_check(diff_count == 5 and int(rules.get("difficulties", {}).get("medium", 0)) == 8, "r10 difficulties == 5 with medium 8 (got %d)" % diff_count)
+	_check(rules.get("slots", {}).get("thought", {}).get("unlock_by_level", {}).has("4"), "r10 rules define thought slot unlock at Lv4")
+	_check(rules.get("level_rewards", {}).get("levels", {}).size() == 19, "r10 level_rewards.levels covers Lv2..Lv20 (got %d)" % rules.get("level_rewards", {}).get("levels", {}).size())
+	_check(ds.rpg_clues().size() == 15, "r10 rpg_content clues == 15 (got %d)" % ds.rpg_clues().size())
+	var grid_ok: bool = true
+	for st_id in RpgSystem.STAGE_ORDER:
+		var cs: Array = ds.rpg_clues_for_stage(st_id)
+		if cs.size() != 3:
+			grid_ok = false
+			continue
+		var kinds: Array = []
+		for c in cs:
+			kinds.append(str(c.get("kind", "")))
+		kinds.sort()
+		if kinds != ["npc", "spot", "thread"]:
+			grid_ok = false
+	_check(grid_ok, "r10 each of 5 stages has exactly npc + spot + thread clues")
+	_check(ds.rpg_thoughts().size() == 8, "r10 rpg_content thoughts == 8 (got %d)" % ds.rpg_thoughts().size())
+	_check(ds.rpg_shop_items().size() == 12, "r10 rpg_content shop_items == 12 (got %d)" % ds.rpg_shop_items().size())
+	var slots_ok: bool = true
+	for sl in ["nib", "ink", "paper", "lamp"]:
+		if ds.rpg_shop_items_for_slot(sl).size() != 3:
+			slots_ok = false
+	_check(slots_ok, "r10 shop_items: 3 items per stationery slot (nib/ink/paper/lamp)")
+	_check(ds.rpg_reputation().size() == 5, "r10 reputation labels == 5 (got %d)" % ds.rpg_reputation().size())
+	_check(str(ds.rpg_commentary_for("dates").get("voice", "")) == "evidence" and str(ds.rpg_commentary_for("no_such_issue").get("voice", "")) == "evidence", "r10 commentary pool resolves issues + default fallback")
+	var clue0: Dictionary = ds.rpg_clue("clue_askhistorians_npc")
+	_check(clue0.get("check", {}).get("skill", "") == "evidence" and clue0.get("check", {}).get("difficulty", "") == "medium" and clue0.get("check", {}).get("type", "") == "white", "r10 historian npc clue uses evidence/medium/white check")
+	var red_clue: Dictionary = ds.rpg_clue("clue_historymemes_npc")
+	_check(red_clue.get("check", {}).get("type", "") == "red" and int(rules.get("difficulties", {}).get(red_clue.get("check", {}).get("difficulty", ""), 0)) == 10, "r10 historymemes npc clue is a red hard(10) check")
+	# ---- default rpg block
+	var rpg0: Dictionary = RpgSystem.default_rpg(rules)
+	_check(int(rpg0.get("xp", -1)) == 0 and int(rpg0.get("level", 0)) == 1 and int(rpg0.get("skill_points", -1)) == 0 and int(rpg0.get("attr_points", -1)) == 0, "r10 default_rpg starts xp0/lv1/0sp/0ap")
+	_check(rpg0.get("attributes", {}).size() == 4 and rpg0.get("skills", {}).size() == 6, "r10 default_rpg has 4 attributes + 6 skills")
+	_check(int(rpg0.get("skills", {}).get("evidence", 0)) == 2 and int(rpg0.get("attributes", {}).get("intellect", 0)) == 1 and rpg0.get("stationery_equipped", {}).size() == 4, "r10 skills base 2, attributes base 1, 4 stationery slots")
+	# ---- XP curve / level rewards
+	_check(RpgSystem.xp_to_next(1, rules) == 80 and RpgSystem.xp_to_next(2, rules) == 120 and RpgSystem.xp_to_next(5, rules) == 240, "r10 xp_to_next = 80 + (lv-1)*40")
+	_check(RpgSystem.total_xp_to_level(2, rules) == 80 and RpgSystem.total_xp_to_level(3, rules) == 200 and RpgSystem.total_xp_to_level(4, rules) == 360, "r10 cumulative xp to Lv2/3/4 = 80/200/360")
+	_check(RpgSystem.level_for_xp(79, rules) == 1 and RpgSystem.level_for_xp(80, rules) == 2 and RpgSystem.level_for_xp(199, rules) == 2 and RpgSystem.level_for_xp(200, rules) == 3, "r10 level_for_xp boundary 79/80/199/200")
+	var s1: Dictionary = {"karma": 0, "coins": 0, "inspiration": 0}
+	RpgSystem.ensure_rpg(s1, rules, content)
+	var add1: Dictionary = RpgSystem.add_xp(s1, 80, rules, content)
+	_check(bool(add1.get("leveled", false)) and int(add1.get("new_level", 0)) == 2, "r10 add_xp 80 levels up to Lv2")
+	_check(int(s1.rpg.level) == 2 and int(s1.rpg.skill_points) == 1 and int(s1.coins) == 5 and int(s1.inspiration) == 1, "r10 Lv2 reward: +1 sp, +5 coins, +1 inspiration")
+	_check((add1.get("rewards", []) as Array).size() == 1 and int(add1.rewards[0].coins) == 5, "r10 Lv2 report contains one reward entry")
+	_check((s1.rpg.thoughts_unlocked as Array).has("iron_evidence") and (s1.rpg.thoughts_unlocked as Array).has("night_lamp"), "r10 Lv2 auto-unlocks iron_evidence + night_lamp")
+	var add2: Dictionary = RpgSystem.add_xp(s1, 120, rules, content)
+	_check(int(add2.get("new_level", 0)) == 3 and int(s1.rpg.skill_points) == 2 and int(s1.coins) == 10 and int(s1.inspiration) == 2, "r10 add_xp 120 -> Lv3 cumulative 2sp/10 coins/2 insp")
+	_check((s1.rpg.thoughts_unlocked as Array).has("hold_conclusion"), "r10 Lv3 auto-unlocks hold_conclusion")
+	var add3: Dictionary = RpgSystem.add_xp(s1, 160, rules, content)
+	_check(int(add3.get("new_level", 0)) == 4 and int(s1.rpg.skill_points) == 3 and int(s1.rpg.attr_points) == 1 and int(s1.coins) == 15 and int(s1.inspiration) == 3, "r10 add_xp 160 -> Lv4 grants attr point + cumulative rewards")
+	_check(RpgSystem.thought_slots_unlocked(s1, rules) == 3 and RpgSystem.thought_slots_for_level(1, rules) == 1 and RpgSystem.thought_slots_for_level(2, rules) == 2, "r10 thought slots: Lv1=1, Lv2=2, Lv4=3")
+	_check((s1.rpg.milestones as Array).has("Lv2 · 2 个思维槽") and (s1.rpg.milestones as Array).has("Lv4 · 3 个思维槽") and (s1.rpg.milestones as Array).has("Lv3 · 文具四槽全开"), "r10 milestones recorded for Lv2/Lv3/Lv4")
+	var add0: Dictionary = RpgSystem.add_xp(s1, 0, rules, content)
+	_check(int(add0.get("levels_gained", -1)) == 0 and int(s1.coins) == 15 and int(s1.rpg.skill_points) == 3, "r10 add_xp 0 never double-grants rewards")
+	var prog: Dictionary = RpgSystem.xp_progress(s1, rules)
+	_check(int(prog.level) == 4 and int(prog.xp) == 360 and int(prog.need) == 200 and int(prog.to_next) == 200 and float(prog.frac) == 0.0, "r10 xp_progress at Lv4 floor 360/next 200")
+	# ---- skill / attribute points / caps / reset
+	var sp1: Dictionary = RpgSystem.spend_skill_point(s1, "evidence", rules)
+	_check(bool(sp1.get("ok", false)) and int(s1.rpg.skills.evidence) == 3 and int(s1.rpg.skill_points) == 2 and int(s1.rpg.skill_points_spent) == 1, "r10 spend skill point: evidence 2->3, 1 spent")
+	_check(not bool(RpgSystem.spend_skill_point(s1, "nope", rules).get("ok", true)), "r10 unknown skill rejected")
+	var ap1: Dictionary = RpgSystem.spend_attr_point(s1, "intellect", rules)
+	_check(bool(ap1.get("ok", false)) and int(s1.rpg.attributes.intellect) == 2 and int(s1.rpg.attr_points) == 0, "r10 spend attr point: intellect 1->2")
+	_check(RpgSystem.skill_cap(s1.rpg, "evidence", rules) == 7 and RpgSystem.skill_cap(s1.rpg, "logic", rules) == 7 and RpgSystem.skill_cap(s1.rpg, "oratory", rules) == 6, "r10 intellect 2 raises evidence+logic cap to 7, oratory stays 6")
+	s1.rpg.skill_points = 10
+	for i in range(4):
+		RpgSystem.spend_skill_point(s1, "evidence", rules)
+	_check(int(s1.rpg.skills.evidence) == 7, "r10 evidence climbs to attribute-unlocked cap 7 (got %d)" % int(s1.rpg.skills.evidence))
+	var cap_res: Dictionary = RpgSystem.spend_skill_point(s1, "evidence", rules)
+	_check(not bool(cap_res.get("ok", true)) and str(cap_res.get("reason", "")) == "cap", "r10 skill 7 cannot be raised further (cap)")
+	var s_reset: Dictionary = {"coins": 20, "inspiration": 0, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_reset, rules, content)
+	RpgSystem.add_xp(s_reset, 80, rules, content)
+	RpgSystem.spend_skill_point(s_reset, "logic", rules)
+	_check(int(s_reset.rpg.skills.logic) == 3 and int(s_reset.rpg.skill_points) == 0, "r10 reset fixture: logic 3, 0 points left")
+	var rst: Dictionary = RpgSystem.reset_skills(s_reset, rules)
+	_check(bool(rst.get("ok", false)) and int(s_reset.rpg.skills.logic) == 2 and int(s_reset.rpg.skill_points) == 1 and int(s_reset.coins) == 5, "r10 reset skills refunds 1 point and costs 20 coins (coins 25->5)")
+	_check(not bool(RpgSystem.reset_skills(s_reset, rules).get("ok", true)), "r10 reset skills rejected when coins < 20")
+	# ---- modifiers & 2d6 checks
+	var s_chk: Dictionary = {"coins": 0, "inspiration": 0, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_chk, rules, content)
+	var mods0: Dictionary = RpgSystem.collect_modifiers(s_chk, "evidence", rules, content)
+	_check(int(mods0.skill_value) == 2 and int(mods0.attribute_mod) == 0 and int(mods0.bonus) == 0 and int(mods0.total) == 2, "r10 base modifier: skill 2 + attr 0 = 2")
+	var ch_med: Dictionary = {"id": "test_white", "skill": "evidence", "difficulty": "medium", "type": "white"}
+	var pv: Dictionary = RpgSystem.compute_check_result(s_chk, ch_med, rules, content, [3, 4])
+	_check(int(pv.total) == 9 and bool(pv.success) and not bool(pv.crit_success) and int(pv.difficulty) == 8, "r10 preview 3+4+2=9 vs medium 8 -> success")
+	_check(s_chk.rpg.checks.size() == 0, "r10 compute_check_result does not mutate save")
+	var rc1: Dictionary = RpgSystem.resolve_check(s_chk, ch_med, rules, content, [3, 4])
+	_check(bool(rc1.get("ok", false)) and bool(rc1.success) and int(rc1.xp_gained) == 10 and int(s_chk.rpg.xp) == 10 and int(s_chk.inspiration) == 0, "r10 white success grants +10 XP")
+	_check(s_chk.rpg.checks.has("test_white") and bool(s_chk.rpg.checks.test_white.success) and int(s_chk.rpg.checks.test_white.attempts) == 1, "r10 check recorded in rpg.checks")
+	_check(not RpgSystem.can_attempt_check(s_chk, ch_med) and RpgSystem.check_block_reason(s_chk, ch_med) == "resolved", "r10 resolved check blocks retry")
+	var rc_block: Dictionary = RpgSystem.resolve_check(s_chk, ch_med, rules, content, [6, 6])
+	_check(bool(rc_block.get("blocked", false)) and int(s_chk.rpg.xp) == 10, "r10 blocked resolve consumes no dice/XP")
+	var ch_wf: Dictionary = {"id": "test_white_fail", "skill": "evidence", "difficulty": "medium", "type": "white"}
+	var rc_fail: Dictionary = RpgSystem.resolve_check(s_chk, ch_wf, rules, content, [2, 2])
+	_check(not bool(rc_fail.success) and int(rc_fail.xp_gained) == 0 and bool(s_chk.rpg.checks.test_white_fail.failed) and RpgSystem.can_attempt_check(s_chk, ch_wf), "r10 white failure 4+2=6<8 gives 0 XP and stays retryable")
+	var rc_retry: Dictionary = RpgSystem.resolve_check(s_chk, ch_wf, rules, content, [4, 4])
+	_check(bool(rc_retry.success) and int(rc_retry.attempts) == 2 and int(s_chk.rpg.checks.test_white_fail.attempts) == 2 and int(rc_retry.xp_gained) == 10, "r10 white retry succeeds on attempt 2 (+10 XP)")
+	var ch_crit: Dictionary = {"id": "test_crit_success", "skill": "evidence", "difficulty": "impossible", "type": "white"}
+	var insp_before: int = int(s_chk.inspiration)
+	var rc_crit: Dictionary = RpgSystem.resolve_check(s_chk, ch_crit, rules, content, [3, 4])
+	_check(not bool(rc_crit.success), "r10 3+4+2=9 vs impossible 14 fails")
+	var rc_crit2: Dictionary = RpgSystem.resolve_check(s_chk, {"id": "test_crit_success2", "skill": "evidence", "difficulty": "impossible", "type": "white"}, rules, content, [6, 6])
+	_check(bool(rc_crit2.crit_success) and bool(rc_crit2.success) and int(rc_crit2.inspiration_gained) == 1 and int(s_chk.inspiration) == insp_before + 1, "r10 double 6 = crit success always passes (+1 inspiration)")
+	var ch_cf: Dictionary = {"id": "test_crit_fail", "skill": "evidence", "difficulty": 2, "type": "white"}
+	var insp_before2: int = int(s_chk.inspiration)
+	var rc_cf: Dictionary = RpgSystem.resolve_check(s_chk, ch_cf, rules, content, [1, 1])
+	_check(bool(rc_cf.crit_fail) and not bool(rc_cf.success) and int(rc_cf.inspiration_gained) == 1 and int(s_chk.inspiration) == insp_before2 + 1, "r10 double 1 = crit fail always fails even vs difficulty 2 (+1 inspiration)")
+	_check(RpgSystem.can_attempt_check(s_chk, ch_cf), "r10 white crit fail is retryable")
+	var ch_red: Dictionary = {"id": "test_red", "stage": "historymemes", "skill": "rhetoric", "difficulty": "hard", "type": "red"}
+	var rc_red: Dictionary = RpgSystem.resolve_check(s_chk, ch_red, rules, content, [1, 2])
+	_check(not bool(rc_red.success) and not bool(rc_red.blocked) and int(rc_red.xp_gained) == 0, "r10 red failure resolves with 0 XP")
+	_check(not RpgSystem.can_attempt_check(s_chk, ch_red) and RpgSystem.check_block_reason(s_chk, ch_red) == "once_only", "r10 red check is once-only after failure")
+	var rc_red2: Dictionary = RpgSystem.resolve_check(s_chk, ch_red, rules, content, [6, 6])
+	_check(bool(rc_red2.blocked) and int(rc_red2.xp_gained) == 0, "r10 second red attempt blocked")
+	var s_red: Dictionary = {"coins": 0, "inspiration": 0, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_red, rules, content)
+	var rc_red_ok: Dictionary = RpgSystem.resolve_check(s_red, {"id": "test_red_ok", "stage": "historymemes", "skill": "rhetoric", "difficulty": "hard", "type": "red"}, rules, content, [6, 6])
+	_check(bool(rc_red_ok.success) and bool(rc_red_ok.crit_success) and int(rc_red_ok.xp_gained) == 20 and int(s_red.rpg.xp) == 20, "r10 red crit success grants +20 XP")
+	_check(RpgSystem.get_reputation(s_red, "historymemes") == 3, "r10 crit success grants +3 community reputation")
+	# ---- thoughts / effects
+	var s_th: Dictionary = {"coins": 0, "inspiration": 0, "badges": ["historian", "first_reply"], "stages": {}, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_th, rules, content)
+	var nu_th: Array = RpgSystem.refresh_thought_unlocks(s_th, rules, content)
+	_check(nu_th.has("warm_rhetoric") and nu_th.has("unashamed_question"), "r10 badge unlocks warm_rhetoric + unashamed_question")
+	var eq_th1: Dictionary = RpgSystem.equip_thought(s_th, "warm_rhetoric", rules, content)
+	_check(bool(eq_th1.get("ok", false)) and int(eq_th1.get("slots_used", 0)) == 1, "r10 equip thought at Lv1 uses the 1 slot")
+	var eq_th2: Dictionary = RpgSystem.equip_thought(s_th, "unashamed_question", rules, content)
+	_check(not bool(eq_th2.get("ok", true)) and str(eq_th2.get("reason", "")) == "no_slot", "r10 second thought rejected (no_slot at Lv1)")
+	var mods_rh: Dictionary = RpgSystem.collect_modifiers(s_th, "rhetoric", rules, content)
+	_check(int(mods_rh.total) == 3 and int(mods_rh.bonus) == 1 and (mods_rh.breakdown as Array).size() == 2, "r10 warm_rhetoric gives rhetoric +1")
+	_check(RpgSystem.bonus_coin_pct(s_th, rules, content) == 10 and RpgSystem.coin_reward_with_bonus(s_th, 10, rules, content) == 11, "r10 warm_rhetoric coin +10% turns 10 into 11")
+	_check(RpgSystem.unequip_thought(s_th, "warm_rhetoric") and not RpgSystem.thought_equipped(s_th, "warm_rhetoric"), "r10 unequip thought")
+	_check(bool(RpgSystem.equip_thought(s_th, "unashamed_question", rules, content).get("ok", false)), "r10 equip unashamed_question")
+	var rc_wfi: Dictionary = RpgSystem.resolve_check(s_th, {"id": "test_wfi", "skill": "evidence", "difficulty": "medium", "type": "white"}, rules, content, [1, 2])
+	_check(not bool(rc_wfi.success) and int(rc_wfi.inspiration_gained) == 2 and int(s_th.inspiration) == 2, "r10 unashamed_question white failure gives +2 inspiration")
+	var s_mod: Dictionary = {"coins": 0, "inspiration": 0, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_mod, rules, content)
+	RpgSystem.add_xp(s_mod, 80, rules, content)
+	_check(bool(RpgSystem.equip_thought(s_mod, "iron_evidence", rules, content).get("ok", false)), "r10 iron_evidence equipped at Lv2")
+	var mods_ev: Dictionary = RpgSystem.collect_modifiers(s_mod, "evidence", rules, content)
+	_check(int(mods_ev.total) == 3 and int(mods_ev.bonus) == 1 and str(mods_ev.breakdown[1].get("source", "")) == "thought", "r10 iron_evidence adds +1 to evidence modifier breakdown")
+	var pv_ev: Dictionary = RpgSystem.compute_check_result(s_mod, {"id": "test_mod_ev", "skill": "evidence", "difficulty": "medium", "type": "white"}, rules, content, [2, 3])
+	_check(int(pv_ev.total) == 8 and bool(pv_ev.success), "r10 dice 2+3 + skill 2 + iron_evidence 1 = 8 meets medium 8")
+	var s_clr: Dictionary = {"stages": {"0": {"mastered": true}}, "badges": [], "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_clr, rules, content)
+	var nu_clr: Array = RpgSystem.refresh_thought_unlocks(s_clr, rules, content)
+	_check(nu_clr.has("five_gates_regular") and not nu_clr.has("breath_punctuation"), "r10 first_clear(any) unlocks five_gates_regular, not breath_punctuation")
+	# ---- stationery shop / slots / effects
+	var s_shop: Dictionary = {"coins": 200, "inspiration": 0, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_shop, rules, content)
+	var buy_l: Dictionary = RpgSystem.buy_stationery(s_shop, "lamp_kerosene", rules, content)
+	_check(bool(buy_l.get("ok", false)) and int(s_shop.coins) == 165 and (s_shop.rpg.stationery_owned as Array).has("lamp_kerosene"), "r10 buy lamp_kerosene 35 -> coins 165, owned")
+	var eq_l1: Dictionary = RpgSystem.equip_stationery(s_shop, "lamp_kerosene", rules, content)
+	_check(not bool(eq_l1.get("ok", true)) and str(eq_l1.get("reason", "")) == "slot_locked", "r10 lamp slot locked at Lv1")
+	_check(not bool(RpgSystem.buy_stationery(s_shop, "lamp_kerosene", rules, content).get("ok", true)), "r10 duplicate purchase rejected")
+	var buy_n: Dictionary = RpgSystem.buy_stationery(s_shop, "nib_wolf", rules, content)
+	_check(bool(buy_n.get("ok", false)) and int(s_shop.coins) == 105, "r10 buy nib_wolf 60 -> coins 105")
+	var eq_n: Dictionary = RpgSystem.equip_stationery(s_shop, "nib_wolf", rules, content)
+	_check(bool(eq_n.get("ok", false)) and str(s_shop.rpg.stationery_equipped.nib) == "nib_wolf", "r10 equip nib_wolf into nib slot")
+	var mods_or: Dictionary = RpgSystem.collect_modifiers(s_shop, "oratory", rules, content)
+	_check(int(mods_or.total) == 3 and int(mods_or.bonus) == 1, "r10 nib_wolf gives oratory +1")
+	var buy_i: Dictionary = RpgSystem.buy_stationery(s_shop, "ink_archive_waterproof", rules, content)
+	_check(bool(buy_i.get("ok", false)) and int(s_shop.coins) == 65, "r10 buy ink_archive_waterproof 40 -> coins 65")
+	var eq_i1: Dictionary = RpgSystem.equip_stationery(s_shop, "ink_archive_waterproof", rules, content)
+	_check(not bool(eq_i1.get("ok", true)) and str(eq_i1.get("reason", "")) == "slot_locked", "r10 ink slot locked at Lv1")
+	RpgSystem.add_xp(s_shop, 80, rules, content)
+	_check(RpgSystem.stationery_slots_unlocked(2, rules) == ["nib", "ink"] and RpgSystem.stationery_slots_unlocked(1, rules) == ["nib"] and RpgSystem.stationery_slots_unlocked(3, rules).size() == 4, "r10 stationery slots unlock: Lv1 nib / Lv2 +ink / Lv3 all 4")
+	var eq_i2: Dictionary = RpgSystem.equip_stationery(s_shop, "ink_archive_waterproof", rules, content)
+	_check(bool(eq_i2.get("ok", false)) and int(RpgSystem.bonus_coin_pct(s_shop, rules, content)) == 15 and RpgSystem.coin_reward_with_bonus(s_shop, 10, rules, content) == 11, "r10 equipping ink at Lv2 gives coin +15% (10 -> 11)")
+	var un_n: Dictionary = RpgSystem.unequip_stationery(s_shop, "nib", rules)
+	_check(bool(un_n.get("ok", false)) and str(s_shop.rpg.stationery_equipped.nib) == "" and int(RpgSystem.collect_modifiers(s_shop, "oratory", rules, content).bonus) == 0, "r10 unequip nib clears oratory bonus")
+	var s_poor: Dictionary = {"coins": 5, "inspiration": 0, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_poor, rules, content)
+	var buy_p: Dictionary = RpgSystem.buy_stationery(s_poor, "nib_brass", rules, content)
+	_check(not bool(buy_p.get("ok", true)) and str(buy_p.get("reason", "")) == "coins" and int(s_poor.coins) == 5, "r10 purchase rejected when coins < price")
+	# ---- clues / clue XP
+	var s_clue: Dictionary = {"coins": 0, "inspiration": 0, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_clue, rules, content)
+	var dc1: Dictionary = RpgSystem.discover_clue(s_clue, "clue_askhistorians_npc", rules, content)
+	_check(bool(dc1.get("new", false)) and int(dc1.xp_gained) == 8 and int(s_clue.rpg.xp) == 8 and RpgSystem.has_clue(s_clue, "clue_askhistorians_npc"), "r10 discover clue: new + 8 XP")
+	var dc2: Dictionary = RpgSystem.discover_clue(s_clue, "clue_askhistorians_npc", rules, content)
+	_check(not bool(dc2.get("new", true)) and int(dc2.xp_gained) == 0 and int(s_clue.rpg.xp) == 8, "r10 duplicate clue gives no XP")
+	_check(not bool(RpgSystem.discover_clue(s_clue, "nope", rules, content).get("ok", true)), "r10 unknown clue rejected")
+	var sm0: Dictionary = RpgSystem.stage_clue_summary(s_clue, "askhistorians", content)
+	_check(int(sm0.found) == 1 and int(sm0.total) == 3 and int(sm0.by_kind.npc) == 1 and not bool(sm0.complete), "r10 stage clue summary 1/3 with npc=1")
+	RpgSystem.discover_clue(s_clue, "clue_askhistorians_spot", rules, content)
+	RpgSystem.discover_clue(s_clue, "clue_askhistorians_thread", rules, content)
+	var sm1: Dictionary = RpgSystem.stage_clue_summary(s_clue, "askhistorians", content)
+	_check(int(sm1.found) == 3 and bool(sm1.complete) and int(sm1.by_kind.spot) == 1 and int(sm1.by_kind.thread) == 1, "r10 stage clue summary 3/3 complete")
+	var s_grid: Dictionary = {"coins": 200, "inspiration": 0, "rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_grid, rules, content)
+	RpgSystem.add_xp(s_grid, 200, rules, content)
+	RpgSystem.buy_stationery(s_grid, "paper_archive_grid", rules, content)
+	var eq_grid: Dictionary = RpgSystem.equip_stationery(s_grid, "paper_archive_grid", rules, content)
+	_check(bool(eq_grid.get("ok", false)), "r10 Lv3 buys + equips paper_archive_grid")
+	var dc_g: Dictionary = RpgSystem.discover_clue(s_grid, "clue_askhistorians_npc", rules, content)
+	_check(int(dc_g.get("bonus_pct", 0)) == 25 and int(dc_g.get("xp_gained", 0)) == 10, "r10 archive grid gives clue XP +25% (8 -> 10)")
+	# ---- reputation / xp_for_submission
+	var s_rep: Dictionary = {"rpg": RpgSystem.default_rpg(rules)}
+	RpgSystem.ensure_rpg(s_rep, rules)
+	_check(RpgSystem.get_reputation(s_rep, "askhistorians") == 0, "r10 reputation starts at 0")
+	_check(RpgSystem.add_reputation(s_rep, "askhistorians", 10, rules) == 10, "r10 reputation +10")
+	_check(RpgSystem.add_reputation(s_rep, "askhistorians", 95, rules) == 100, "r10 reputation clamps at 100")
+	_check(RpgSystem.add_reputation(s_rep, "askhistorians", -500, rules) == 0, "r10 reputation clamps at 0")
+	_check(str(RpgSystem.reputation_tier(45, content).get("label", "")) == "座上宾" and str(RpgSystem.reputation_tier(90, content).get("label", "")) == "五门名士", "r10 reputation tiers 45=座上宾, 90=五门名士")
+	_check(RpgSystem.xp_for_submission(92, true, true, rules) == 68, "r10 submission XP first 92 mastered = 20+18+30 = 68")
+	_check(RpgSystem.xp_for_submission(70, true, false, rules) == 34, "r10 submission XP first 70 = 20+14 = 34")
+	_check(RpgSystem.xp_for_submission(80, false, false, rules) == 5, "r10 retry submission XP = 5")
+	# ---- legacy save migration (fixture copy in memory only)
+	var fixture_path: String = "res://backup/v3.1_before_v4/build/KarmaQuill_save.json"
+	_check(FileAccess.file_exists(fixture_path), "r10 v3.1 backup fixture exists")
+	var fixture_txt: String = FileAccess.get_file_as_string(fixture_path)
+	var parsed_fx = JSON.parse_string(fixture_txt)
+	_check(typeof(parsed_fx) == TYPE_DICTIONARY, "r10 v3.1 fixture parses as JSON")
+	if typeof(parsed_fx) == TYPE_DICTIONARY:
+		var old_save: Dictionary = parsed_fx
+		var old_keys: Array = old_save.keys()
+		var old_xp: int = int(old_save.get("xp", 0))
+		var old_coins: int = int(old_save.get("coins", 0))
+		old_save["karma"] = 470
+		var old_keys2: Array = old_save.keys()
+		var mig: Dictionary = RpgSystem.migrate_save(old_save, rules, content, ds.config().get("LEVELS", []))
+		_check(bool(mig.get("migrated", false)) and int(mig.get("legacy_level", 0)) == 4, "r10 legacy migrate derives Lv4 from karma 470 + LEVELS")
+		_check(int(old_save.get("save_version", 0)) == 4 and typeof(old_save.get("rpg", null)) == TYPE_DICTIONARY and int(old_save.rpg.level) == 4, "r10 save_version=4 + rpg block at Lv4")
+		var preserved: bool = true
+		for k in old_keys2:
+			if k == "karma":
+				continue
+			if not old_save.has(k):
+				preserved = false
+		_check(preserved and old_save.has("crpg") and old_save.has("stages") and old_save.has("settings") and old_save.has("word_cards") and old_save.has("studio_draft"), "r10 migration preserves every old field")
+		_check(int(old_save.get("xp", -1)) == old_xp and int(old_save.get("karma", -1)) == 470, "r10 legacy xp/karma kept untouched")
+		_check(int(old_save.rpg.skill_points) == 3 and int(old_save.rpg.skill_points_spent) == 0, "r10 Lv4 migration grants level-1 = 3 skill points, spent 0")
+		_check(int(old_save.coins) == old_coins + 15 and int(old_save.inspiration) == 3 and int(old_save.rpg.attr_points) == 1, "r10 Lv4 cumulative rewards: +15 coins, 3 inspiration, 1 attr point")
+		_check(str(old_save.rpg.get("migrated_from", "")) == "v3.1" and int(old_save.rpg.xp) == RpgSystem.total_xp_to_level(4, rules), "r10 migrated_from=v3.1, rpg.xp floored at Lv4 (360)")
+		_check((old_save.rpg.milestones as Array).has("Lv2 · 2 个思维槽") and (old_save.rpg.milestones as Array).has("Lv3 · 文具四槽全开") and (old_save.rpg.milestones as Array).has("Lv4 · 3 个思维槽"), "r10 Lv2/3/4 milestones recorded on migrated save")
+		_check(old_save.badges is Array and old_save.crpg.met.has("npc_mod") and old_save.crpg.pages.size() == 2 and old_save.stages.has("0"), "r10 old crpg/stages data intact after migration")
+		var coins_after: int = int(old_save.coins)
+		var sp_after: int = int(old_save.rpg.skill_points)
+		var insp_after: int = int(old_save.inspiration)
+		var mig2: Dictionary = RpgSystem.migrate_save(old_save, rules, content, ds.config().get("LEVELS", []))
+		_check(not bool(mig2.get("migrated", true)) and (mig2.get("rewards", []) as Array).is_empty(), "r10 second migrate is a no-op")
+		_check(int(old_save.coins) == coins_after and int(old_save.rpg.skill_points) == sp_after and int(old_save.inspiration) == insp_after, "r10 second migrate never double-grants rewards")
+		var parsed_low = JSON.parse_string(fixture_txt)
+		if typeof(parsed_low) == TYPE_DICTIONARY:
+			var s_low: Dictionary = parsed_low
+			var low_coins: int = int(s_low.get("coins", 0))
+			var mig_low: Dictionary = RpgSystem.migrate_save(s_low, rules, content, ds.config().get("LEVELS", []))
+			_check(bool(mig_low.migrated) and int(mig_low.legacy_level) == 1 and int(s_low.rpg.level) == 1 and int(s_low.rpg.skill_points) == 0 and int(s_low.coins) == low_coins, "r10 real v3.1 fixture (karma 8) migrates to Lv1 with no bonus")
+			_check(int(s_low.get("karma", -1)) == 8 and s_low.has("studio_draft") and s_low.has("word_cards") and s_low.has("crpg") and s_low.has("tutorial_seen"), "r10 real v3.1 fixture keeps old fields")
+	# ---- Game default/active save integration
+	var fresh: Dictionary = game._default_save()
+	_check(int(fresh.get("save_version", 0)) == 4 and typeof(fresh.get("rpg", null)) == TYPE_DICTIONARY and int(fresh.get("inspiration", -1)) == 0, "r10 Game._default_save includes save_version 4 + rpg + inspiration")
+	_check(int(fresh.rpg.get("level", 0)) == 1 and fresh.rpg.get("skills", {}).size() == 6 and fresh.rpg.get("attributes", {}).size() == 4, "r10 default save rpg block: Lv1, 6 skills, 4 attributes")
+	var fresh_copy: Dictionary = fresh.duplicate(true)
+	var fm: Dictionary = RpgSystem.migrate_save(fresh_copy, rules, content, ds.config().get("LEVELS", []))
+	_check(not bool(fm.get("migrated", true)) and int(fresh_copy.rpg.level) == 1 and int(fresh_copy.coins) == int(fresh.coins), "r10 migrating a fresh v4 save is a no-op")
+	_check(typeof(game.save.get("rpg", null)) == TYPE_DICTIONARY and int(game.save.get("save_version", 0)) == 4, "r10 active game.save carries rpg block + save_version 4")
+	# ---- real Game._load_save path (read-only fixture override; no write)
+	var keep_save: Dictionary = game.save
+	var keep_path: String = game.save_path
+	game._load_save("res://backup/v3.1_before_v4/build/KarmaQuill_save.json")
+	_check(int(game.save.get("save_version", 0)) == 4 and typeof(game.save.get("rpg", null)) == TYPE_DICTIONARY and int(game.save.rpg.level) == 1, "r10 Game._load_save auto-migrates v3.1 fixture to save_version 4 + rpg Lv1")
+	_check(int(game.save.get("karma", -1)) == 8 and int(game.save.get("coins", -1)) == 14 and game.save.has("crpg") and game.save.has("studio_draft") and game.save.has("stats") and game.save.has("word_cards"), "r10 Game._load_save keeps v3.1 fields + grants no bonus at Lv1")
+	_check((game.save.get("rpg", {}).get("migrated_from", "")) == "v3.1" and int(game.save.get("inspiration", -1)) == 0, "r10 Game._load_save marks migrated_from v3.1 + inspiration 0")
+	game.save = keep_save
+	game.save_path = keep_path
+	_check(int(rules.get("xp_rules", {}).get("base", 0)) == 80 and rules.get("check_rules", {}).get("formula", "") != "", "r10 rules expose xp base 80 + check formula")
+	_check(ds.rpg_content.get("meta", {}).get("version", "") == "4.0-r10" and ds.rpg_rules().get("meta", {}).get("version", "") == "4.0-r10", "r10 rpg data meta version 4.0-r10")
+	print("[smoke] ---- R10 done ----")
+
 
 func _step() -> void:
 	for i in range(3):

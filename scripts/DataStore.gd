@@ -8,6 +8,7 @@ var real_meta: Dictionary = {}
 var subs: Dictionary = {}
 var crpg: Dictionary = {}
 var rpg_content: Dictionary = {}
+var rpg_rules_data: Dictionary = {}
 var sub_order: Array = ["askhistorians", "neutralpolitics", "amitheasshole", "explainlikeimfive", "historymemes"]
 var load_error: String = ""
 
@@ -57,6 +58,18 @@ func load_all() -> void:
 		else:
 			load_error = "Invalid rpg_content.json"
 			push_error(load_error)
+	var rrp := "res://data/rpg_rules.json"
+	if FileAccess.file_exists(rrp):
+		var rrt := FileAccess.get_file_as_string(rrp)
+		var rrj = JSON.parse_string(rrt)
+		if typeof(rrj) == TYPE_DICTIONARY:
+			rpg_rules_data = rrj
+		else:
+			load_error = "Invalid rpg_rules.json"
+			push_error(load_error)
+	else:
+		load_error = "Missing res://data/rpg_rules.json"
+		push_error(load_error)
 
 # ---------------------------------------------------------------- v4 RPG content (R09: voices + dialog lines)
 func rpg_voices() -> Dictionary:
@@ -74,6 +87,69 @@ func rpg_dialog_voices(npc_id: String, state: String) -> Array:
 	if per.has("available") and per["available"] is Array:
 		return per["available"]
 	return []
+
+# ---------------------------------------------------------------- v4 RPG rules + content (R10: data layer)
+func rpg_rules() -> Dictionary:
+	return rpg_rules_data
+
+func rpg_clues() -> Array:
+	return rpg_content.get("clues", [])
+
+func rpg_clue(id: String) -> Dictionary:
+	for c in rpg_clues():
+		if typeof(c) == TYPE_DICTIONARY and str(c.get("id", "")) == id:
+			return c
+	return {}
+
+func rpg_clues_for_stage(stage_id: String) -> Array:
+	var out: Array = []
+	for c in rpg_clues():
+		if typeof(c) == TYPE_DICTIONARY and str(c.get("stage", "")) == stage_id:
+			out.append(c)
+	return out
+
+func rpg_thoughts() -> Array:
+	return rpg_content.get("thoughts", [])
+
+func rpg_thought(id: String) -> Dictionary:
+	for t in rpg_thoughts():
+		if typeof(t) == TYPE_DICTIONARY and str(t.get("id", "")) == id:
+			return t
+	return {}
+
+func rpg_shop_items() -> Array:
+	return rpg_content.get("shop_items", [])
+
+func rpg_shop_item(id: String) -> Dictionary:
+	for it in rpg_shop_items():
+		if typeof(it) == TYPE_DICTIONARY and str(it.get("id", "")) == id:
+			return it
+	return {}
+
+func rpg_shop_items_for_slot(slot: String) -> Array:
+	var out: Array = []
+	for it in rpg_shop_items():
+		if typeof(it) == TYPE_DICTIONARY and str(it.get("slot", "")) == slot:
+			out.append(it)
+	return out
+
+func rpg_reputation() -> Dictionary:
+	return rpg_content.get("reputation", {})
+
+func rpg_reputation_tiers() -> Array:
+	return rpg_content.get("reputation_tiers", [])
+
+func rpg_reputation_info(stage_id: String) -> Dictionary:
+	return rpg_reputation().get(stage_id, {})
+
+func rpg_commentary() -> Dictionary:
+	return rpg_content.get("commentary", {})
+
+func rpg_commentary_for(issue_key: String) -> Dictionary:
+	var pool: Dictionary = rpg_commentary()
+	if pool.has(issue_key) and typeof(pool[issue_key]) == TYPE_DICTIONARY:
+		return pool[issue_key]
+	return pool.get("default", {})
 
 func crpg_npcs() -> Array:
 	return crpg.get("npcs", [])

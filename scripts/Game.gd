@@ -187,17 +187,25 @@ func _build_ui() -> void:
 	add_child(toast_panel)
 
 # ============================================================ save state
+func _rpg_rules_dict() -> Dictionary:
+	var ds := get_node_or_null("/root/DataStore")
+	if ds != null and ds.has_method("rpg_rules"):
+		return ds.rpg_rules()
+	return {}
+
 func _default_save() -> Dictionary:
 	var stages: Dictionary = {}
 	for i in range(5):
 		stages[str(i)] = {"best": 0, "attempts": 0, "mastered": false, "task_id": "", "mode": "", "last_text": "", "last_words": 0, "last_score": 0, "last_feedback": [], "updated": ""}
 	return {
 		"version": 2,
+		"save_version": 4,
 		"user": "u/quill_novice",
 		"avatar": "user_op",
 		"karma": 0,
 		"coins": 0,
 		"xp": 0,
+		"inspiration": 0,
 		"streak": 0,
 		"best_streak": 0,
 		"last_day": "",
@@ -212,6 +220,7 @@ func _default_save() -> Dictionary:
 		"first_mission_done": false,
 		"studio_draft": {"stage": 0, "thread": 0, "text": "", "mode": ""},
 		"crpg": {"met": [], "claimed": {}, "pages": {}},
+		"rpg": RpgSystem.default_rpg(_rpg_rules_dict()),
 		"settings": {"quality": "high", "fullscreen": false, "vsync": true, "glow": true, "ssao": true, "shadows": true, "particles": true}
 	}
 
@@ -232,14 +241,25 @@ func _merge_dict(target: Dictionary, defaults: Dictionary) -> void:
 		elif typeof(target[k]) == TYPE_DICTIONARY and typeof(defaults[k]) == TYPE_DICTIONARY:
 			_merge_dict(target[k], defaults[k])
 
-func _load_save() -> void:
-	save_path = _resolve_save_path()
-	save = _default_save()
+func _load_save(path_override: String = "") -> void:
+	save_path = path_override if path_override != "" else _resolve_save_path()
+	var loaded: bool = false
 	if FileAccess.file_exists(save_path):
 		var txt: String = FileAccess.get_file_as_string(save_path)
 		var parsed = JSON.parse_string(txt)
 		if typeof(parsed) == TYPE_DICTIONARY:
 			save = parsed
+			loaded = true
+	if not loaded:
+		save = _default_save()
+	# R10: migrate legacy saves BEFORE _merge_dict injects default rpg / save_version, so
+	# RpgSystem can detect v3.1 (no rpg / save_version < 4) and grant rewards exactly once.
+	var ds := get_node_or_null("/root/DataStore")
+	var rpg_rules: Dictionary = ds.rpg_rules() if ds != null and ds.has_method("rpg_rules") else {}
+	var rpg_content: Dictionary = ds.rpg_content if ds != null else {}
+	var legacy_levels: Array = DataStore.config().get("LEVELS", []) if ds != null else []
+	save["inspiration"] = int(save.get("inspiration", 0))
+	RpgSystem.migrate_save(save, rpg_rules, rpg_content, legacy_levels)
 	_merge_dict(save, _default_save())
 	# repair numeric fields that came back as floats
 	save["karma"] = int(save.get("karma", 0))
@@ -265,6 +285,7 @@ func _load_save() -> void:
 	st["warnings"] = int(st.get("warnings", 0))
 	st["sum_score"] = int(st.get("sum_score", 0))
 	save["stats"] = st
+	save["inspiration"] = int(save.get("inspiration", 0))
 
 func write_save() -> void:
 	if save_path == "":

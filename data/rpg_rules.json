@@ -1,0 +1,456 @@
+{
+  "meta": {
+    "version": "4.0-r10",
+    "title": "五门镇 RPG 规则",
+    "note": "4 属性 / 6 技能 / 5 档难度 / 2d6 白红检定 / XP 曲线与等级奖励 / 思维阁与文具槽 / 声望规则。所有数值由 RpgSystem.gd 读取，不散落硬编码。",
+    "updated": "2026-12-26"
+  },
+  "attributes": {
+    "intellect": {
+      "name": "智识",
+      "en": "INTELLECT",
+      "color": "#6f8f9a",
+      "desc": "读史料、辨真伪、把因果理顺的眼力。统辖考据与逻辑。",
+      "skills": [
+        "evidence",
+        "logic"
+      ]
+    },
+    "psyche": {
+      "name": "共情",
+      "en": "PSYCHE",
+      "color": "#42d9a5",
+      "desc": "听懂别人没说出口的话，也把话说得有温度。统辖修辞与共情。",
+      "skills": [
+        "rhetoric",
+        "empathy"
+      ]
+    },
+    "expression": {
+      "name": "表达",
+      "en": "EXPRESSION",
+      "color": "#ff8a3d",
+      "desc": "把立场说清、说响亮、说得让人点头。统辖辩才。",
+      "skills": [
+        "oratory"
+      ]
+    },
+    "composure": {
+      "name": "定力",
+      "en": "COMPOSURE",
+      "color": "#e6d8b8",
+      "desc": "在喧闹与挑衅里稳住笔尖。统辖淡定。",
+      "skills": [
+        "composure"
+      ]
+    }
+  },
+  "attribute_order": [
+    "intellect",
+    "psyche",
+    "expression",
+    "composure"
+  ],
+  "attribute_rules": {
+    "base": 1,
+    "max": 3,
+    "modifier_base": 1,
+    "modifier_per_point": 1,
+    "attr_point_every": 4,
+    "unlock_skill_cap": 7,
+    "note": "属性初始 1，每点提供 +1 属性修正；属性高于 1 时，其统辖技能上限由 6 提到 7。"
+  },
+  "skills": {
+    "evidence": {
+      "name": "考据",
+      "en": "EVIDENCE",
+      "attribute": "intellect",
+      "color": "#6f8f9a",
+      "desc": "用年代、地点与出处坐实每一条断言。",
+      "check_desc": "核对史料、年代与来源。"
+    },
+    "logic": {
+      "name": "逻辑",
+      "en": "LOGIC",
+      "attribute": "intellect",
+      "color": "#b78445",
+      "desc": "把论证的每一步接起来，分清相关与因果。",
+      "check_desc": "拆解论证、辨认因果与前提。"
+    },
+    "rhetoric": {
+      "name": "修辞",
+      "en": "RHETORIC",
+      "attribute": "psyche",
+      "color": "#9e3b2f",
+      "desc": "用准确的比喻与动词，让句子有体温。",
+      "check_desc": "把复杂的事讲得贴切、有力。"
+    },
+    "empathy": {
+      "name": "共情",
+      "en": "EMPATHY",
+      "attribute": "psyche",
+      "color": "#42d9a5",
+      "desc": "先听懂提问者在怕什么，再回应。",
+      "check_desc": "读懂情绪、处境与边界。"
+    },
+    "oratory": {
+      "name": "辩才",
+      "en": "ORATORY",
+      "attribute": "expression",
+      "color": "#ff8a3d",
+      "desc": "亮明主张、承认对方合理处，再收住论证。",
+      "check_desc": "当众陈述立场并说服听众。"
+    },
+    "composure": {
+      "name": "淡定",
+      "en": "COMPOSURE",
+      "attribute": "composure",
+      "color": "#e6d8b8",
+      "desc": "不被音量带着走，在压力下把话说完。",
+      "check_desc": "稳住情绪、保持体面与清醒。"
+    }
+  },
+  "skill_order": [
+    "evidence",
+    "logic",
+    "rhetoric",
+    "empathy",
+    "oratory",
+    "composure"
+  ],
+  "skill_rules": {
+    "base": 2,
+    "cap": 6,
+    "attribute_unlocked_cap": 7,
+    "point_cost": 1,
+    "reset_coins": 20,
+    "note": "6 技能初始值 2；普通上限 6；对应属性提升后上限 7；重置技能花费 20 墨币并返还已花技能点。"
+  },
+  "difficulties": {
+    "easy": 6,
+    "medium": 8,
+    "hard": 10,
+    "very_hard": 12,
+    "impossible": 14
+  },
+  "difficulty_order": [
+    "easy",
+    "medium",
+    "hard",
+    "very_hard",
+    "impossible"
+  ],
+  "difficulty_labels": {
+    "easy": "容易",
+    "medium": "中等",
+    "hard": "困难",
+    "very_hard": "极难",
+    "impossible": "近乎不可能"
+  },
+  "check_rules": {
+    "dice": "2d6",
+    "formula": "2d6 + 技能值 + 属性修正 + 装备/思维修正",
+    "crit_success_dice": [
+      6,
+      6
+    ],
+    "crit_fail_dice": [
+      1,
+      1
+    ],
+    "crit_success_inspiration": 1,
+    "crit_fail_inspiration": 1,
+    "white": {
+      "label": "白检定",
+      "xp": 10,
+      "retry_on_fail": true,
+      "once_per_case": false,
+      "desc": "失败后可重试或换线索路线。"
+    },
+    "red": {
+      "label": "红检定",
+      "xp": 20,
+      "retry_on_fail": false,
+      "once_per_case": true,
+      "desc": "一案一次，失败走另一条线索路线。"
+    }
+  },
+  "xp_rules": {
+    "formula": "80 + (level - 1) * 40",
+    "base": 80,
+    "step": 40,
+    "max_level": 20,
+    "sources": {
+      "first_submit": {
+        "base": 20,
+        "score_divisor": 5,
+        "desc": "首次提交 20 + floor(score / 5)"
+      },
+      "first_mastered": {
+        "bonus": 30,
+        "threshold": 85,
+        "desc": "首次达到 85 分 +30"
+      },
+      "retry_submit": {
+        "bonus": 5,
+        "desc": "重复提交保底 +5"
+      },
+      "check_white": {
+        "xp": 10,
+        "desc": "白检定成功 +10"
+      },
+      "check_red": {
+        "xp": 20,
+        "desc": "红检定成功 +20"
+      },
+      "clue_discover": {
+        "xp": 8,
+        "desc": "线索首次发现 +8"
+      },
+      "meet_npc": {
+        "xp": 5,
+        "desc": "初识学者猫 +5"
+      },
+      "pickup_page": {
+        "xp": 5,
+        "desc": "拾取书页 +5"
+      },
+      "new_badge": {
+        "xp": 25,
+        "desc": "新徽章 +25"
+      }
+    }
+  },
+  "level_rewards": {
+    "per_level": {
+      "skill_points": 1,
+      "coins": 5,
+      "inspiration": 1
+    },
+    "attr_point_every": 4,
+    "levels": {
+      "2": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "thought_slots": 2,
+        "note": "思维阁第二槽"
+      },
+      "3": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "stationery_slots": [
+          "nib",
+          "ink",
+          "paper",
+          "lamp"
+        ],
+        "note": "文具四槽全开"
+      },
+      "4": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "attr_points": 1,
+        "thought_slots": 3,
+        "note": "属性点 +1；思维阁第三槽"
+      },
+      "5": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "quality_hint": true,
+        "note": "极致画质默认开启提示"
+      },
+      "6": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "7": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "8": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "attr_points": 1,
+        "note": "属性点 +1"
+      },
+      "9": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "10": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "11": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "12": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "attr_points": 1,
+        "note": "属性点 +1"
+      },
+      "13": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "14": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "15": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "16": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "attr_points": 1,
+        "note": "属性点 +1"
+      },
+      "17": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "18": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "19": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "note": "技能点 +1、墨币 +5、灵感 +1"
+      },
+      "20": {
+        "skill_points": 1,
+        "coins": 5,
+        "inspiration": 1,
+        "attr_points": 1,
+        "note": "属性点 +1"
+      }
+    },
+    "milestones": {
+      "2": {
+        "thought_slots": 2,
+        "label": "思维阁第二槽"
+      },
+      "3": {
+        "stationery_slots": [
+          "nib",
+          "ink",
+          "paper",
+          "lamp"
+        ],
+        "label": "文具四槽全开"
+      },
+      "4": {
+        "thought_slots": 3,
+        "label": "思维阁第三槽"
+      },
+      "5": {
+        "quality_hint": true,
+        "label": "极致画质默认开启提示"
+      }
+    }
+  },
+  "slots": {
+    "thought": {
+      "label": "思维阁",
+      "base_slots": 1,
+      "max_slots": 3,
+      "unlock_by_level": {
+        "1": 1,
+        "2": 2,
+        "4": 3
+      }
+    },
+    "stationery": {
+      "label": "文具",
+      "order": [
+        "nib",
+        "ink",
+        "paper",
+        "lamp"
+      ],
+      "labels": {
+        "nib": "笔",
+        "ink": "墨",
+        "paper": "纸",
+        "lamp": "灯"
+      },
+      "items_per_slot": 3,
+      "unlock_by_level": {
+        "1": [
+          "nib"
+        ],
+        "2": [
+          "nib",
+          "ink"
+        ],
+        "3": [
+          "nib",
+          "ink",
+          "paper",
+          "lamp"
+        ]
+      }
+    }
+  },
+  "reputation": {
+    "min": 0,
+    "max": 100,
+    "rewards": {
+      "case_closed": 10,
+      "first_mastered": 5,
+      "crit_success": 3
+    },
+    "note": "5 社区声望只做展示与思维解锁条件，不卡关卡解锁。"
+  },
+  "legacy_levels": [
+    0,
+    80,
+    220,
+    450,
+    800,
+    1300,
+    2000,
+    2900,
+    4000,
+    5400,
+    7000
+  ],
+  "save_rules": {
+    "save_version": 4,
+    "legacy_migrated_from": "v3.1",
+    "note": "旧存档按 Karma 的 LEVELS 推导等级，一次性补发 2..level 的累计奖励（记在 rewards_claimed_level，重复迁移不重复补发）；旧字段一个不删。"
+  }
+}
