@@ -688,3 +688,67 @@
   - e2e 真实点击 HUD「写作台」使 click 计数 +2（≥+1 断言），因按钮 click 与切屏其间另有 1 次按钮点击。
 - 下一步：R21 全流程回归——现有 smoke 808（≥120 要求已满足）与 e2e 306 已覆盖对话/热点/角色面板/思维阁/商店/领奖/设置；R21 按 PLAN 复核全流程、数据校验、11 张截图初检并将问题清单写入 LOG。
 - 阻塞：无。
+
+## R21 — 2026-12-26 23:07–23:21 +08:00（全流程回归：真实窗口单会话新档全流程 134 项 + smoke 808 / e2e 306 / data PASS + 12 张截图初检问题清单）
+
+- 任务：PLAN R21 全流程回归（N = STATE.round 20 + 1 = 21）。只做第 21 轮，不导出 build、不开新功能。
+- 结果：
+  - 新增 `tools/r21_fullflow.gd`（492 行）：真实窗口（1440×860）**单会话、全新默认档**全流程回归脚本，隔离临时档 `res://.cache/r21_fullflow_save.json`（结束删除并恢复 `save_path`）。一路真实鼠标点击走完：launch 冷启动 → 4 步教程弹窗 → adventure 五门镇（悬停 v4 tooltip / 真实点击艾达自动走近对话 / 接取委托）→ 写作台（空稿 3 条内心声音 → 手输 6 词看实时字数 → 填入示范稿 → 4 条内心声音 → 真实点提交）→ 评分结果（score 90、stage 0 mastered、per-question h1 掌握、2 徽章、2 词卡、legacy XP 69 / RPG XP 123、结果弹窗显示分数与「新徽章」）→ 回五门镇 → 领取通关奖励（+15 Karma / +8 墨币 / +25 XP、AskHistorians 声望 5→15、奖励 banner 三 pill、状态 claimed）→ 离开 → 拾取失落书页 page_1（+2/+3）→ 读帖热点 2d6 检定（seed 20261226，success=true，写 `rpg.checks`）→ 档案室四标签（原帖 / 笔记本「◆ 线索笔记」/ 单词卡片列出本次短语 / 徽章墙 12 卡 + 已点亮）→ 原帖库（20,274 MADOC 计数、真实原帖弹窗「纯阅读，不计分」且无 Submit、save 字节不变）→ 闯关页（1/5 掌握）→ 角色面板（6 技能 / 4 属性 / 5 声望）/ 思维阁（8 思绪）/ 书报亭（12 文具）/ 画质弹窗（4 档 + 完成）/ ? 4 步教程 / 人设弹窗 → 回 adventure（雨声恢复、案件簿 5 门 × 4 题 = 20 widgets + 5 声望条）→ 存档落盘 JSON 断言 + `_load_save` 重载保持 mastery / claim / pickup / checks / badges / reputation。
+  - 全流程回归 **134 PASS / 0 FAIL**（exit 0，41.7s，stderr 0 字节，日志 `D:\Downloads\tmp\r21_fullflow2.log`）；首跑 107 PASS / 23 FAIL（`r21_fullflow1.log`）的 23 条全部定位为测试脚本自身假设并修正（详见下），**未改任何产品代码**。
+  - 新增 `tools/r21_review_sheet.py`（84 行）：把 12 张代表截图合成 `docs/screenshots/v4_round-21_regression_sheet.png`（2002×1089，2,184,291 B，sha 前16 `E1C9772927F078AD`），Read 自查排版正常、12 格题注与缩略图完整。
+  - `verify_v4.ps1 -Full` **RESULT: OK**（data PASS / smoke 808 / e2e 306）；受保护 4 文件 SHA256 与基线一致；`data/`、`scripts/`、`scenes/`、`shaders/`、`assets/`、`build/` 均未改动（build 仍 R18）。
+- 改动文件：
+  - 代码：`tools/r21_fullflow.gd`（新，492 行）、`tools/r21_review_sheet.py`（新，84 行）；提交 **`1efded9`**（2 files，+576）。
+  - 文档：`docs/v4/24h/STATE.md`、`PLAN.md`、`LOG.md`；截图（gitignored）`docs/screenshots/v4_round-21_regression_sheet.png`。
+  - 未改：`scripts/Game.gd`、`Scene3D.gd`、`CrpgWorld.gd`、`RpgSystem.gd`、`Painterly.gd`、`DataStore.gd`、`Grader.gd`、`StudioCommentary.gd`、`UiKit*.gd`、`data/*.json`、`tools/smoke.gd`、`tools/e2e_crpg.gd`、`tools/verify_v4.ps1`、旧 GLB、`build/KarmaQuill.*`。
+- 过程与问题处理（全部为测试脚本侧，产品代码无改动）：
+  1. `_find_button(node, prefix)` 会把按钮文字里的「×」剥掉再做 `begins_with`，所以传前缀「关闭 ×」永远匹配不到（剥完是「关闭」）→ 角色面板没关掉，后续 6 个弹窗点击全被它的遮罩拦住连锁失败。改为直接点 `game.char_close_btn` / `thought_close_btn` / `shop_close_btn` / `casebook_close_btn`（或前缀「关闭」）。产品行为正常（e2e R12/R15/R16/R17 早已用同样按钮字段验证过）。
+  2. `_modal_begin()` 往 `overlay_host` 同时加 dim + center 两个直接子节点（及延迟 reskin），模态开启的 `overlay_host.get_child_count()` 断言应为 `>= 1` 而非 `== 1`；关闭后仍为 `== 0`。
+  3. `_demo_fill_text()` 的示范稿实测 133 词，写作台按规则显示「133 / 100 词」（不是 100–130 区间的「达标 ✓」）；断言改为解析计数器 ≥100 且 `word_bar.value ≥ 100`。示范稿评分 90、掌握正常。
+  4. 原帖库计数 pill 由 `%d` 拼接、不带千分位（实际文字「20274 条 MADOC 原帖 · Reddit 174 / Bluesky 20,100」）；断言改为匹配「条 MADOC 原帖 · Reddit」。属既有文案格式，不改产品。
+  5. 修正后重跑：`[r21] DONE failures=0 passes=134`，exit 0。
+- 验证结果：
+  - `pwsh -NoProfile -File D:\KarmaQuill-godot\tools\verify_v4.ps1 -Full` → exit 0，`[verify_v4] RESULT: OK`（日志 `D:\Downloads\tmp\r21_verify_full.log`）：
+    - `[1/3] data`：PASS — `[data] OK: game_data sha=ee5b0fdf2579 posts=20 campaign=5 q=20 badges=12 | real=20274 (Reddit 174 / Bluesky 20100) | crpg npcs=5 pickups=5 | rpg attrs=4 skills=6 clues=15 thoughts=8 items=12`
+    - `[2/3] smoke`：PASS — `[smoke] DONE failures=0 passes=808 karma=41 badges=["first_reply", "historian"] cards=2`（PLAN 要求 ≥120，现 808；覆盖五关 20 题、Grader、RPG 规则/线索/检定/思维阁/商店/徽章/迁移/动效/画质/雨雾灯/音频等）
+    - `[3/3] e2e`：PASS — `[e2e] DONE failures=0 passes=306`（真实窗口 21 节：对话 / 热点 2d6 / 角色面板 / 思维阁 / 商店 / 案件簿领奖 / 设置油画滤镜 / 雨雾氛围 / tooltip v4 / 音频）
+  - 全流程回归 `tools/r21_fullflow.gd`：`[r21] DONE failures=0 passes=134`，exit 0，41.7s，stderr 0 字节（脚本含 134 条真实窗口检查 + 数据清单 5 关/20 题/12 徽章/20,274 原帖/4 属性/6 技能/15 线索/8 思绪/12 文具）。
+  - 受保护 4 文件 SHA256（与基线一致）：`data/game_data.json` `ee5b0fdf2579dc538f645442a2910ad2d87432bc1fbd28d7866c7ddceadf48a8`（118,374 B）；`data/real_data.json` `24346a760d3ac0e04e789e0d7b4df1ff5efad5828dc0ce709672321dab6283d9`（8,030,377 B）；`data/data_manifest.json` `98850638a75bbac0b1d85e8dfdd8b7abf898eeae8b77c3ba635adee2aeb75fec`（3,859 B）；`build/KarmaQuill_save.json` `b0fbd53ae1d564fa113a2089e5146170ffed5839190b8041be323a575ac7d4e2`（2,099 B，mtime 未变）。
+  - 隔离与残留：`.cache` 下无 `r21_*` 残留；`.cache/karma_save.json` 为既有测试产物（ignored），未触碰 `build/` 存档。
+- 截图初检（12 张逐张 Read；R20 氛围图 1440/1180 已在 R20 自查，本轮复查无回归）：
+  - `v4_round-07_launch.png`（1440×860，R07）：左栏标题/CTA/三张统计卡完整，右侧油画书桌岛 + 学者猫 + 导师旧纸卡清晰；**副标题折行处把「回答。」拆成「回 / 答。」孤字**。
+  - `v4_round-19_home_1180.png`（1180×700，R19）：顶栏 8 按钮 + 3 pills 完整；委托 banner / 4 统计卡 / 4 功能卡 / 最近写作列表（第 3 行被视口下沿截断，可滚动）可读；**banner 标题折行把「领赏。」拆成「领 / 赏。」**；**banner 与卡片下缘有极小 × 状纸角杂点**（`v4_round-07_home.png` 同位置更明显）。
+  - `v4_round-07_campaign.png`（1440×860，R07）：顶部人设条 + 中间五门镇 3D + 底部 5 张门卡；第 1–3 门可挑战清晰，**第 4/5 门整体置灰后标题、题目预览、声望与「需 120 / 420 Karma」pill 对比度偏低**。
+  - `v4_round-20_atmosphere.png`（1440×860，R20）：雨丝/雾/水洼/暖灯倒影、5 个双行名牌（已完成/可领奖/进行中/可交谈/未解锁）、旧纸 tooltip「讲学猫·苏苏 / 可交谈」清晰，无溢出。
+  - `v4_round-09_dialogue.png`（1440×860，R09）：三栏对话 HUD（左实时肖像 + 中台词/4 选项 + 右 6 内心声音）、底部 6 按钮完整；**右列「内心声音」覆盖背后冒险手册右半，手册上沿仍在对话上方可见**（对话覆盖世界的预期表现，但旧图机位略乱）。
+  - `v4_round-11_check.png`（1440×860，R11）：检定弹窗旧纸 760 宽，「大成功!」+ 2d6 骰子两枚 + 「2d6 + 2 ≥ 难度 8」+ 「6+6+2 = 14 ≥ 8」+ 线索卡 + 「收下线索 →」可读；无遮挡。
+  - `v4_round-13_studio_voices.png`（1440×860，R13）：顶部 4 张内心声音卡（考据/逻辑/共情/辩才，2 张金框新线索）完整不裁切；编辑区、字数 34/100、清空/Submit、右栏原帖/RUBRIC 清晰；**右栏底部「1-2-3 模板」卡只露上半，需滚动**（正常滚动）。
+  - `v4_round-18_badge_unlocked.png`（1440×860，R18）：评分结果弹窗 90 分、+22 Karma / +64 XP / +5 羽毛 / +93 经验、新徽章 pill、6 条新思绪 pill、升级短语 3 卡、底部 4 按钮完整；右侧常驻滚动条（内容超一屏，正常）。
+  - `v4_round-14_notebook.png`（1440×860，R14）：5 格统计（7/820/80/4/20/8/15）+ 每关「◆ 线索笔记」三列（对话/现场/读帖，已收录/未发现）+ 初稿 + 修改建议可读；第 2 关卡片下沿被视口截断（可滚动）。
+  - `v4_round-12_character.png`（1440×860，R12）：4 属性 + 5 声望条 + 6 技能行 + 重置/加点提示可读；**旧图（R12）页脚还是「关闭 ×」单按钮，没有 R15/R17 之后加入的「思维阁 / 书报亭」入口与顶栏新按钮——R22 成品截图必须用当前版本重拍**。
+  - `v4_round-17_shop.png`（1440×860，R17）：4 槽条 + 12 商品卡 4×3 四态（已装备/已拥有/可购买/墨币不足）+ 底栏三按钮完整可读；墨币不足卡灰字对比略低但在可接受范围。
+  - `v4_round-19_settings.png`（1440×860，R19）：780×680 弹窗、4 档按钮 + 油画滤镜总开关 + 3 滑杆（0.90/0.060/0.42）+ 6 个显示开关 + 汇总 + 恢复默认/完成全部可见，无滚动条。
+  - 另 `v4_round-21_regression_sheet.png`（2002×1089）：上述 12 格 + 英文题注与来源轮次，4×3 排版整齐，Read 自查通过。
+- 问题清单（截图初检 + 回归观察；本轮只记录，R22 修/打磨）：
+  - **P0（阻断 / 严重）：无。** 全流程 134 项、smoke 808、e2e 306、data PASS 全部通过；未见崩溃、关键按钮遮挡、错位或数据丢失。
+  - **P1（R22 优先修 / 必须重拍）：**
+    1. 启动页副标题 1440 宽折行出现孤字「回 / 答。」——缩短副标题或微调左栏宽度/字号，避免单字成行。
+    2. 启动台（含 1180×700）委托 banner 标题折行把「领赏。」拆成「领 / 赏。」——缩短文案或调字号/换行点。
+    3. 闯关页第 4/5 门锁定卡整体置灰后对比度偏低（标题、题目预览、声望、Karma 门槛 pill）——提高锁定态文字/底色对比或加锁形标记。
+    4. 思维阁锁定思绪卡（04/06）底部「锁定条件」9px 锈红字在旧纸上对比偏低——加深颜色/加粗或放大到 10px。
+    5. 案件簿 20 题题名按 19 字截断（如「How did medieval Eu...」），全题只在 tooltip——R22 评估略增宽/两行显示；至少确认 1180×700 下可读。
+    6. 角色面板 `v4_round-12_character.png` 为 R12 旧图（无「思维阁 / 书报亭」入口、无顶栏三按钮）——R22 的 12 张成品截图必须全部用当前版本重拍，不复用旧图。
+    7. 启动台 banner 与统计卡下缘极小「×」状纸角杂点（R07_home 明显、R19_home_1180 轻微）——重拍时确认是否纸纹/角饰 PNG 造成，必要时换 panel 皮肤。
+  - **P2（小问题 / 记录观察）：**
+    8. 写作台右栏底部「1-2-3 模板」卡 860 高只露上半（可滚动，正常）；1180×700 下未见回归由 R19 审计覆盖但写作台可补一张。
+    9. 对话 HUD 右列「内心声音」会遮住背后冒险手册右半，手册上沿在对话上方仍可见（对话覆盖世界设计；成品截图可选干净机位）。
+    10. 结果弹窗、笔记本、案件簿等长内容面板右侧滚动条常驻（内容超一屏，正常）。
+    11. 锁定门卡/未拥有文具的灰字对比偏低属同一类可读性问题，R22 可一并微调。
+    12. 测试侧观察（不改产品）：`_demo_fill_text()` 示范稿 133 词（>130 显示「133 / 100 词」，评分仍 90）；原帖库计数 pill 为「20274」不带千分位；`overlay_host` 模态为 2 个直接子节点。
+- 数据与只读约束：只写 D 盘 `D:\KarmaQuill-godot\`（日志/临时脚本在 `D:\Downloads\tmp`）；未触碰 C 盘原版与原工程；`data/game_data.json`、`data/real_data.json`、`data/data_manifest.json`、`build/KarmaQuill_save.json` 一字节未动（SHA256 复核一致）；测试只用副本（`res://.cache/r21_fullflow_save.json` 已删）；核心玩法「看帖 → 写英文回复 → 评分」与全部旧页面保留并真实走通；未改 `RpgSystem.gd` / `rpg_*.json` / `crpg_data.json` / `Grader.gd` / `DataStore.gd` / 旧 GLB；未导出（build 仍 R18，仅 R23 最终导出）。
+- 已知限制 / 留给后续轮：
+  - 12 张初检截图中 launch / campaign / home（R07）、dialogue（R09）、character（R12）、studio（R13）、notebook（R14）、shop（R17）、result（R18）、settings（R19）分属不同轮次拍摄，部分文案/按钮不是最新版本（如 R07 campaign 顶栏无角色/思维阁/书报亭按钮）；R22 统一重拍 12 张 `v4_final_*.png`。
+  - 性能（1440×860 FPS、加载耗时、内存）本轮未测，留给 R22。
+  - `tools/r21_fullflow.gd` 依赖真实窗口与 1440×860；headless 不可用（与 e2e 同）。未接入 `verify_v4.ps1`（该脚本仍只跑 data + smoke + e2e）；R23 前可手动运行。
+- 下一步：R22 修 bug + 性能 + 成品截图——按上面 P1 清单修 1–5/7（6 由重拍解决），测量 1440×860 帧率与加载耗时，重拍 12 张 `docs/screenshots/v4_final_{launch,home,campaign,adventure,check,dialogue,studio,result,archive,notebook,character,settings}.png` 并逐张 Read 自查，跑 `verify_v4.ps1 -Full` + `tools/r21_fullflow.gd` 回归。
+- 阻塞：无。
