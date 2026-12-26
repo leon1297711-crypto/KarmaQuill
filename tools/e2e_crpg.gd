@@ -874,8 +874,170 @@ func _initialize() -> void:
 	game.save_path = prev_path17
 	_check(not game.shop_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled and not FileAccess.file_exists(tmp17_abs), "R17 shop closed cleanly, world restored, temp save removed")
 
+	# ============ 19. R18 badge wall v4 + +25 badge XP + per-question mastery in a real window
+	print("[e2e] ---- R18 badge wall v4 + badge/mastery XP ----")
+	var prev_path18: String = game.save_path
+	var tmp18_path: String = "res://.cache/e2e_r18_save.json"
+	var tmp18_abs: String = ProjectSettings.globalize_path(tmp18_path)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.cache"))
+	if FileAccess.file_exists(tmp18_abs):
+		DirAccess.remove_absolute(tmp18_abs)
+	var rules18: Dictionary = game._rpg_rules_dict()
+	var DS18 = game.get_node("/root/DataStore")
+	var s18: Dictionary = _make_save_r18_e2e(rules18, 8)
+	game.save = s18
+	game.save_path = tmp18_path
+	game.refresh_header()
+	game.archive_tab = "posts"
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _frames(10)
+	# 19a. real click header 档案室 -> real click 徽章 tab -> paper wall
+	var arch18: Button = _find_header_button("档案室")
+	_check(arch18 != null, "R18 header 档案室 button exists")
+	await _click_control(arch18)
+	await _frames(10)
+	_check(game.current_screen == "archive" and game.archive_tab == "posts", "R18 header 档案室 opens archive (posts tab)")
+	var tab18: Button = _find_button(game, "徽章 · 8/12")
+	_check(tab18 != null, "R18 archive tab shows 徽章 · 8/12 button")
+	await _click_control(tab18)
+	await _frames(10)
+	_check(game.current_screen == "archive" and game.archive_tab == "badges" and game.badge_wall_panel != null and game.badge_wall_cards.size() == 12, "R18 clicking 徽章 tab renders v4 paper wall with 12 badge cards")
+	var pr18: Rect2 = game.badge_wall_panel.get_global_rect()
+	var vs18: Vector2 = game.get_viewport().get_visible_rect().size
+	_check(pr18.position.x >= 0.0 and pr18.position.y >= 60.0 and pr18.size.x >= 700.0 and pr18.end.x <= vs18.x + 0.5 and pr18.end.y <= vs18.y + 0.5, "R18 badge wall paper fits 1440x860 below header (rect=%s)" % str(pr18))
+	_check(str(game.badge_wall_pills["earned"].text) == "已点亮 8/12" and str(game.badge_wall_pills["xp"].text) == "首获 +25 经验/枚" and str(game.badge_wall_pills["remaining"].text) == "未点亮 4 枚" and str(game.badge_wall_pills["potential"].text) == "可再得 +100 经验", "R18 wall pills: 已点亮 8/12 / 首获 +25 经验/枚 / 未点亮 4 枚 / 可再得 +100 经验")
+	_check(game.badge_wall_progress != null and abs(game.badge_wall_progress.value - 8.0) < 0.01 and abs(game.badge_wall_progress.max_value - 12.0) < 0.01, "R18 wall progress bar shows 8 / 12")
+	_check(game.badge_wall_next_lbl != null and game.badge_wall_next_lbl.text == "下一枚 · 「Meme Archivist」 · 最佳 84 / 85 分", "R18 wall next-badge line shows Meme Archivist 84/85 (got %s)" % (game.badge_wall_next_lbl.text if game.badge_wall_next_lbl != null else "null"))
+	var wg18: GridContainer = game.badge_wall_panel.find_child("BadgeWallGrid", true, false) as GridContainer
+	_check(wg18 != null and wg18.columns == 4 and wg18.get_child_count() == 12, "R18 badge grid 4 columns x 3 rows = 12")
+	_check(str(game.badge_wall_cards["historian"].state_lbl.text) == "已获得" and str(game.badge_wall_cards["meme_archivist"].state_lbl.text) == "下一枚" and str(game.badge_wall_cards["streak3"].state_lbl.text) == "未解锁" and str(game.badge_wall_cards["level5"].progress_lbl.text) == "Lv.2 / Lv.5 · Karma 420 / 1300", "R18 cards show 已获得 / 下一枚 / 未解锁 + live Karma 420/1300 progress")
+	_check(str(game.badge_wall_cards["meme_archivist"].progress_lbl.text) == "最佳 84 / 85 分" and str(game.badge_wall_cards["meme_archivist"].hint_lbl.text) == "条件 · 第 5 关 85+", "R18 next badge card shows 最佳 84 / 85 分 + 条件 第 5 关 85+")
+	# 19b. real click 笔记本 tab then back to 徽章 tab
+	var nb_tab18: Button = _find_button(game, "笔记本 · 12")
+	_check(nb_tab18 != null, "R18 archive tab 笔记本 · 12 present")
+	await _click_control(nb_tab18)
+	await _frames(8)
+	_check(game.archive_tab == "notebook" and game.badge_wall_panel == null, "R18 click 笔记本 switches tab and clears badge wall refs")
+	var badge_tab18: Button = _find_button(game, "徽章 · 8/12")
+	await _click_control(badge_tab18)
+	await _frames(10)
+	_check(game.archive_tab == "badges" and game.badge_wall_panel != null and game.badge_wall_cards.size() == 12, "R18 click 徽章 again re-renders the 12-card wall")
+	# 19c. real click header 冒险 -> studio submit: new badge Amateur Historian (+25 XP) + per-question mastery (+30 XP)
+	var adv18: Button = _find_header_button("冒险")
+	_check(adv18 != null, "R18 header 冒险 button exists")
+	await _click_control(adv18)
+	await _frames(10)
+	_check(game.current_screen == "adventure" and game.crpg_world != null and bool(game.crpg_world.active), "R18 header 冒险 returns to CRPG world")
+	var s18_sub: Dictionary = _make_save_r18_e2e(rules18, 0)
+	var all_ids18: Array = []
+	for b in DS18.badges():
+		if str(b.get("id", "")) != "historian":
+			all_ids18.append(str(b.get("id", "")))
+	s18_sub["badges"] = all_ids18
+	s18_sub["mastered_questions"] = []
+	s18_sub["read_posts"] = []
+	s18_sub["question_progress"] = {}
+	s18_sub["stages"] = game._default_save()["stages"].duplicate(true)
+	var st0_18: Dictionary = s18_sub["stages"]["0"]
+	st0_18["attempts"] = 1
+	st0_18["best"] = 92
+	st0_18["mastered"] = true
+	st0_18["task_id"] = "smoke_prev"
+	st0_18["mode"] = "History Answer"
+	st0_18["last_score"] = 92
+	s18_sub["stages"]["0"] = st0_18
+	s18_sub["rpg"]["level"] = 2
+	s18_sub["rpg"]["xp"] = 100
+	s18_sub["rpg"]["rewards_claimed_level"] = 2
+	game.save = s18_sub
+	game.save_path = tmp18_path
+	game.refresh_header()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _frames(8)
+	game._demo_fill_text()
+	await _frames(4)
+	var submit18: Button = _find_button(game, "Submit 提交评分")
+	_check(submit18 != null, "R18 studio Submit button present")
+	await _click_control(submit18)
+	await _frames(10)
+	await create_timer(0.25).timeout
+	await _frames(4)
+	var res18: Dictionary = game.last_submit_result
+	var score18: int = int(res18.get("score", 0))
+	var base18: int = RpgSystem.xp_for_submission(score18, true, true, rules18)
+	_check(score18 >= 85 and int(res18.get("rpg_xp_base", -1)) == base18 and base18 == 20 + score18 / 5 + 30, "R18 real submit on new question in mastered stage: score %d, base %d (first 20+score/5 + first-question mastery 30)" % [score18, int(res18.get("rpg_xp_base", -1))])
+	_check(int(res18.get("rpg_xp_gained", -1)) == base18 + 25 and int(game.save.rpg.xp) == 100 + base18 + 25, "R18 real submit: +25 badge XP included -> +%d XP, rpg.xp 100 -> %d" % [base18 + 25, int(game.save.rpg.xp)])
+	_check((game.save.badges as Array).has("historian") and _find_label_prefix(game.overlay_host, "★ 新徽章 · Amateur Historian · +25 经验") != null and _find_label_prefix(game.overlay_host, "+%d 经验" % (base18 + 25)) != null, "R18 result modal shows ★ 新徽章 · Amateur Historian · +25 经验 and +%d 经验" % (base18 + 25))
+	_check(int(game.save.question_progress[str(game.save.stages["0"].task_id)].best) == score18 and (game.save.mastered_questions as Array).has(str(game.save.stages["0"].task_id)), "R18 question_progress + mastered_questions record the submitted question")
+	var disk18: Dictionary = {}
+	if FileAccess.file_exists(tmp18_abs):
+		var parsed18 = JSON.parse_string(FileAccess.get_file_as_string(tmp18_abs))
+		if typeof(parsed18) == TYPE_DICTIONARY:
+			disk18 = parsed18
+	var disk_q18: String = str((((disk18.get("stages", {}) as Dictionary).get("0", {}) as Dictionary)).get("task_id", ""))
+	_check(int(disk18.get("rpg", {}).get("xp", 0)) == 100 + base18 + 25 and (disk18.get("badges", []) as Array).has("historian") and int((disk18.get("question_progress", {}) as Dictionary).get(disk_q18, {}).get("best", 0)) == score18, "R18 +25 badge XP + per-question mastery persisted to disk")
+	var stay18: Button = _find_button(game.overlay_host, "留在本关")
+	_check(stay18 != null, "R18 result modal has 留在本关 button")
+	await _click_control(stay18)
+	await _frames(8)
+	if FileAccess.file_exists(tmp18_abs):
+		DirAccess.remove_absolute(tmp18_abs)
+	game.save_path = prev_path18
+	_check(not FileAccess.file_exists(tmp18_abs) and game.overlay_host.get_child_count() == 0, "R18 result modal closed and temp save removed")
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
+
+func _make_save_r18_e2e(rules: Dictionary, earned_n: int) -> Dictionary:
+	var ds = game.get_node("/root/DataStore")
+	var s: Dictionary = game._default_save()
+	var camp: Array = ds.campaign()
+	s["karma"] = 420
+	s["coins"] = 120
+	s["xp"] = 90
+	s["streak"] = 2
+	s["best_streak"] = 2
+	s["last_day"] = "2026-12-25"
+	s["stats"] = {"submissions": 12, "total_words": 1320, "warnings": 0, "sum_score": 1040}
+	if earned_n > 0:
+		s["badges"] = ["first_reply", "historian", "diplomat", "judge", "explainer", "karma100", "wordsmith", "polymath"]
+		var cards: Dictionary = {}
+		for i in range(15):
+			cards["w_%02d" % i] = {"phrase": "phrase %d" % i, "zh": "", "why": "", "ex": "", "source": "e2e", "added": "2026-12-25"}
+		s["word_cards"] = cards
+		var bests: Array = [92, 90, 88, 86, 84]
+		var mq: Array = []
+		var rp: Array = []
+		var qp: Dictionary = {}
+		var stages: Dictionary = game._default_save()["stages"].duplicate(true)
+		for gi in range(5):
+			var pid: String = str(camp[gi]["threads"][0])
+			rp.append(pid)
+			if gi < 4:
+				mq.append(pid)
+			qp[pid] = {"best": int(bests[gi]), "attempts": 2 if gi < 4 else 1, "last_score": int(bests[gi]), "updated": "2026-12-25"}
+			var rec: Dictionary = stages[str(gi)]
+			rec["attempts"] = 2 if gi < 4 else 1
+			rec["best"] = int(bests[gi])
+			rec["mastered"] = gi < 4
+			rec["task_id"] = pid
+			rec["mode"] = "e2e"
+			rec["last_score"] = int(bests[gi])
+			rec["updated"] = "2026-12-25"
+			stages[str(gi)] = rec
+		s["mastered_questions"] = mq
+		s["read_posts"] = rp
+		s["question_progress"] = qp
+		s["stages"] = stages
+	s["crpg"] = {"met": [], "claimed": {}, "pages": {}}
+	s["rpg"] = RpgSystem.default_rpg(rules)
+	RpgSystem.ensure_rpg(s, rules, ds.rpg_content)
+	s["rpg"]["level"] = 4 if earned_n > 0 else 2
+	s["rpg"]["xp"] = (RpgSystem.total_xp_to_level(4, rules) + 30) if earned_n > 0 else 100
+	s["rpg"]["rewards_claimed_level"] = 4 if earned_n > 0 else 2
+	return s
 
 # ------------------------------------------------------------ input helpers
 func _canvas_to_window(c: Vector2) -> Vector2:

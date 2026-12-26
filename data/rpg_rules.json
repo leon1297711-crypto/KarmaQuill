@@ -1,8 +1,9 @@
 {
   "meta": {
     "version": "4.0-r10",
+    "revision": "4.0-r18",
     "title": "五门镇 RPG 规则",
-    "note": "4 属性 / 6 技能 / 5 档难度 / 2d6 白红检定 / XP 曲线与等级奖励 / 思维阁与文具槽 / 声望规则。所有数值由 RpgSystem.gd 读取，不散落硬编码。",
+    "note": "4 属性 / 6 技能 / 5 档难度 / 2d6 白红检定 / XP 曲线与等级奖励（R18 逐题掌握 +30、结案 +25 入表、徽章首获 +25、20 题节奏校准）/ 思维阁与文具槽 / 声望规则。所有数值由 RpgSystem.gd 读取，不散落硬编码。",
     "updated": "2026-12-26"
   },
   "attributes": {
@@ -184,12 +185,13 @@
       "first_submit": {
         "base": 20,
         "score_divisor": 5,
-        "desc": "首次提交 20 + floor(score / 5)"
+        "per_question": true,
+        "desc": "每题首次提交 20 + floor(score / 5)（逐题一次）"
       },
       "first_mastered": {
         "bonus": 30,
         "threshold": 85,
-        "desc": "首次达到 85 分 +30"
+        "desc": "每题首次达到 85 分 +30（逐题一次）"
       },
       "retry_submit": {
         "bonus": 5,
@@ -217,8 +219,56 @@
       },
       "new_badge": {
         "xp": 25,
-        "desc": "新徽章 +25"
+        "desc": "首次获得徽章 +25（每枚一次）"
+      },
+      "case_closed": {
+        "xp": 25,
+        "desc": "结案领奖 +25"
       }
+    },
+    "pacing": {
+      "questions": 20,
+      "target_final_level": [
+        7,
+        10
+      ],
+      "scenario_final_levels": {
+        "casual": [
+          6,
+          8
+        ],
+        "steady": [
+          8,
+          10
+        ],
+        "thorough": [
+          8,
+          10
+        ]
+      },
+      "checkpoints": [
+        {
+          "after_question": 5,
+          "min_level": 3,
+          "max_level": 5
+        },
+        {
+          "after_question": 10,
+          "min_level": 5,
+          "max_level": 7
+        },
+        {
+          "after_question": 15,
+          "min_level": 6,
+          "max_level": 9
+        },
+        {
+          "after_question": 20,
+          "min_level": 7,
+          "max_level": 10
+        }
+      ],
+      "note": "R18 数值调平：+30 掌握奖逐题一次（每题首个 85+），结案 +25 与徽章首获 +25 入表；tools/sim_progress_r18.py 三档 20 题模型：休闲首写 Lv.7、稳健精修 Lv.9、全首写 Lv.9，每 5 题约跨 1–2 级，Lv.5 核心系统全开。"
     }
   },
   "level_rewards": {

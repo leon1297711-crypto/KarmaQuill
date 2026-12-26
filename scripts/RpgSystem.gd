@@ -1317,6 +1317,176 @@ static func coin_reward_breakdown(save: Dictionary, base_coins: int, rules: Dict
 		"thought_bonus": thought_part, "item_bonus": item_part, "note": note
 	}
 
+# ============================================================ R18 badge wall / progression tuning
+static func badge_xp_value(rules: Dictionary = {}) -> int:
+	var src: Dictionary = _as_dict(_as_dict(rules.get("xp_rules", {})).get("sources", {}))
+	return maxi(0, _to_int(_as_dict(src.get("new_badge", {})).get("xp", 25), 25))
+
+static func case_closed_xp_value(rules: Dictionary = {}, fallback: int = 25) -> int:
+	var src: Dictionary = _as_dict(_as_dict(rules.get("xp_rules", {})).get("sources", {}))
+	return maxi(0, _to_int(_as_dict(src.get("case_closed", {})).get("xp", fallback), fallback))
+
+static func legacy_karma_level_idx(karma: int, rules: Dictionary = {}) -> int:
+	var levels: Array = _as_array(rules.get("legacy_levels", []))
+	if levels.is_empty():
+		levels = LEGACY_LEVELS_DEFAULT
+	var idx: int = 0
+	for i in range(levels.size()):
+		if int(karma) >= _to_int(levels[i], 0):
+			idx = i
+	return idx
+
+static func badge_hint(id: String) -> String:
+	match id:
+		"first_reply": return "任意提交一次"
+		"historian": return "第 1 关 85+"
+		"diplomat": return "第 2 关 85+ 且无语气警告"
+		"judge": return "第 3 关 85+"
+		"explainer": return "第 4 关 85+"
+		"meme_archivist": return "第 5 关 85+"
+		"wordsmith": return "收集 15 张卡片"
+		"streak3": return "连续 3 天写作"
+		"karma100": return "Karma 达到 100"
+		"explorer": return "5 个社区各 85+"
+		"polymath": return "3 个社区 80+"
+		"level5": return "达到 Lv.5"
+	return ""
+
+static func _badge_stage_idx(id: String) -> int:
+	match id:
+		"historian": return 0
+		"diplomat": return 1
+		"judge": return 2
+		"explainer": return 3
+		"meme_archivist": return 4
+	return -1
+
+## R18: V4 badge wall data — 12 badge cards with earned state, live progress, hint and a "next badge" pick.
+static func badge_wall_data(save: Dictionary, badges: Array, rules: Dictionary = {}) -> Dictionary:
+	var rpg: Dictionary = _as_dict(save.get("rpg", {}))
+	var won: Array = _as_array(save.get("badges", []))
+	var stats: Dictionary = _as_dict(save.get("stats", {}))
+	var stages: Dictionary = _as_dict(save.get("stages", {}))
+	var submissions: int = _to_int(stats.get("submissions", 0), 0)
+	var warnings: int = _to_int(stats.get("warnings", 0), 0)
+	var cards: int = _as_dict(save.get("word_cards", {})).size()
+	var streak: int = maxi(_to_int(save.get("streak", 0), 0), _to_int(save.get("best_streak", 0), 0))
+	var karma: int = _to_int(save.get("karma", 0), 0)
+	var legacy_levels: Array = _as_array(rules.get("legacy_levels", []))
+	if legacy_levels.is_empty():
+		legacy_levels = LEGACY_LEVELS_DEFAULT
+	var lv_idx: int = legacy_karma_level_idx(karma, rules)
+	var lv5_karma: int = _to_int(legacy_levels[mini(5, legacy_levels.size() - 1)], 1300)
+	var mastered: int = 0
+	var ge80: int = 0
+	for i in range(5):
+		var rec0: Dictionary = _as_dict(stages.get(str(i), {}))
+		if bool(rec0.get("mastered", false)):
+			mastered += 1
+		if _to_int(rec0.get("best", 0), 0) >= 80:
+			ge80 += 1
+	var items: Array = []
+	var got_n: int = 0
+	var next_idx: int = -1
+	var next_frac: float = -1.0
+	for bi in range(badges.size()):
+		if typeof(badges[bi]) != TYPE_DICTIONARY:
+			continue
+		var b: Dictionary = badges[bi]
+		var id: String = str(b.get("id", ""))
+		if id == "":
+			continue
+		var got: bool = won.has(id)
+		if got:
+			got_n += 1
+		var cur: int = 0
+		var tgt: int = 1
+		var frac: float = 0.0
+		var ptext: String = ""
+		var si: int = _badge_stage_idx(id)
+		if si >= 0:
+			var rec: Dictionary = _as_dict(stages.get(str(si), {}))
+			var best: int = _to_int(rec.get("best", 0), 0)
+			var smaster: bool = bool(rec.get("mastered", false))
+			tgt = 85
+			cur = mini(best, 85)
+			frac = 1.0 if smaster else clampf(float(best) / 85.0, 0.0, 1.0)
+			if got:
+				ptext = "最佳 %d 分 ≥ 85" % best
+			elif id == "diplomat" and smaster and warnings > 0:
+				frac = minf(frac, 0.86)
+				ptext = "85+ 已达成，但有 %d 次语气警告（需 0）" % warnings
+			elif best > 0:
+				ptext = "最佳 %d / 85 分" % best
+			else:
+				ptext = "尚未提交 · 目标 85 分"
+		elif id == "first_reply":
+			tgt = 1
+			cur = mini(submissions, 1)
+			frac = 1.0 if (got or cur >= 1) else 0.0
+			ptext = ("已提交 %d 篇" % submissions) if got else "已提交 0 / 1 篇"
+		elif id == "wordsmith":
+			tgt = 15
+			cur = mini(cards, 15)
+			frac = clampf(float(cards) / 15.0, 0.0, 1.0)
+			ptext = "单词卡片 %d / 15" % cards
+		elif id == "streak3":
+			tgt = 3
+			cur = mini(streak, 3)
+			frac = clampf(float(streak) / 3.0, 0.0, 1.0)
+			ptext = "连续写作 %d / 3 天" % streak
+		elif id == "karma100":
+			tgt = 100
+			cur = mini(karma, 100)
+			frac = clampf(float(karma) / 100.0, 0.0, 1.0)
+			ptext = "Karma %d / 100" % karma
+		elif id == "explorer":
+			tgt = 5
+			cur = mini(mastered, 5)
+			frac = clampf(float(mastered) / 5.0, 0.0, 1.0)
+			ptext = "五门掌握 %d / 5" % mastered
+		elif id == "polymath":
+			tgt = 3
+			cur = mini(ge80, 3)
+			frac = clampf(float(ge80) / 3.0, 0.0, 1.0)
+			ptext = "80+ 社区 %d / 3" % ge80
+		elif id == "level5":
+			tgt = lv5_karma
+			cur = mini(karma, lv5_karma)
+			frac = clampf(float(karma) / float(maxi(1, lv5_karma)), 0.0, 1.0)
+			ptext = ("Karma %d · Lv.%d" % [karma, lv_idx]) if got else ("Lv.%d / Lv.5 · Karma %d / %d" % [lv_idx, karma, lv5_karma])
+		if got:
+			frac = 1.0
+			cur = maxi(cur, tgt)
+		frac = clampf(frac, 0.0, 1.0)
+		var entry: Dictionary = {
+			"id": id, "name": str(b.get("name", id)), "desc": str(b.get("desc", "")),
+			"got": got, "hint": badge_hint(id), "current": cur, "target": tgt,
+			"progress": frac, "progress_text": ptext, "is_next": false
+		}
+		items.append(entry)
+		if not got and frac > next_frac:
+			next_frac = frac
+			next_idx = items.size() - 1
+	var next_entry: Dictionary = {}
+	if next_idx >= 0:
+		items[next_idx]["is_next"] = true
+		next_entry = items[next_idx]
+	var total: int = items.size()
+	var remaining: int = maxi(0, total - got_n)
+	var xp_each: int = badge_xp_value(rules)
+	var summary_text: String = "12 枚徽章已全部点亮 · 徽章经验已全部入账"
+	if remaining > 0:
+		summary_text = "已点亮 %d/%d · 下一枚「%s」 · 还差 %d 枚，可再得 +%d 经验" % [got_n, total, str(next_entry.get("name", "")), remaining, remaining * xp_each]
+	return {
+		"items": items, "earned_count": got_n, "total": total, "remaining": remaining,
+		"pct": float(got_n) / float(maxi(1, total)), "xp_per_badge": xp_each,
+		"potential_xp": remaining * xp_each, "next": next_entry, "next_id": str(next_entry.get("id", "")),
+		"next_name": str(next_entry.get("name", "")), "summary_text": summary_text,
+		"level_idx": lv_idx, "lv5_karma": lv5_karma,
+		"metrics": {"submissions": submissions, "warnings": warnings, "cards": cards, "streak": streak, "karma": karma, "mastered": mastered, "ge80": ge80}
+	}
+
 # ============================================================ legacy save migration
 static func level_from_legacy_karma(karma: int, legacy_levels: Array = []) -> int:
 	var levels: Array = legacy_levels if legacy_levels.size() > 0 else LEGACY_LEVELS_DEFAULT

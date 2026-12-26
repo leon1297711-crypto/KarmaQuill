@@ -275,6 +275,9 @@ func _initialize() -> void:
 	# ---- R17: stationery 4 slots + kiosk shop (coins buy/equip) + effect calculations
 	await _run_r17_tests(game, ds)
 
+	# ---- R18: v4 badge wall + per-question mastery XP + badge/claim XP rules + pacing targets
+	await _run_r18_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -2577,3 +2580,258 @@ func _run_r17_tests(game: Node, ds: Node) -> void:
 		DirAccess.remove_absolute(tmp_abs)
 	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not game.shop_panel_open and not game.char_panel_open and not game.thought_panel_open and not FileAccess.file_exists(tmp_abs), "r17 state restored (adventure, no overlay, temp save removed)")
 	print("[smoke] ---- R17 done ----")
+
+# ============================================================ R18 badge wall + progression tuning tests
+func _r18_make_save(game: Node, ds: Node, rules: Dictionary) -> Dictionary:
+	var s: Dictionary = game._default_save()
+	var camp: Array = ds.campaign()
+	s["karma"] = 420
+	s["coins"] = 120
+	s["inspiration"] = 3
+	s["xp"] = 90
+	s["streak"] = 2
+	s["best_streak"] = 2
+	s["last_day"] = "2026-12-25"
+	s["badges"] = ["first_reply", "historian", "diplomat", "judge", "explainer", "karma100", "wordsmith", "polymath"]
+	s["stats"] = {"submissions": 12, "total_words": 1320, "warnings": 0, "sum_score": 1040}
+	var cards: Dictionary = {}
+	for i in range(15):
+		cards["w_%02d" % i] = {"phrase": "phrase %d" % i, "zh": "", "why": "", "ex": "", "source": "smoke", "added": "2026-12-25"}
+	s["word_cards"] = cards
+	var bests: Array = [92, 90, 88, 86, 84]
+	var mastered_q: Array = []
+	var read_q: Array = []
+	var qp: Dictionary = {}
+	var stages: Dictionary = {}
+	for gi in range(5):
+		var th: Array = camp[gi]["threads"]
+		var pid: String = str(th[0])
+		read_q.append(pid)
+		if gi < 4:
+			mastered_q.append(pid)
+		qp[pid] = {"best": int(bests[gi]), "attempts": 2 if gi < 4 else 1, "last_score": int(bests[gi]), "updated": "2026-12-25"}
+		stages[str(gi)] = {
+			"attempts": 2 if gi < 4 else 1, "best": int(bests[gi]), "mastered": gi < 4,
+			"task_id": pid, "mode": "smoke", "last_text": "", "last_words": 110,
+			"last_score": int(bests[gi]), "last_feedback": [], "updated": "2026-12-25"
+		}
+	s["mastered_questions"] = mastered_q
+	s["read_posts"] = read_q
+	s["question_progress"] = qp
+	s["stages"] = stages
+	s["crpg"] = {"met": [], "claimed": {}, "pages": {}}
+	s["rpg"] = RpgSystem.default_rpg(rules)
+	RpgSystem.ensure_rpg(s, rules, ds.rpg_content)
+	s["rpg"]["level"] = 4
+	s["rpg"]["xp"] = RpgSystem.total_xp_to_level(4, rules) + 30
+	s["rpg"]["rewards_claimed_level"] = 4
+	return s
+
+func _r18_entry(wall: Dictionary, id: String) -> Dictionary:
+	for it in wall.get("items", []):
+		if typeof(it) == TYPE_DICTIONARY and str(it.get("id", "")) == id:
+			return it
+	return {}
+
+func _run_r18_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R18 badge wall v4 + badge/mastery XP + progression pacing ----")
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var keep_save: Dictionary = game.save.duplicate(true)
+	var keep_path: String = game.save_path
+	var tmp_path: String = "res://.cache/smoke_r18_save.json"
+	var tmp_abs: String = ProjectSettings.globalize_path(tmp_path)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.cache"))
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+
+	# ---- 1) rules & pure helpers
+	_check(str(rules.get("meta", {}).get("version", "")) == "4.0-r10" and str(rules.get("meta", {}).get("revision", "")) == "4.0-r18", "r18 rules meta keeps version 4.0-r10 + revision 4.0-r18")
+	_check(RpgSystem.badge_xp_value(rules) == 25 and int(rules.xp_rules.sources.new_badge.xp) == 25, "r18 badge_xp_value = 25 from rules (first badge +25 XP)")
+	var cc_src: Dictionary = rules.xp_rules.sources.get("case_closed", {})
+	_check(int(cc_src.get("xp", 0)) == 25 and RpgSystem.case_closed_xp_value(rules) == 25, "r18 case_closed +25 declared in rules xp_rules.sources")
+	_check(RpgSystem.case_closed_xp_value({"xp_rules": {"sources": {"case_closed": {"xp": 40}}}}, 25) == 40 and RpgSystem.case_closed_xp_value({}, 25) == 25, "r18 case_closed_xp_value reads rules override + fallback 25")
+	_check(RpgSystem.legacy_karma_level_idx(420, rules) == 2 and RpgSystem.legacy_karma_level_idx(1300, rules) == 5 and RpgSystem.legacy_karma_level_idx(0, rules) == 0, "r18 legacy Karma level idx: 420→2 / 1300→5 / 0→0")
+	var all_hints_ok: bool = true
+	for b in ds.badges():
+		if RpgSystem.badge_hint(str(b.get("id", ""))) == "" or game._badge_hint(str(b.get("id", ""))) == "":
+			all_hints_ok = false
+	_check(all_hints_ok and RpgSystem.badge_hint("level5") == "达到 Lv.5", "r18 all 12 badge hints present + Game._badge_hint delegates to RpgSystem")
+	var pacing: Dictionary = rules.xp_rules.get("pacing", {})
+	var cps: Array = pacing.get("checkpoints", [])
+	_check(int(pacing.get("questions", 0)) == 20 and cps.size() == 4 and int(pacing.get("target_final_level", [0, 0])[0]) == 7 and int(pacing.get("target_final_level", [0, 0])[1]) == 10 and pacing.has("scenario_final_levels"), "r18 xp_rules.pacing declares 20 questions + 4 checkpoints + Lv.7–10 final target + scenario targets")
+
+	# ---- 2) pure badge_wall_data: mixed save (8 earned / 4 locked, next = Meme Archivist)
+	var s_wall: Dictionary = _r18_make_save(game, ds, rules)
+	var wall: Dictionary = RpgSystem.badge_wall_data(s_wall, ds.badges(), rules)
+	_check(wall.get("items", []).size() == 12 and int(wall.get("total", 0)) == 12, "r18 badge_wall_data returns 12 cards")
+	_check(int(wall.get("earned_count", 0)) == 8 and int(wall.get("remaining", 0)) == 4 and int(wall.get("xp_per_badge", 0)) == 25 and int(wall.get("potential_xp", 0)) == 100, "r18 8 earned / 4 remaining / +25 each / potential +100 XP")
+	_check(abs(float(wall.get("pct", 0.0)) - 0.6667) < 0.01 and str(wall.get("next_id", "")) == "meme_archivist" and str(wall.get("next_name", "")) == "Meme Archivist", "r18 pct 8/12 + next badge = Meme Archivist (84/85 closest)")
+	_check(str(wall.get("summary_text", "")).contains("已点亮 8/12") and str(wall.get("summary_text", "")).contains("下一枚「Meme Archivist」") and str(wall.get("summary_text", "")).contains("+100 经验"), "r18 summary_text: 已点亮 8/12 · 下一枚 Meme Archivist · +100 经验")
+	var e_first: Dictionary = _r18_entry(wall, "first_reply")
+	var e_hist: Dictionary = _r18_entry(wall, "historian")
+	var e_dip: Dictionary = _r18_entry(wall, "diplomat")
+	var e_meme: Dictionary = _r18_entry(wall, "meme_archivist")
+	var e_expl: Dictionary = _r18_entry(wall, "explorer")
+	var e_streak: Dictionary = _r18_entry(wall, "streak3")
+	var e_lv5: Dictionary = _r18_entry(wall, "level5")
+	var e_word: Dictionary = _r18_entry(wall, "wordsmith")
+	_check(bool(e_first.got) and str(e_first.progress_text) == "已提交 12 篇" and float(e_first.progress) == 1.0, "r18 earned first_reply: 已提交 12 篇 / progress 1.0")
+	_check(bool(e_hist.got) and str(e_hist.progress_text) == "最佳 92 分 ≥ 85" and str(e_hist.hint) == "第 1 关 85+", "r18 earned historian: 最佳 92 分 ≥ 85 + hint 第 1 关 85+")
+	_check(bool(e_dip.got) and bool(e_word.got) and float(e_word.progress) == 1.0, "r18 earned diplomat + wordsmith (15 cards) at progress 1.0")
+	_check(not bool(e_meme.got) and bool(e_meme.is_next) and abs(float(e_meme.progress) - 84.0 / 85.0) < 0.001 and str(e_meme.progress_text) == "最佳 84 / 85 分", "r18 locked meme_archivist is next: 最佳 84 / 85 分 / progress 84/85")
+	_check(not bool(e_expl.got) and not bool(e_expl.is_next) and int(e_expl.current) == 4 and int(e_expl.target) == 5 and str(e_expl.progress_text) == "五门掌握 4 / 5", "r18 locked explorer: 五门掌握 4 / 5")
+	_check(not bool(e_streak.got) and int(e_streak.current) == 2 and int(e_streak.target) == 3 and abs(float(e_streak.progress) - 2.0 / 3.0) < 0.001 and str(e_streak.progress_text) == "连续写作 2 / 3 天", "r18 locked streak3: 连续写作 2 / 3 天")
+	_check(not bool(e_lv5.got) and int(e_lv5.current) == 420 and int(e_lv5.target) == 1300 and str(e_lv5.progress_text) == "Lv.2 / Lv.5 · Karma 420 / 1300" and str(e_lv5.hint) == "达到 Lv.5", "r18 locked level5: Lv.2 / Lv.5 · Karma 420 / 1300 + hint 达到 Lv.5")
+	_check(str(_r18_entry(wall, "karma100").progress_text) == "Karma 420 / 100" and str(_r18_entry(wall, "polymath").progress_text) == "80+ 社区 5 / 3", "r18 karma100 + polymath progress texts use live metrics")
+
+	# empty save -> all 12 locked, next = first card (first_reply)
+	var s_empty: Dictionary = game._default_save()
+	var wall0: Dictionary = RpgSystem.badge_wall_data(s_empty, ds.badges(), rules)
+	_check(int(wall0.get("earned_count", -1)) == 0 and int(wall0.get("remaining", 0)) == 12 and int(wall0.get("potential_xp", 0)) == 300 and str(wall0.get("next_id", "")) == "first_reply", "r18 empty save: 0/12, potential +300 XP, next = First Reply")
+	# all 12 earned -> complete summary
+	s_wall["badges"] = []
+	for b in ds.badges():
+		s_wall["badges"].append(str(b.get("id", "")))
+	var wall_all: Dictionary = RpgSystem.badge_wall_data(s_wall, ds.badges(), rules)
+	_check(int(wall_all.get("earned_count", 0)) == 12 and int(wall_all.get("remaining", 0)) == 0 and int(wall_all.get("potential_xp", -1)) == 0 and str(wall_all.get("next_id", "x")) == "" and str(wall_all.get("summary_text", "")).contains("12 枚徽章已全部点亮"), "r18 all-earned wall: 12/12, remaining 0, next empty, 全部点亮 summary")
+	# diplomat warning edge: stage mastered but 1 tone warning -> not earned, progress text warns
+	var s_warn: Dictionary = _r18_make_save(game, ds, rules)
+	s_warn["badges"] = ["first_reply", "historian", "judge", "explainer", "karma100", "wordsmith", "polymath"]
+	s_warn["stats"]["warnings"] = 1
+	var wall_warn: Dictionary = RpgSystem.badge_wall_data(s_warn, ds.badges(), rules)
+	var e_dip_w: Dictionary = _r18_entry(wall_warn, "diplomat")
+	_check(not bool(e_dip_w.got) and str(e_dip_w.progress_text).contains("语气警告") and str(e_dip_w.progress_text).contains("1") and float(e_dip_w.progress) <= 0.86, "r18 diplomat with 1 tone warning stays locked + progress text explains warning")
+
+	# ---- 3) badge wall v4 UI in archive (paper panel / 4 pills / progress / next line / 12 cards / states)
+	game.save = _r18_make_save(game, ds, rules)
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.archive_tab = "badges"
+	game.show_screen("archive")
+	await _step()
+	_check(game.current_screen == "archive" and game.archive_tab == "badges" and game.badge_wall_panel != null and game.badge_wall_cards.size() == 12, "r18 archive badges tab renders paper wall with 12 cards")
+	var prect: Rect2 = game.badge_wall_panel.get_global_rect()
+	_check(prect.position.x >= 0.0 and prect.end.x <= 1440.0 and prect.position.y >= 60.0 and prect.size.x >= 700.0, "r18 badge wall paper sits inside left archive column (rect %s)" % str(prect))
+	_check(str(game.badge_wall_pills["earned"].text) == "已点亮 8/12" and str(game.badge_wall_pills["xp"].text) == "首获 +25 经验/枚" and str(game.badge_wall_pills["remaining"].text) == "未点亮 4 枚" and str(game.badge_wall_pills["potential"].text) == "可再得 +100 经验", "r18 wall pills: 已点亮 8/12 / 首获 +25 经验/枚 / 未点亮 4 枚 / 可再得 +100 经验")
+	_check(game.badge_wall_progress != null and abs(game.badge_wall_progress.value - 8.0) < 0.01 and abs(game.badge_wall_progress.max_value - 12.0) < 0.01, "r18 wall progress bar 8 / 12")
+	_check(game.badge_wall_next_lbl != null and game.badge_wall_next_lbl.text == "下一枚 · 「Meme Archivist」 · 最佳 84 / 85 分", "r18 next badge line: 下一枚 · 「Meme Archivist」 · 最佳 84 / 85 分 (got %s)" % (game.badge_wall_next_lbl.text if game.badge_wall_next_lbl != null else "null"))
+	_check(str(game.badge_wall_cards["historian"].state_lbl.text) == "已获得" and bool(game.badge_wall_cards["historian"].got) and abs(game.badge_wall_cards["historian"].progress.value - 85.0) < 0.01, "r18 card historian: 已获得 + full progress bar 85/85")
+	_check(str(game.badge_wall_cards["meme_archivist"].state_lbl.text) == "下一枚" and bool(game.badge_wall_cards["meme_archivist"].is_next) and str(game.badge_wall_cards["meme_archivist"].progress_lbl.text) == "最佳 84 / 85 分", "r18 card meme_archivist: 下一枚 + 最佳 84 / 85 分")
+	_check(str(game.badge_wall_cards["streak3"].state_lbl.text) == "未解锁" and str(game.badge_wall_cards["streak3"].progress_lbl.text) == "连续写作 2 / 3 天" and str(game.badge_wall_cards["level5"].progress_lbl.text) == "Lv.2 / Lv.5 · Karma 420 / 1300", "r18 locked cards show 未解锁 + live progress (streak3 / level5)")
+	_check(str(game.badge_wall_cards["meme_archivist"].hint_lbl.text) == "条件 · 第 5 关 85+" and str(game.badge_wall_cards["wordsmith"].desc_lbl.text).contains("word cards"), "r18 card hint + original description preserved")
+	var wgrid: GridContainer = game.badge_wall_panel.find_child("BadgeWallGrid", true, false) as GridContainer
+	_check(wgrid != null and wgrid.columns == 4 and wgrid.get_child_count() == 12, "r18 badge grid = 4 columns x 3 rows (12 cards)")
+	game.show_screen("archive")
+	await _step()
+	var wall_after: Dictionary = RpgSystem.badge_wall_data(game.save, ds.badges(), rules)
+	_check(int(wall_after.get("earned_count", 0)) == 8 and int(wall_after.get("remaining", 0)) == 4, "r18 reopening badges tab keeps wall data (8/12)")
+
+	# ---- 4) submission pipeline: second question in an already-mastered stage gets +30 per-question mastery once
+	var s_m: Dictionary = game._default_save()
+	s_m["last_day"] = "2000-01-01"
+	s_m["karma"] = 0
+	s_m["coins"] = 0
+	s_m["xp"] = 0
+	s_m["inspiration"] = 0
+	s_m["badges"] = []
+	for b in ds.badges():
+		s_m["badges"].append(str(b.get("id", "")))
+	s_m["mastered_questions"] = []
+	s_m["read_posts"] = []
+	s_m["question_progress"] = {}
+	var h1: String = str(ds.campaign()[0]["threads"][0])
+	var st0_m: Dictionary = s_m["stages"]["0"]
+	st0_m["attempts"] = 1
+	st0_m["best"] = 92
+	st0_m["mastered"] = true
+	st0_m["task_id"] = "smoke_prev"
+	st0_m["mode"] = "History Answer"
+	st0_m["last_text"] = ""
+	st0_m["last_words"] = 110
+	st0_m["last_score"] = 92
+	st0_m["last_feedback"] = []
+	st0_m["updated"] = "2026-12-20"
+	s_m["stages"]["0"] = st0_m
+	s_m["rpg"] = RpgSystem.default_rpg(rules)
+	RpgSystem.ensure_rpg(s_m, rules, content)
+	s_m["rpg"]["level"] = 3
+	s_m["rpg"]["xp"] = RpgSystem.total_xp_to_level(3, rules)
+	s_m["rpg"]["rewards_claimed_level"] = 3
+	game.save = s_m
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _step()
+	game._demo_fill_text()
+	await _step()
+	game._submit_studio()
+	await _step()
+	var res_m: Dictionary = game.last_submit_result
+	var score_m: int = int(res_m.get("score", 0))
+	var base_m: int = RpgSystem.xp_for_submission(score_m, true, true, rules)
+	_check(score_m >= 85 and bool(game.save.stages["0"].mastered), "r18 second question demo score ≥ 85 in already-mastered stage (score %d)" % score_m)
+	_check(base_m == 20 + score_m / 5 + 30 and int(res_m.get("rpg_xp_base", -1)) == base_m and int(res_m.get("rpg_xp_gained", -1)) == base_m, "r18 per-question mastery +30 applies again on a new question in a mastered stage (base %d, got %d)" % [base_m, int(res_m.get("rpg_xp_base", -1))])
+	_check(int(res_m.get("rep_gain", -1)) == 0 and RpgSystem.get_reputation(game.save, "askhistorians") == 0, "r18 +5 stage-first-mastery reputation is not re-granted when stage was already mastered")
+	_check((game.save.mastered_questions as Array).has(h1) and int(game.save.question_progress[h1].best) == score_m and int(game.save.question_progress[h1].attempts) == 1, "r18 question_progress records new question best + attempts (read record untouched)")
+	_check(_label_contains(game.overlay_host, "+%d 经验" % base_m) and not _label_contains(game.overlay_host, "★ 新徽章") and not _label_contains(game.overlay_host, "升级 Lv."), "r18 mastered-stage result modal shows +经验, no new-badge or level-up pills")
+	var disk_m: Dictionary = _r15_read_disk_save(tmp_abs)
+	_check(int(disk_m.get("question_progress", {}).get(h1, {}).get("best", 0)) == score_m and (disk_m.get("mastered_questions", []) as Array).has(h1), "r18 mastery XP + question progress persisted to disk")
+	game._modal_close()
+	await _step()
+	var xp_before_m: int = int(game.save.rpg.xp)
+	game._demo_fill_text()
+	await _step()
+	game._submit_studio()
+	await _step()
+	var res_m2: Dictionary = game.last_submit_result
+	_check(int(res_m2.get("rpg_xp_base", -1)) == 5 and int(res_m2.get("rpg_xp_gained", -1)) == 5 and int(game.save.rpg.xp) == xp_before_m + 5, "r18 retry same question awards +5 only (no double +30 mastery)")
+	_check(int(game.save.question_progress[h1].attempts) == 2 and int(game.save.question_progress[h1].best) == score_m, "r18 retry keeps question best + increments attempts")
+	game._modal_close()
+	await _step()
+
+	# ---- 5) new badge +25 XP linkage in result modal (first submit: First Reply + Historian)
+	var s_nb: Dictionary = game._default_save()
+	s_nb["last_day"] = "2000-01-01"
+	s_nb["karma"] = 0
+	s_nb["coins"] = 0
+	s_nb["xp"] = 0
+	s_nb["inspiration"] = 0
+	s_nb["badges"] = []
+	s_nb["mastered_questions"] = []
+	s_nb["read_posts"] = []
+	s_nb["question_progress"] = {}
+	game.save = s_nb
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _step()
+	game._demo_fill_text()
+	await _step()
+	game._submit_studio()
+	await _step()
+	var res_nb: Dictionary = game.last_submit_result
+	var score_nb: int = int(res_nb.get("score", 0))
+	var base_nb: int = RpgSystem.xp_for_submission(score_nb, true, true, rules)
+	_check(int(res_nb.get("rpg_xp_base", -1)) == base_nb and int(res_nb.get("rpg_xp_gained", -1)) == base_nb + 50, "r18 first submit = base %d + 2 badges x25 = %d" % [base_nb, base_nb + 50])
+	_check(_label_contains(game.overlay_host, "★ 新徽章 · First Reply · +25 经验") and _label_contains(game.overlay_host, "★ 新徽章 · Amateur Historian · +25 经验"), "r18 result modal shows each new badge with +25 经验")
+	_check((game.save.badges as Array).has("first_reply") and (game.save.badges as Array).has("historian") and int(game.save.rpg.xp) == base_nb + 50, "r18 new badges persisted + +25 XP each counted in rpg.xp")
+	game._modal_close()
+	await _step()
+
+	# ---- 6) restore
+	game.close_character_panel()
+	game.close_thought_cabinet()
+	game.close_casebook_panel()
+	game.close_stationery_shop()
+	game.save = keep_save
+	game.save_path = keep_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp_abs), "r18 state restored (adventure, no overlay, temp save removed)")
+	print("[smoke] ---- R18 done ----")

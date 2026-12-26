@@ -152,6 +152,14 @@ var casebook_close_btn: Button = null
 var casebook_char_btn: Button = null
 var casebook_thought_btn: Button = null
 var casebook_panel_data: Dictionary = {}
+
+# ---- R18 badge wall v4 (12 badge paper cards / live progress / next badge / +25 XP linkage)
+var badge_wall_panel: KQPaperPanel = null
+var badge_wall_cards: Dictionary = {}
+var badge_wall_pills: Dictionary = {}
+var badge_wall_data: Dictionary = {}
+var badge_wall_next_lbl: Label = null
+var badge_wall_progress: ProgressBar = null
 var last_submit_result: Dictionary = {}
 
 # ---- R17 stationery shop (4 slots nib/ink/paper/lamp, 12 items, coins buy + equip)
@@ -371,10 +379,7 @@ func _grant_badge_xp(new_badges: Array) -> Array:
 	var rules: Dictionary = _rpg_rules_dict()
 	var ds := get_node_or_null("/root/DataStore")
 	var content: Dictionary = ds.rpg_content if ds != null else {}
-	var base: int = 25
-	var src: Dictionary = rules.get("xp_rules", {}).get("sources", {})
-	if typeof(src.get("new_badge", null)) == TYPE_DICTIONARY:
-		base = int(src["new_badge"].get("xp", 25))
+	var base: int = RpgSystem.badge_xp_value(rules)
 	var reports: Array = []
 	for nb in new_badges:
 		if typeof(nb) != TYPE_DICTIONARY:
@@ -771,6 +776,12 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	studio_commentary_count_lbl = null
 	studio_commentary_entries = []
 	studio_post_clue_lbl = null
+	badge_wall_panel = null
+	badge_wall_cards = {}
+	badge_wall_pills = {}
+	badge_wall_data = {}
+	badge_wall_next_lbl = null
+	badge_wall_progress = null
 	KQUi.clear_children(screen_host)
 	KQUi.clear_children(overlay_host)
 	header.visible = name != "launch"
@@ -2846,8 +2857,9 @@ func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail:
 		items.append(["升级 Lv.%d" % int(grant.get("new_level", 1)), "#ffd15a"])
 		if str(grant.get("summary", "")) != "":
 			items.append(["Lv.%d 奖励 · %s" % [int(grant.get("new_level", 1)), str(grant.get("summary", ""))], "#ffcf87"])
+	var rule_bxp: int = RpgSystem.badge_xp_value(_rpg_rules_dict())
 	for nb in new_badges:
-		items.append(["★ 新徽章 · " + str(nb.get("name", "")), "#ffd15a"])
+		items.append(["★ 新徽章 · %s · +%d 经验" % [str(nb.get("name", "")), rule_bxp], "#ffd15a"])
 	for ntid in new_thoughts:
 		var td: Dictionary = RpgSystem.thought_def(str(ntid), content)
 		items.append(["✦ 新思绪 · " + str(td.get("name", ntid)), "#ffcf87"])
@@ -3135,7 +3147,9 @@ func _crpg_claim_quest(idx: int) -> void:
 	var rep_rewards: Dictionary = rules_c.get("reputation", {}).get("rewards", {})
 	var rep_gain: int = int(rep_rewards.get("case_closed", 10))
 	# R16: claim = 结案结算 → +25 RPG XP (quest_xp) + 10 社区声望 + level-up pipeline
-	_crpg_apply_rewards(int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25)), title, detail, true, true, int(rw.get("quest_xp", 25)), str(st.get("id", "")), "case_closed", rep_gain, str(st.get("id", "")))
+	# R18: XP value now read from rpg_rules.xp_rules.sources.case_closed (fallback crpg quest_xp)
+	var claim_rpg_xp: int = RpgSystem.case_closed_xp_value(rules_c, int(rw.get("quest_xp", 25)))
+	_crpg_apply_rewards(int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25)), title, detail, true, true, claim_rpg_xp, str(st.get("id", "")), "case_closed", rep_gain, str(st.get("id", "")))
 
 func _crpg_hide_tooltip() -> void:
 	crpg_hover_id = ""
@@ -4373,7 +4387,11 @@ func _submit_studio() -> void:
 	var stage_id: String = str(stage.get("id", ""))
 	var today: String = today_str()
 	var was_stage_mastered: bool = bool(rec.get("mastered", false))
-	var first_attempt: bool = int(rec.get("attempts", 0)) == 0
+	var mq_before16: Array = save.get("mastered_questions", []) if typeof(save.get("mastered_questions", null)) == TYPE_ARRAY else []
+	var was_question_mastered: bool = mq_before16.has(post_id)
+	# R18: first-submit XP is per question too (questions 2-4 in a gate used to fall back to +5 after the gate's first attempt).
+	var qp_before16: Dictionary = RpgSystem.question_progress(save, post_id)
+	var first_attempt: bool = int(qp_before16.get("attempts", 0)) == 0
 	rec["attempts"] = int(rec.get("attempts", 0)) + 1
 	rec["best"] = maxi(int(rec.get("best", 0)), score)
 	rec["last_text"] = text
@@ -4395,7 +4413,9 @@ func _submit_studio() -> void:
 			mq.append(post_id)
 		save["mastered_questions"] = mq
 	save.stages[str(idx)] = rec
-	var first_mastery_for_xp: bool = score >= 85 and not was_stage_mastered
+	# R18: +30 mastery XP is per question (first 85+ on each of the 20 questions); +5 rep stays per stage first mastery.
+	var first_mastery_for_rep: bool = score >= 85 and not was_stage_mastered
+	var first_mastery_for_xp: bool = score >= 85 and not was_question_mastered
 	# R16: per-question casebook progress (attempts / best / 已读) persisted for all 20 questions.
 	RpgSystem.record_question_progress(save, post_id, score, today)
 
@@ -4464,7 +4484,7 @@ func _submit_studio() -> void:
 	# ---- R16: full RPG XP pipeline for submissions + new badges + reputation + level rewards
 	var rep_rewards16: Dictionary = rules16.get("reputation", {}).get("rewards", {})
 	var rep_gain16: int = 0
-	if first_mastery_for_xp:
+	if first_mastery_for_rep:
 		var rep_before16: int = RpgSystem.get_reputation(save, stage_id)
 		var rep_after16: int = RpgSystem.add_reputation(save, stage_id, int(rep_rewards16.get("first_mastered", 5)), rules16)
 		rep_gain16 = rep_after16 - rep_before16
@@ -4603,8 +4623,9 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 
 	if not new_badges.is_empty():
 		var nb_row := KQUi.hflow(6, 6)
+		var badge_xp18: int = RpgSystem.badge_xp_value(_rpg_rules_dict())
 		for nb in new_badges:
-			nb_row.add_child(KQUi.pill("★ 新徽章 · %s" % str(nb.get("name", "")), Color("#1b1206"), Color("#ffc857"), 11))
+			nb_row.add_child(KQUi.pill("★ 新徽章 · %s · +%d 经验" % [str(nb.get("name", "")), badge_xp18], Color("#1b1206"), Color("#ffc857"), 11))
 		body.add_child(nb_row)
 	elif not result.get("added_cards", []).is_empty():
 		var card_row := KQUi.hflow(6, 6)
@@ -5242,63 +5263,172 @@ func _toggle_card_mastered(key: String) -> void:
 	if current_screen == "archive" and archive_tab == "cards":
 		show_screen("archive")
 
-# ---------------- archive: badges tab
+# ---------------- archive: badges tab (R18 v4 paper cabinet)
 func _archive_badges_tab(content: VBoxContainer) -> void:
-	var earned: Array = save.get("badges", [])
-	var sum_p := KQUi.panel(Color(0.045, 0.062, 0.102, 0.80), 14, 14.0, 11.0, KQUi.C_BORDER, 1)
-	content.add_child(sum_p)
-	var sv := KQUi.vbox(4)
-	sum_p.add_child(sv)
-	var sh := KQUi.hbox(8)
-	sv.add_child(sh)
-	sh.add_child(KQUi.label("徽章墙 · %d / 12" % earned.size(), 15.5, KQUi.C_TEXT, false, true))
-	sh.add_child(KQUi.spacer(true))
-	sh.add_child(KQUi.label("85 分以上拿关卡徽章；Karma 解锁新社区。", 11.5, KQUi.C_MUTED, false))
-	sv.add_child(KQUi.progress(float(earned.size()), 12.0, KQUi.C_GOLD, 6.0))
-	content.add_child(KQUi.label("已获得的徽章会点亮为金色，未获得的显示解锁条件。", 12.5, KQUi.C_MUTED, true))
-	var grid := KQUi.hflow(9, 9)
-	content.add_child(grid)
-	for b in DataStore.badges():
-		var id: String = str(b.get("id", ""))
-		var got: bool = earned.has(id)
-		var accent: Color = KQUi.C_GOLD if got else Color("#5a6478")
-		var card := KQUi.panel(Color(0.05, 0.066, 0.108, 0.86) if got else Color(0.04, 0.052, 0.082, 0.72), 13, 13.0, 11.0, Color(accent.r, accent.g, accent.b, 0.38), 1)
-		card.custom_minimum_size = Vector2(258, 0)
-		grid.add_child(card)
-		var cv := KQUi.vbox(5)
-		card.add_child(cv)
-		var top := KQUi.hbox(8)
-		cv.add_child(top)
-		top.add_child(KQUi.badge_dot("★" if got else "·", accent, 30, 15 if got else 18))
-		var nv := KQUi.vbox(0)
-		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(nv)
-		nv.add_child(KQUi.label(str(b.get("name", "")), 14.5, KQUi.C_TEXT if got else Color("#9aa5b8"), false, true))
-		nv.add_child(KQUi.label(str(b.get("desc", "")), 11.5, KQUi.C_MUTED, true))
-		var st := KQUi.hbox(6)
-		cv.add_child(st)
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules18: Dictionary = ds.rpg_rules()
+	var wall: Dictionary = RpgSystem.badge_wall_data(save, ds.badges(), rules18)
+	badge_wall_data = wall
+	var c_ink: Color = KQUiV4.C_INK
+	var c_soft: Color = KQUiV4.C_INK_SOFT
+	var c_ochre: Color = KQUiV4.C_OCHRE_DARK
+	var c_green: Color = Color("#2c7a60")
+	var c_rust: Color = KQUiV4.C_RUST
+	var c_locked: Color = Color("#7d7466")
+	var got_n: int = int(wall.get("earned_count", 0))
+	var total_n: int = int(wall.get("total", 0))
+	var remaining: int = int(wall.get("remaining", 0))
+	var xp_each: int = int(wall.get("xp_per_badge", 25))
+	var items: Array = wall.get("items", [])
+
+	var panel: KQPaperPanel = KQUiV4.paper_panel("paper", 22.0, 14.0)
+	panel.name = "BadgeWallPaper"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.set_meta("v4_skip_subtree", true)
+	content.add_child(panel)
+	badge_wall_panel = panel
+	var vb := KQUi.vbox(6)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vb)
+
+	# ---- header: title + 4 pills
+	var top := KQUi.hbox(7)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top)
+	var title_l := KQUi.label("徽章墙 · BADGE WALL", 19.0, c_ink, false, true, true)
+	title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(title_l)
+	var en_l := KQUi.label("TWELVE MARKS OF THE FIVE GATES", 8.8, c_soft, false)
+	en_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	en_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(en_l)
+	top.add_child(KQUi.spacer(true))
+	badge_wall_pills = {}
+	badge_wall_pills["earned"] = _thought_add_pill(top, "已点亮 %d/%d" % [got_n, total_n], c_ochre, 10)
+	badge_wall_pills["xp"] = _thought_add_pill(top, "首获 +%d 经验/枚" % xp_each, c_green, 10)
+	badge_wall_pills["remaining"] = _thought_add_pill(top, ("未点亮 %d 枚" % remaining) if remaining > 0 else "全部点亮", (c_rust if remaining > 0 else c_green), 10)
+	badge_wall_pills["potential"] = _thought_add_pill(top, ("可再得 +%d 经验" % int(wall.get("potential_xp", 0))) if remaining > 0 else "徽章经验已入账", (c_ochre if remaining > 0 else c_soft), 10)
+
+	# ---- progress bar + next badge line
+	var prow := KQUi.hbox(8)
+	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(prow)
+	badge_wall_progress = KQUi.progress(float(got_n), float(maxi(1, total_n)), KQUiV4.C_OCHRE, 8.0)
+	badge_wall_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	badge_wall_progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge_wall_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prow.add_child(badge_wall_progress)
+	var next_entry: Dictionary = wall.get("next", {})
+	var next_txt: String = ""
+	if next_entry.is_empty():
+		next_txt = "12/12 已集齐 · 每枚首获 +%d 经验均已入账" % xp_each
+	else:
+		next_txt = "下一枚 · 「%s」 · %s" % [str(next_entry.get("name", "")), str(next_entry.get("progress_text", ""))]
+	badge_wall_next_lbl = KQUi.label(next_txt, 10.6, c_ink, false, true)
+	badge_wall_next_lbl.size_flags_horizontal = Control.SIZE_SHRINK_END
+	badge_wall_next_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prow.add_child(badge_wall_next_lbl)
+
+	vb.add_child(KQUi.label("每枚徽章首次点亮即 +%d 经验（直接计入等级与等级奖励进度）；金色为已点亮，暗色为未解锁并显示实时进度，「下一枚」是离你最近的一枚。" % xp_each, 10.2, c_soft, true))
+
+	# ---- 12 badge cards: 4 columns x 3 rows
+	var grid := GridContainer.new()
+	grid.name = "BadgeWallGrid"
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 7)
+	grid.add_theme_constant_override("v_separation", 7)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(grid)
+	badge_wall_cards = {}
+	for i in range(items.size()):
+		var e: Dictionary = items[i]
+		var id: String = str(e.get("id", ""))
+		var got: bool = bool(e.get("got", false))
+		var is_next: bool = bool(e.get("is_next", false))
+		var accent: Color = c_ochre if got else (c_rust if is_next else Color("#8a8172"))
+		var card := PanelContainer.new()
+		card.name = "BadgeCard_" + id
+		card.custom_minimum_size = Vector2(132, 150)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.set_meta("v4_skip_subtree", true)
+		var card_bg: Color = Color(0.16, 0.12, 0.08, 0.035)
+		var card_bd: Color = Color(0.55, 0.50, 0.42, 0.34)
 		if got:
-			st.add_child(KQUi.pill("已获得", KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.12), 10))
-		else:
-			st.add_child(KQUi.pill("未解锁", Color("#8a95a8"), Color(1, 1, 1, 0.055), 10))
-			st.add_child(KQUi.spacer(true))
-			st.add_child(KQUi.label(_badge_hint(id), 10.5, KQUi.C_DIM, false))
+			card_bg = Color(0.80, 0.55, 0.24, 0.13)
+			card_bd = Color(0.58, 0.38, 0.16, 0.80)
+		elif is_next:
+			card_bg = Color(0.72, 0.28, 0.19, 0.075)
+			card_bd = Color(0.62, 0.23, 0.18, 0.62)
+		var csb := KQUi.style_flat(card_bg, 10, 8.0, 7.0, card_bd, 1)
+		csb.border_width_left = 4
+		csb.border_color = Color(accent.r, accent.g, accent.b, 0.88 if (got or is_next) else 0.45)
+		card.add_theme_stylebox_override("panel", csb)
+		grid.add_child(card)
+		var cv := KQUi.vbox(2)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cv)
+
+		var top_h := KQUi.hbox(5)
+		top_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(top_h)
+		var dot: PanelContainer = KQUi.badge_dot("★" if got else ("✦" if is_next else "·"), accent, 24.0, 12 if got else 13)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_h.add_child(dot)
+		var name_lbl := KQUi.label(str(e.get("name", id)), 12.0, (c_ink if (got or is_next) else c_locked), false, true, true)
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_lbl.max_lines_visible = 2
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_h.add_child(name_lbl)
+
+		var row2 := KQUi.hbox(4)
+		row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(row2)
+		var st_txt: String = "已获得" if got else ("下一枚" if is_next else "未解锁")
+		var st_col: Color = c_ochre if got else (c_rust if is_next else c_locked)
+		var st_pill: PanelContainer = _crpg_paper_pill(st_txt, st_col, 8.6)
+		st_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row2.add_child(st_pill)
+		row2.add_child(KQUi.spacer(true))
+		var no_l := KQUi.label("NO.%02d" % (i + 1), 8.3, c_soft, false, true)
+		no_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row2.add_child(no_l)
+
+		var desc_lbl := KQUi.label(str(e.get("desc", "")), 9.5, (c_soft if got else c_locked), true)
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.max_lines_visible = 2
+		desc_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(desc_lbl)
+
+		cv.add_child(KQUi.spacer(true))
+		var pbar: ProgressBar = KQUi.progress(float(e.get("current", 0)), float(maxi(1, int(e.get("target", 1)))), accent, 5.0)
+		pbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(pbar)
+		var prog_lbl := KQUi.label(str(e.get("progress_text", "")), 9.0, (c_ink if got else (c_rust if is_next else c_soft)), false)
+		prog_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		prog_lbl.max_lines_visible = 2
+		prog_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(prog_lbl)
+		var hint_lbl := KQUi.label("条件 · " + str(e.get("hint", "")), 8.4, Color(0.34, 0.27, 0.18, 0.72), false)
+		hint_lbl.clip_text = true
+		hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(hint_lbl)
+
+		badge_wall_cards[id] = {
+			"card": card, "dot": dot, "name_lbl": name_lbl, "state_pill": st_pill,
+			"state_lbl": st_pill.get_child(0) as Label, "desc_lbl": desc_lbl,
+			"progress": pbar, "progress_lbl": prog_lbl, "hint_lbl": hint_lbl,
+			"entry": e, "got": got, "is_next": is_next, "name": str(e.get("name", id))
+		}
 
 func _badge_hint(id: String) -> String:
-	match id:
-		"first_reply": return "任意提交一次"
-		"historian": return "第 1 关 85+"
-		"diplomat": return "第 2 关 85+ 且无语气警告"
-		"judge": return "第 3 关 85+"
-		"explainer": return "第 4 关 85+"
-		"meme_archivist": return "第 5 关 85+"
-		"wordsmith": return "收集 15 张卡片"
-		"streak3": return "连续 3 天写作"
-		"karma100": return "Karma 达到 100"
-		"explorer": return "5 个社区各 85+"
-		"polymath": return "3 个社区 80+"
-		"level5": return "达到 Lv.5"
-	return ""
+	return RpgSystem.badge_hint(id)
 
 # ============================================================ real threads screen (20,274 posts)
 func _build_real() -> void:
