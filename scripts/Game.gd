@@ -132,6 +132,21 @@ var settings_painterly_value_lbls: Dictionary = {}
 var settings_painterly_state_lbl: Label = null
 var settings_cur_lbl: Label = null
 
+# ---- R20 town atmosphere: tooltip v4 (old-paper card) + audio (UI sfx + rain ambience)
+var crpg_tooltip_title: Label = null
+var crpg_tooltip_sub: Label = null
+var crpg_tooltip_state: Label = null
+var crpg_tooltip_accent: ColorRect = null
+var sfx_players: Dictionary = {}
+var sfx_streams: Dictionary = {}
+var sfx_counts: Dictionary = {"click": 0, "notify": 0, "success": 0, "error": 0}
+var ambient_player: AudioStreamPlayer = null
+var ambient_stream: AudioStream = null
+var ambient_town: bool = false
+var audio_sfx_enabled: bool = true
+const SFX_VOLUME_DB := {"click": -15.0, "notify": -10.0, "success": -7.0, "error": -8.0}
+const AMBIENT_RAIN_PATH := "res://assets/audio/town_rain_loop.wav"
+
 # ---- R12 character panel (4 attributes / 6 skills / XP bar / reputation)
 var char_panel_open: bool = false
 var char_panel_root: Control = null
@@ -227,6 +242,7 @@ func _ready() -> void:
 	_build_ui()
 	_connect_crpg_world()
 	_apply_settings(false)
+	_setup_audio()
 	show_screen("launch")
 	_apply_cli_flags()
 	set_process(true)
@@ -836,6 +852,11 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	crpg_minimap = null
 	crpg_tooltip = null
 	crpg_tooltip_lbl = null
+	crpg_tooltip_icon = null
+	crpg_tooltip_title = null
+	crpg_tooltip_sub = null
+	crpg_tooltip_state = null
+	crpg_tooltip_accent = null
 	crpg_reward_banner = null
 	crpg_hover_id = ""
 	crpg_hover_kind = ""
@@ -922,6 +943,67 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	if current_screen == name and screen_host != null:
 		_v4_reskin(screen_host, "dark" if name == "adventure" else "paper")
 		_motion_screen_in()
+	_update_ambient_audio(name)
+
+# ============================================================ R20 audio (sfx + town rain ambience)
+func _setup_audio() -> void:
+	if sfx_players.is_empty():
+		for kind in ["click", "notify", "success", "error"]:
+			var path: String = "res://assets/audio/%s.wav" % kind
+			if not ResourceLoader.exists(path):
+				continue
+			var st = load(path)
+			if not (st is AudioStream):
+				continue
+			sfx_streams[kind] = st
+			var p := AudioStreamPlayer.new()
+			p.name = "Sfx_" + kind
+			p.stream = st
+			p.volume_db = float(SFX_VOLUME_DB.get(kind, -10.0))
+			add_child(p)
+			sfx_players[kind] = p
+	if ambient_stream == null and ResourceLoader.exists(AMBIENT_RAIN_PATH):
+		var a = load(AMBIENT_RAIN_PATH)
+		if a is AudioStream:
+			ambient_stream = a
+			if a is AudioStreamWAV:
+				var wav: AudioStreamWAV = a
+				wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				wav.loop_begin = 0
+				wav.loop_end = int(round(wav.get_length() * float(wav.mix_rate)))
+			ambient_player = AudioStreamPlayer.new()
+			ambient_player.name = "AmbientRain"
+			ambient_player.stream = a
+			ambient_player.volume_db = -19.0
+			add_child(ambient_player)
+
+## Play a short UI sound (click / notify / success / error). Counts are tracked even headless.
+func _play_sfx(kind: String, vol_db: float = -100.0, pitch: float = 1.0) -> void:
+	if not audio_sfx_enabled:
+		return
+	sfx_counts[kind] = int(sfx_counts.get(kind, 0)) + 1
+	if DisplayServer.get_name() == "headless":
+		return
+	var p: AudioStreamPlayer = sfx_players.get(kind)
+	if p == null:
+		return
+	p.volume_db = vol_db if vol_db > -90.0 else float(SFX_VOLUME_DB.get(kind, -10.0))
+	p.pitch_scale = pitch
+	if p.playing:
+		p.stop()
+	p.play()
+
+## Town rain ambience plays on adventure + campaign, stops everywhere else.
+func _update_ambient_audio(screen_name: String) -> void:
+	var want: bool = screen_name == "adventure" or screen_name == "campaign"
+	ambient_town = want
+	if ambient_player == null or DisplayServer.get_name() == "headless":
+		return
+	if want:
+		if not ambient_player.playing:
+			ambient_player.play()
+	elif ambient_player.playing:
+		ambient_player.stop()
 
 # ============================================================ shared bits
 func show_toast(text: String, seconds: float = 2.6) -> void:
@@ -2455,6 +2537,7 @@ func _crpg_bar_btn(text: String, primary: bool, cb: Callable) -> Button:
 	b.add_theme_font_size_override("font_size", 13)
 	b.custom_minimum_size = Vector2(86, 40)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func(): _play_sfx("click"))
 	b.pressed.connect(cb)
 	return b
 
@@ -2665,20 +2748,48 @@ func _build_adventure() -> void:
 	# KQFiligree._ready() forces IGNORE for decorative frames; the dialogue panel must swallow world clicks.
 	crpg_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
 
-	# ---------------- hover tooltip (follows the mouse)
-	crpg_tooltip = PanelContainer.new()
-	var tip_sb := KQUi.style_flat(Color(0.02, 0.03, 0.05, 0.95), 10, 11.0, 6.0, Color(1, 0.82, 0.52, 0.45), 1)
-	KQUi.shadow(tip_sb, Color(0, 0, 0, 0.42), 8, Vector2(0, 3))
-	crpg_tooltip.add_theme_stylebox_override("panel", tip_sb)
+	# ---------------- hover tooltip v4 (old-paper card: accent / title / state · detail · action) — R20
+	crpg_tooltip = KQUiV4.paper_panel("paper", 16.0, 10.0)
+	crpg_tooltip.name = "CrpgTooltipV4"
+	crpg_tooltip.set_meta("v4_skip_subtree", true)
 	crpg_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crpg_tooltip.visible = false
+	crpg_tooltip.custom_minimum_size = Vector2(316.0, 0.0)
 	root.add_child(crpg_tooltip)
-	var tip_h := KQUi.hbox(6)
-	crpg_tooltip.add_child(tip_h)
-	crpg_tooltip_icon = KQUi.label("◆", 11, Color("#ffd15a"), false)
+	var tip_v := KQUi.vbox(2)
+	tip_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crpg_tooltip.add_child(tip_v)
+	var tip_h := KQUi.hbox(7)
+	tip_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_v.add_child(tip_h)
+	crpg_tooltip_accent = ColorRect.new()
+	crpg_tooltip_accent.custom_minimum_size = Vector2(4.0, 18.0)
+	crpg_tooltip_accent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crpg_tooltip_accent.color = KQUiV4.C_OCHRE_DARK
+	crpg_tooltip_accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_h.add_child(crpg_tooltip_accent)
+	crpg_tooltip_icon = KQUi.label("◆", 12.5, KQUiV4.C_OCHRE_DARK, false, true)
+	crpg_tooltip_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tip_h.add_child(crpg_tooltip_icon)
-	crpg_tooltip_lbl = KQUi.label("", 12.5, Color("#f6e7d0"), false, true)
-	tip_h.add_child(crpg_tooltip_lbl)
+	crpg_tooltip_title = KQUi.label("", 14.0, KQUiV4.C_INK, false, true)
+	crpg_tooltip_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	crpg_tooltip_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tip_h.add_child(crpg_tooltip_title)
+	crpg_tooltip_state = KQUi.label("", 10.5, KQUiV4.C_OCHRE_DARK, false, true)
+	crpg_tooltip_state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crpg_tooltip_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tip_h.add_child(crpg_tooltip_state)
+	crpg_tooltip_sub = KQUi.label("", 11.5, KQUiV4.C_INK_SOFT, false, false)
+	crpg_tooltip_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tip_v.add_child(crpg_tooltip_sub)
+	var tip_div := ColorRect.new()
+	tip_div.custom_minimum_size = Vector2(0.0, 1.0)
+	tip_div.color = Color(0.10, 0.09, 0.08, 0.22)
+	tip_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_v.add_child(tip_div)
+	crpg_tooltip_lbl = KQUi.label("", 12.0, KQUiV4.C_INK, false, true)
+	crpg_tooltip_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tip_v.add_child(crpg_tooltip_lbl)
 
 	# ---------------- reward banner (top center, transient)
 	crpg_reward_banner = KQFiligree.new()
@@ -3022,6 +3133,7 @@ func _crpg_add_choice(parent: VBoxContainer, text: String, primary: bool, cb: Ca
 	b.custom_minimum_size = Vector2(0, 34)
 	b.add_theme_font_size_override("font_size", 13)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(func(): _play_sfx("click"))
 	b.pressed.connect(cb)
 	parent.add_child(b)
 
@@ -3197,6 +3309,7 @@ func _crpg_open_dialogue(npc_id: String, fresh: bool = true) -> void:
 	if crpg_world != null:
 		crpg_world.stop()
 	_crpg_hide_tooltip()
+	_play_sfx("notify")
 	if fresh:
 		crpg_dialog_extra = ""
 		crpg_flavor_idx = 0
@@ -3226,6 +3339,7 @@ func _crpg_open_dialogue(npc_id: String, fresh: bool = true) -> void:
 		tw.tween_property(crpg_dialog, "modulate:a", 1.0, 0.16)
 
 func _crpg_close_dialogue() -> void:
+	_play_sfx("click")
 	crpg_dialog_open = false
 	crpg_dialog_npc = ""
 	crpg_dialog_extra = ""
@@ -3256,6 +3370,7 @@ func _crpg_claim_quest(idx: int) -> void:
 	# R16: claim = 结案结算 → +25 RPG XP (quest_xp) + 10 社区声望 + level-up pipeline
 	# R18: XP value now read from rpg_rules.xp_rules.sources.case_closed (fallback crpg quest_xp)
 	var claim_rpg_xp: int = RpgSystem.case_closed_xp_value(rules_c, int(rw.get("quest_xp", 25)))
+	_play_sfx("success")
 	_crpg_apply_rewards(int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25)), title, detail, true, true, claim_rpg_xp, str(st.get("id", "")), "case_closed", rep_gain, str(st.get("id", "")))
 
 func _crpg_hide_tooltip() -> void:
@@ -3284,6 +3399,26 @@ func _on_crpg_hover_cleared() -> void:
 	if crpg_tooltip != null:
 		crpg_tooltip.visible = false
 
+func _crpg_hotspot_stage_short(clue: Dictionary) -> String:
+	var sid: String = str(clue.get("stage", ""))
+	for cst in DataStore.campaign():
+		if str(cst.get("id", "")) == sid:
+			return str(cst.get("short", cst.get("name", sid)))
+	return sid
+
+
+func _crpg_tooltip_apply(state_text: String, state_col: Color, sub_text: String, accent: Color, icon_col: Color) -> void:
+	if crpg_tooltip_state != null:
+		crpg_tooltip_state.text = state_text
+		crpg_tooltip_state.add_theme_color_override("font_color", state_col)
+	if crpg_tooltip_sub != null:
+		crpg_tooltip_sub.text = sub_text
+	if crpg_tooltip_accent != null:
+		crpg_tooltip_accent.color = accent
+	if crpg_tooltip_icon != null:
+		crpg_tooltip_icon.add_theme_color_override("font_color", icon_col)
+
+
 func _on_crpg_hover_changed(id: String, screen_pos: Vector2, kind: String) -> void:
 	if current_screen != "adventure" or crpg_dialog_open:
 		return
@@ -3291,12 +3426,45 @@ func _on_crpg_hover_changed(id: String, screen_pos: Vector2, kind: String) -> vo
 	crpg_hover_kind = kind
 	if crpg_tooltip == null or crpg_tooltip_lbl == null:
 		return
+	var ink_soft: Color = KQUiV4.C_INK_SOFT
 	if kind == "npc":
 		var npc: Dictionary = DataStore.crpg_npc(id)
 		if npc.is_empty():
 			return
+		var ncol := Color(str(npc.get("color", "#ffc857")))
+		var nidx: int = _crpg_stage_idx_for_npc(id)
+		var nstate: String = _crpg_stage_state(nidx) if nidx >= 0 else "available"
+		var st_short: String = ""
+		var unlock_at: int = 0
+		if nidx >= 0 and nidx < DataStore.campaign().size():
+			var cst: Dictionary = DataStore.campaign()[nidx]
+			st_short = str(cst.get("short", cst.get("name", "")))
+			unlock_at = int(cst.get("unlockAt", 0))
+		var nsub: String = ""
+		var nbadge: String = "可交谈"
+		var nbcol: Color = KQUiV4.C_OCHRE_DARK
+		match nstate:
+			"locked":
+				nbadge = "未解锁"
+				nbcol = ink_soft
+				nsub = "「%s」门 · Karma ≥ %d 解锁（当前 %d）" % [st_short, unlock_at, int(save.get("karma", 0))]
+			"available":
+				nsub = "「%s」门守望者 · 尚未结识 · 三问三线索" % st_short
+			"active":
+				nbadge = "进行中"
+				nbcol = Color("#3f5f7a")
+				nsub = "「%s」门守望者 · 已结识 · 继续追问或检定" % st_short
+			"ready":
+				nbadge = "可领奖"
+				nbcol = Color("#8a5f14")
+				nsub = "「%s」门 · 四题已掌握 · 可领取结案奖励" % st_short
+			"claimed":
+				nbadge = "已完成"
+				nbcol = Color("#2f6e58")
+				nsub = "「%s」门 · 委托已结案 · 奖励已领取" % st_short
 		crpg_tooltip_icon.text = "◆"
-		crpg_tooltip_icon.add_theme_color_override("font_color", Color(str(npc.get("color", "#ffc857"))))
+		crpg_tooltip_title.text = "%s · %s" % [str(npc.get("full_name", "")), str(npc.get("title", ""))]
+		_crpg_tooltip_apply(nbadge, nbcol, nsub, ncol, ncol)
 		crpg_tooltip_lbl.text = "左键交谈 · %s（%s）" % [str(npc.get("full_name", "")), str(npc.get("title", ""))]
 	elif kind == "hotspot":
 		var clue: Dictionary = DataStore.rpg_clue(id)
@@ -3308,29 +3476,40 @@ func _on_crpg_hover_changed(id: String, screen_pos: Vector2, kind: String) -> vo
 		var sk_name: String = str(rules.get("skills", {}).get(str(chk.get("skill", "")), {}).get("name", "检定"))
 		var df_lbl: String = str(rules.get("difficulty_labels", {}).get(str(chk.get("difficulty", "")), ""))
 		var df_val: int = int(rules.get("difficulties", {}).get(str(chk.get("difficulty", "")), 8))
-		var verb: String = "读帖" if str(clue.get("kind", "")) == "thread" else "调查"
-		crpg_tooltip_icon.text = "❖" if str(clue.get("kind", "")) == "thread" else "✦"
-		crpg_tooltip_icon.add_theme_color_override("font_color", KQUi.C_GOLD)
+		var is_thread: bool = str(clue.get("kind", "")) == "thread"
+		var verb: String = "读帖" if is_thread else "调查"
+		var clue_title: String = str(clue.get("title", ""))
+		var stage_short: String = _crpg_hotspot_stage_short(clue)
+		var kind_txt: String = "读帖架" if is_thread else "现场调查"
+		var red_txt: String = "红检定 · 一案一次" if str(chk.get("type", "white")) == "red" else "白检定 · 失败可重试"
+		crpg_tooltip_icon.text = "❖" if is_thread else "✦"
+		crpg_tooltip_title.text = clue_title
 		match st_h:
 			"found", "resolved":
-				crpg_tooltip_icon.add_theme_color_override("font_color", Color("#5fe0a5"))
-				crpg_tooltip_lbl.text = "已收录线索 · %s" % str(clue.get("title", ""))
+				_crpg_tooltip_apply("已收录", Color("#2f6e58"), "「%s」门 · %s · 已收入档案室线索笔记" % [stage_short, kind_txt], Color("#42d9a5"), Color("#2f6e58"))
+				crpg_tooltip_lbl.text = "已收录线索 · %s" % clue_title
 			"failed":
-				crpg_tooltip_icon.add_theme_color_override("font_color", Color("#e0704a"))
-				crpg_tooltip_lbl.text = "%s重试 · %s（白检定 · %s %d）" % [verb, str(clue.get("title", "")), sk_name, df_val]
+				_crpg_tooltip_apply("可重试", KQUiV4.C_RUST, "「%s」门 · %s · %s %d（%s）" % [stage_short, kind_txt, sk_name, df_val, red_txt], KQUiV4.C_RUST, Color("#9e3b2f"))
+				crpg_tooltip_lbl.text = "%s重试 · %s（白检定 · %s %d）" % [verb, clue_title, sk_name, df_val]
 			"locked":
-				crpg_tooltip_icon.add_theme_color_override("font_color", Color("#8a93a6"))
-				crpg_tooltip_lbl.text = "未解锁或已错过 · %s" % str(clue.get("title", ""))
+				_crpg_tooltip_apply("未解锁", ink_soft, "「%s」门 · %s · 尚未满足解锁条件" % [stage_short, kind_txt], Color("#8a8f98"), Color("#6f5c47"))
+				crpg_tooltip_lbl.text = "未解锁或已错过 · %s" % clue_title
 			_:
-				crpg_tooltip_lbl.text = "左键%s · %s（%s · %s %d · %s）" % [verb, str(clue.get("title", "")), sk_name, df_lbl, df_val, "红" if str(chk.get("type", "white")) == "red" else "白"]
+				_crpg_tooltip_apply("可" + verb, KQUiV4.C_OCHRE_DARK, "「%s」门 · %s · %s %d · %s（%s）" % [stage_short, kind_txt, sk_name, df_val, df_lbl, red_txt], KQUiV4.C_OCHRE_DARK, KQUiV4.C_OCHRE_DARK)
+				crpg_tooltip_lbl.text = "左键%s · %s（%s · %s %d · %s）" % [verb, clue_title, sk_name, df_lbl, df_val, "红" if str(chk.get("type", "white")) == "red" else "白"]
 	else:
 		var nm: String = ""
+		var note: String = ""
 		for pk in DataStore.crpg_world().get("pickups", []):
 			if str(pk.get("id", "")) == id:
 				nm = str(pk.get("name", ""))
+				note = str(pk.get("note", ""))
 				break
 		crpg_tooltip_icon.text = "✦"
-		crpg_tooltip_icon.add_theme_color_override("font_color", KQUi.C_GOLD)
+		crpg_tooltip_title.text = nm if nm != "" else "遗失的书页"
+		if note.length() > 40:
+			note = note.substr(0, 40) + "…"
+		_crpg_tooltip_apply("遗失书页", KQUiV4.C_OCHRE_DARK, note if note != "" else "散落在五门镇的旧纸残页，拾取可换 Karma 与墨币。", KQUiV4.C_OCHRE, KQUiV4.C_OCHRE_DARK)
 		crpg_tooltip_lbl.text = "左键拾取 · %s（+2 Karma · +3 墨币）" % nm
 	crpg_tooltip.visible = true
 	crpg_tooltip.reset_size()
@@ -3341,6 +3520,7 @@ func _on_crpg_npc_interact(npc_id: String) -> void:
 	_crpg_open_dialogue(npc_id)
 
 func _on_crpg_ground_clicked(_pos: Vector3) -> void:
+	_play_sfx("click", -18.0)
 	if crpg_dialog_open:
 		_crpg_close_dialogue()
 	_crpg_hide_tooltip()
@@ -3361,6 +3541,7 @@ func _on_crpg_pickup(pid: String) -> void:
 		return
 	pages[pid] = true
 	c["pages"] = pages
+	_play_sfx("notify")
 	if crpg_world != null:
 		crpg_world.mark_pickup_taken(pid)
 		crpg_world.stop()
@@ -6724,9 +6905,11 @@ func _crpg_roll_check(animate: bool = true, forced_dice: Array = []) -> Dictiona
 	if bool(res.get("blocked", false)):
 		crpg_check_result = res
 		crpg_check_phase = "rolled"
+		_play_sfx("error")
 		_crpg_render_check_modal()
 		return res
 	crpg_check_result = res
+	_play_sfx("success" if bool(res.get("success", false)) else "error")
 	var disc: Dictionary = {}
 	if bool(res.get("success", false)):
 		disc = RpgSystem.discover_clue(save, crpg_check_clue_id, rules, ds.rpg_content)

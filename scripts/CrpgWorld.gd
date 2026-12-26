@@ -204,6 +204,32 @@ func _apply_hotspot_state(id: String, state: String) -> void:
 		lt.light_color = col
 		lt.light_energy = 0.85 if state == "available" or state == "failed" else (0.55 if state == "found" or state == "resolved" else 0.18)
 
+func _npc_state_caption(state: String) -> String:
+	match state:
+		"locked":
+			return "未解锁"
+		"active":
+			return "进行中"
+		"ready":
+			return "可领奖"
+		"claimed":
+			return "已完成"
+	return "可交谈"
+
+
+func _npc_state_caption_color(state: String) -> Color:
+	match state:
+		"locked":
+			return Color("#9aa5b2")
+		"active":
+			return Color("#cfe0ff")
+		"ready":
+			return Color("#ffe4a3")
+		"claimed":
+			return Color("#bfe6cf")
+	return Color("#ffd9a0")
+
+
 func _apply_npc_state(id: String, state: String) -> void:
 	if not npc_nodes.has(id):
 		return
@@ -216,6 +242,15 @@ func _apply_npc_state(id: String, state: String) -> void:
 	var gl_mat: StandardMaterial3D = rec.get("marker_glyph_mat")
 	var badge: MeshInstance3D = rec.get("marker_badge")
 	var badge_mat: StandardMaterial3D = rec.get("marker_badge_mat")
+	var halo: MeshInstance3D = rec.get("marker_halo")
+	var halo_mat: StandardMaterial3D = rec.get("marker_halo_mat")
+	var label3d: Label3D = rec.get("label")
+	if label3d != null:
+		label3d.modulate = Color(1.0, 0.95, 0.86, 1.0)
+	var st_lbl: Label = rec.get("ui_state_lbl")
+	if st_lbl != null:
+		st_lbl.text = _npc_state_caption(state)
+		st_lbl.add_theme_color_override("font_color", _npc_state_caption_color(state))
 	var gl_col := GOLD
 	var badge_col := Color("#141b18")
 	match state:
@@ -288,6 +323,26 @@ func _apply_npc_state(id: String, state: String) -> void:
 		badge.visible = state != "locked"
 	if badge_mat != null:
 		badge_mat.albedo_color = badge_col
+	if halo != null and halo_mat != null:
+		halo.visible = state != "locked"
+		var hc: Color = n_col.lerp(GOLD, 0.5)
+		var he: float = 1.5
+		match state:
+			"available":
+				hc = n_col.lerp(GOLD, 0.55)
+				he = 1.6
+			"active":
+				hc = BLUE
+				he = 1.5
+			"ready":
+				hc = GOLD
+				he = 2.4
+			"claimed":
+				hc = GREEN
+				he = 0.9
+		halo_mat.albedo_color = Color(hc.r * 0.45, hc.g * 0.45, hc.b * 0.45, 1.0)
+		halo_mat.emission = hc
+		halo_mat.emission_energy_multiplier = he
 
 # ============================================================ public controls
 func move_to_world(p: Vector2) -> void:
@@ -863,6 +918,12 @@ func _process_npcs(delta: float) -> void:
 				marker.scale = Vector3.ONE
 			elif st == "claimed":
 				marker.scale = Vector3(0.72, 0.72, 0.72)
+		var halo: MeshInstance3D = rec.get("marker_halo")
+		if halo != null and halo.visible:
+			halo.position.y = float(rec.get("marker_base_y", 3.24)) + sin(_t * 2.3 + phase) * 0.08
+			halo.rotation.y += delta * (1.9 if st == "ready" else 1.15)
+			var hsc: float = 1.0 + (0.10 if st == "ready" else 0.03) * sin(_t * (4.5 if st == "ready" else 2.2) + phase)
+			halo.scale = Vector3(hsc, 1.0, hsc)
 		if st == "ready":
 			var rm: StandardMaterial3D = rec["ring_mat"]
 			rm.emission_energy_multiplier = 2.4 + 0.9 * sin(_t * 4.0 + phase)
@@ -1011,7 +1072,10 @@ func _process_ui_labels() -> void:
 		if sb != null:
 			sb.bg_color = bg_col
 			sb.border_color = border_col
-		var psz: Vector2 = ul.get_minimum_size() + pad
+		var st_lbl: Label = rec.get("ui_state_lbl")
+		var st_min: Vector2 = st_lbl.get_minimum_size() if st_lbl != null else Vector2.ZERO
+		var ul_min: Vector2 = ul.get_minimum_size()
+		var psz: Vector2 = Vector2(maxf(ul_min.x, st_min.x), ul_min.y + st_min.y) + pad
 		plate.size = psz
 		plate.position = Vector2(sp.x - psz.x * 0.5, sp.y - psz.y)
 		plate.visible = true
@@ -1282,13 +1346,30 @@ func _build_one_npc(n: Dictionary, idx: int) -> void:
 	sb.content_margin_top = 2.0
 	sb.content_margin_bottom = 2.0
 	plate.add_theme_stylebox_override("panel", sb)
+	var col_box := VBoxContainer.new()
+	col_box.name = "PlateCol"
+	col_box.add_theme_constant_override("separation", -1)
+	col_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	plate.add_child(col_box)
 	var ul := Label.new()
 	ul.text = lbl.text
+	ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ul.add_theme_font_override("font", KQUi.font_bold())
 	ul.add_theme_font_size_override("font_size", 12)
 	ul.add_theme_color_override("font_color", Color("#f6ecd4"))
 	ul.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.add_child(ul)
+	col_box.add_child(ul)
+	# R20: state caption under the name — crisp 2D pill text above the painterly filter.
+	var st_lbl := Label.new()
+	st_lbl.name = "StateCaption"
+	st_lbl.text = "可交谈"
+	st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	st_lbl.add_theme_font_override("font", KQUi.font_bold())
+	st_lbl.add_theme_font_size_override("font_size", 9)
+	st_lbl.add_theme_color_override("font_color", Color("#ffd9a0"))
+	st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col_box.add_child(st_lbl)
 	nameplate_root.add_child(plate)
 	plate.visible = false
 
@@ -1303,6 +1384,22 @@ func _build_one_npc(n: Dictionary, idx: int) -> void:
 	mk_pivot.position = Vector3(0.0, label_y + 2.05, 0.0)
 	root.add_child(mk_pivot)
 	mk_pivot.add_child(mk)
+	# R20: rotating halo ring around the medallion — colour & energy follow the NPC state.
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.resource_name = "npc_halo_" + id
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_mat.albedo_color = Color(col.r * 0.45, col.g * 0.45, col.b * 0.45, 1.0)
+	halo_mat.emission_enabled = true
+	halo_mat.emission = col.lerp(GOLD, 0.5)
+	halo_mat.emission_energy_multiplier = 1.6
+	halo_mat.no_depth_test = true
+	halo_mat.render_priority = 10
+	var halo := _torus(0.56, 0.62, halo_mat, Vector3.ZERO)
+	halo.name = "MarkerHalo"
+	halo.rotation = Vector3(0.42, 0.0, 0.0)
+	halo.position = Vector3(0.0, label_y + 2.05, 0.0)
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(halo)
 	# Exclamation mark built from meshes (Label3D ASCII "!" is dropped by the system font / painterly pass).
 	# Dark diamond medallion + emissive gold bar & dot reads clearly above the town roofs.
 	var glyph_mat := StandardMaterial3D.new()
@@ -1366,9 +1463,12 @@ func _build_one_npc(n: Dictionary, idx: int) -> void:
 		"marker_glyph_mat": glyph_mat,
 		"marker_badge": badge,
 		"marker_badge_mat": badge_mat,
+		"marker_halo": halo,
+		"marker_halo_mat": halo_mat,
 		"marker_mat": marker_mat,
 		"ui_plate": plate,
 		"ui_label": ul,
+		"ui_state_lbl": st_lbl,
 		"ui_style": sb,
 		"label_world_y": label_y + 0.08,
 		"ring_mat": ring_mat,

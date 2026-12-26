@@ -281,6 +281,9 @@ func _initialize() -> void:
 	# ---- R19: motion/transitions + painterly filter controls + settings sliders linked to quality tier
 	await _run_r19_tests(game, ds)
 
+	# ---- R20: town atmosphere (rain/mist/flicker/wet) + NPC marker v4 + hover tooltip v4 + audio
+	await _run_r20_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -3015,3 +3018,248 @@ func _run_r19_tests(game: Node, ds: Node) -> void:
 		DirAccess.remove_absolute(tmp_abs)
 	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp_abs), "r19 state restored (adventure, no overlay, temp save removed)")
 	print("[smoke] ---- R19 done ----")
+
+func _run_r20_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R20 town atmosphere + NPC markers v4 + tooltip v4 + audio ----")
+	var keep_save: Dictionary = game.save
+	var keep_path: String = game.save_path
+	var tmp_path: String = "res://.cache/smoke_r20_save.json"
+	var tmp_abs: String = ProjectSettings.globalize_path(tmp_path)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.cache"))
+	game.save = game._default_save()
+	game.save_path = tmp_path
+	game.write_save()
+	game._apply_settings(true)
+	game.show_screen("adventure", {"fresh": true})
+	game._crpg_sync_world_state()
+	await _step()
+	var s3d = game.scene3d
+	var info: Dictionary = s3d.town_atmosphere_info()
+
+	# ---- 1) Scene3D town atmosphere construction
+	_check(bool(info.get("rain", false)) and s3d.particles_town_rain != null and int(info.get("rain_amount", 0)) >= 300 and float(info.get("rain_lifetime", 0.0)) >= 1.0, "r20 town rain GPUParticles3D built (amount=%d lifetime=%.2f)" % [int(info.get("rain_amount", 0)), float(info.get("rain_lifetime", 0.0))])
+	_check(absf(float(info.get("rain_lean_deg", 0.0)) - 12.0) < 1.2, "r20 rain streaks lean ~12° toward +X (got %.2f°)" % float(info.get("rain_lean_deg", 0.0)))
+	var rain_pm: ParticleProcessMaterial = s3d.particles_town_rain.process_material
+	_check(rain_pm != null and rain_pm.emission_shape == ParticleProcessMaterial.EMISSION_SHAPE_BOX and s3d.particles_town_rain.draw_pass_1 is BoxMesh and s3d.particles_town_rain.preprocess >= 1.0, "r20 rain uses BOX emitter + thin BoxMesh streak + preprocess")
+	_check(int(info.get("mist", 0)) >= 5 and int(info.get("mist_visible", 0)) == int(info.get("mist", 0)), "r20 drifting mist patches built and visible in adventure (%d/%d)" % [int(info.get("mist_visible", 0)), int(info.get("mist", 0))])
+	_check(int(info.get("puddles", 0)) >= 8 and int(info.get("lamp_streaks", 0)) == 6, "r20 wet ground: %d puddles + 6 warm lamp reflections" % int(info.get("puddles", 0)))
+	_check(int(info.get("wet_mats", 0)) >= 4, "r20 wet cobble / plaza / water materials retuned (%d mats)" % int(info.get("wet_mats", 0)))
+	var cobble_ok: bool = true
+	var water_ok: bool = false
+	var cobble_n: int = 0
+	for m_v in s3d._town_wet_mats:
+		var bm: BaseMaterial3D = m_v
+		if bm.resource_name == "tw_water":
+			water_ok = bm.roughness <= 0.12 and bm.metallic >= 0.2 and bm.metallic_specular >= 0.8
+		else:
+			cobble_n += 1
+			if bm.roughness > 0.35 or bm.metallic < 0.05:
+				cobble_ok = false
+	_check(cobble_ok and water_ok and cobble_n >= 3, "r20 cobble roughness ≤0.35 + metallic + water mirror-gloss (cobbles=%d water_ok=%s)" % [cobble_n, str(water_ok)])
+	var streak_mat_ok: bool = false
+	if s3d._town_lamp_streaks.size() > 0:
+		var sm: MeshInstance3D = s3d._town_lamp_streaks[0]
+		var smat: StandardMaterial3D = (sm.mesh as QuadMesh).material as StandardMaterial3D
+		streak_mat_ok = smat != null and smat.blend_mode == BaseMaterial3D.BLEND_MODE_ADD and smat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and smat.albedo_texture != null
+	_check(streak_mat_ok, "r20 lamp reflection streaks use ADD unshaded gradient quads")
+
+	# ---- 2) high-quality state: rain emitting, fog breathing
+	_check(bool(info.get("rain_emitting", false)) and s3d._q_particles and s3d.particles_town_rain.visible, "r20 high quality: rain particles emitting + visible")
+	var fog_now: float = float(info.get("fog_density", 0.0))
+	var fog_base: float = float(info.get("fog_base", 0.0))
+	_check(fog_base >= 0.006 and fog_now >= fog_base * 0.90 and fog_now <= fog_base * 1.10 and float(info.get("fog_energy", 0.0)) >= 0.58 and fog_now > 0.0050, "r20 town fog richer & breathing (density %.5f base %.5f energy %.3f)" % [fog_now, fog_base, float(info.get("fog_energy", 0.0))])
+
+	# ---- 3) gas-lamp flicker deterministic range
+	var fmin: float = 99.0
+	var fmax: float = -99.0
+	var fbad: int = 0
+	for k in range(0, 90):
+		for ii in range(6):
+			var fv: float = s3d.town_lamp_flicker(float(k) * 0.37 + 0.11, ii)
+			fmin = minf(fmin, fv)
+			fmax = maxf(fmax, fv)
+			if fv < 0.65 or fv > 1.25:
+				fbad += 1
+	_check(fbad == 0 and fmin < 0.86 and fmax > 1.08, "r20 gas-lamp flicker stays in 0.65–1.25 with slow dips/flares (min %.3f max %.3f bad=%d)" % [fmin, fmax, fbad])
+	_check(s3d.town_lamp_flicker(2.345, 2) == s3d.town_lamp_flicker(2.345, 2), "r20 lamp flicker is deterministic")
+	await create_timer(0.12).timeout
+	var lamp0: OmniLight3D = s3d._town_lights[0]
+	var exp_e: float = float(lamp0.get_meta("base_energy", 1.0)) * s3d.town_lamp_flicker(s3d._atmo_t, 0)
+	_check(absf(lamp0.light_energy - exp_e) < 0.02 and s3d._atmo_t > 0.05, "r20 lamp energy driven by R20 flicker (energy %.3f expected %.3f at t=%.2f)" % [lamp0.light_energy, exp_e, s3d._atmo_t])
+
+	# ---- 4) low quality turns particles (rain + mist) off; medium restores
+	game.save.settings.quality = "low"
+	game._apply_settings(true)
+	await _step()
+	await _step()
+	var info_low: Dictionary = s3d.town_atmosphere_info()
+	_check(not bool(info_low.get("rain_emitting", true)) and not s3d.particles_town_rain.emitting and not s3d.particles_town_rain.visible and int(info_low.get("mist_visible", 1)) == 0 and not s3d._q_particles, "r20 low quality turns rain + mist particles off (mist_visible=%d)" % int(info_low.get("mist_visible", -1)))
+	_check(float(info_low.get("fog_base", 0.0)) >= 0.006 and s3d._town_puddles.size() >= 8, "r20 low quality keeps fog / puddles / reflections (no particles only)")
+	game.save.settings.quality = "medium"
+	game._apply_settings(true)
+	await _step()
+	await _step()
+	var info_med: Dictionary = s3d.town_atmosphere_info()
+	_check(bool(info_med.get("rain_emitting", false)) and int(info_med.get("mist_visible", 0)) == int(info_med.get("mist", -1)) and s3d._q_particles, "r20 medium quality restores rain + mist")
+	game.save.settings.quality = "high"
+	game._apply_settings(true)
+	await _step()
+	await _step()
+
+	# ---- 5) CrpgWorld: NPC state captions + halo rings (markers v4)
+	var w = game.crpg_world
+	_check(w != null and w.npc_nodes.size() == 5, "r20 crpg world has 5 NPC marker records")
+	var pure_ok: bool = w._npc_state_caption("locked") == "未解锁" and w._npc_state_caption("available") == "可交谈" and w._npc_state_caption("active") == "进行中" and w._npc_state_caption("ready") == "可领奖" and w._npc_state_caption("claimed") == "已完成"
+	_check(pure_ok, "r20 NPC state captions map locked/available/active/ready/claimed")
+	var ids: Array = w.npc_nodes.keys()
+	var test_states: Array = ["available", "ready", "active", "claimed", "locked"]
+	var smap: Dictionary = {}
+	for i in range(ids.size()):
+		smap[str(ids[i])] = str(test_states[i % test_states.size()])
+	w.set_npc_states(smap)
+	var cap_ok: bool = true
+	var halo_ok: bool = true
+	var halo_col_ok: bool = true
+	for i in range(ids.size()):
+		var rec: Dictionary = w.npc_nodes[ids[i]]
+		var st: String = str(smap[str(ids[i])])
+		var cap: Label = rec.get("ui_state_lbl")
+		var halo: MeshInstance3D = rec.get("marker_halo")
+		var hmat: StandardMaterial3D = rec.get("marker_halo_mat")
+		var plate: PanelContainer = rec.get("ui_plate")
+		if cap == null or cap.text != w._npc_state_caption(st):
+			cap_ok = false
+		if cap != null and cap.get_parent() != plate.find_child("PlateCol", true, false):
+			cap_ok = false
+		if halo == null or hmat == null or halo.visible != (st != "locked"):
+			halo_ok = false
+		if st == "ready" and halo != null:
+			if hmat.emission_energy_multiplier < 2.0 or hmat.emission.r < 0.6 or hmat.emission.g < 0.5:
+				halo_col_ok = false
+		if st == "claimed" and halo != null and hmat.emission_energy_multiplier > 1.2:
+			halo_col_ok = false
+	_check(cap_ok, "r20 every NPC plate shows a 2-line name + state caption (v4)")
+	_check(halo_ok, "r20 every NPC has a halo ring, hidden for locked / visible otherwise")
+	_check(halo_col_ok, "r20 halo colour/energy follows state (ready gold 2.4 / claimed green ≤0.9)")
+	var hi: int = 1
+	var h0: float = float((w.npc_nodes[ids[hi]].marker_halo as MeshInstance3D).rotation.y)
+	w._process_npcs(0.1)
+	var h1: float = float((w.npc_nodes[ids[hi]].marker_halo as MeshInstance3D).rotation.y)
+	_check(h1 > h0, "r20 halo ring spins in _process_npcs (%.2f→%.2f)" % [h0, h1])
+	# restore real states from the (fresh) save
+	w.set_npc_states({})
+	game._crpg_sync_world_state()
+
+	# ---- 6) hover tooltip v4 (old-paper card: title / state / detail / action)
+	var npcs: Array = ds.crpg_npcs()
+	var npc0: Dictionary = npcs[0]
+	game._on_crpg_hover_changed(str(npc0.get("id", "")), Vector2(700, 420), "npc")
+	_check(game.crpg_tooltip != null and game.crpg_tooltip.visible and game.crpg_tooltip is KQPaperPanel and (game.crpg_tooltip as KQPaperPanel).variant == "paper", "r20 tooltip v4 is an old-paper KQPaperPanel")
+	_check(game.crpg_tooltip_title != null and game.crpg_tooltip_title.text.contains(str(npc0.get("full_name", ""))) and game.crpg_tooltip_state != null and game.crpg_tooltip_state.text == "可交谈" and game.crpg_tooltip_sub != null and game.crpg_tooltip_sub.text.contains("尚未结识") and game.crpg_tooltip_lbl.text.begins_with("左键交谈"), "r20 NPC tooltip: title=%s / state=%s / sub=%s / action begins 左键交谈" % [game.crpg_tooltip_title.text, game.crpg_tooltip_state.text, game.crpg_tooltip_sub.text])
+	var tr: Rect2 = game.crpg_tooltip.get_global_rect()
+	_check(tr.size.x >= 316.0 and tr.size.x <= 760.0 and tr.size.y >= 64.0 and tr.size.y <= 130.0 and tr.position.x >= 7.0 and tr.position.y >= 69.0 and tr.end.x <= 1433.0 and tr.end.y <= 853.0, "r20 NPC tooltip card sized %.0fx%.0f and clamped inside 1440x860 (rect=%s)" % [tr.size.x, tr.size.y, str(tr)])
+	var locked_id: String = ""
+	var locked_stage: int = -1
+	for n in npcs:
+		var si: int = game._crpg_stage_idx_for_npc(str(n.get("id", "")))
+		if si >= 0 and game._crpg_stage_state(si) == "locked":
+			locked_id = str(n.get("id", ""))
+			locked_stage = si
+			break
+	_check(locked_id != "", "r20 fresh save exposes a locked gate NPC (stage %d)" % locked_stage)
+	if locked_id != "":
+		var unlock_txt: String = str(int(ds.campaign()[locked_stage].get("unlockAt", 0)))
+		game._on_crpg_hover_changed(locked_id, Vector2(700, 420), "npc")
+		_check(game.crpg_tooltip_state.text == "未解锁" and game.crpg_tooltip_sub.text.contains("Karma ≥ " + unlock_txt) and game.crpg_tooltip_sub.text.contains("当前 0"), "r20 locked NPC tooltip: state 未解锁 + Karma ≥ %s hint (sub=%s)" % [unlock_txt, game.crpg_tooltip_sub.text])
+	# hotspot tooltips: first available spot + thread clue
+	var spot_clue: Dictionary = {}
+	var thread_clue: Dictionary = {}
+	for c in ds.rpg_clues():
+		if game._crpg_hotspot_state_for(c) != "available":
+			continue
+		if str(c.get("kind", "")) == "thread" and thread_clue.is_empty():
+			thread_clue = c
+		elif str(c.get("kind", "")) != "thread" and spot_clue.is_empty():
+			spot_clue = c
+	_check(not spot_clue.is_empty() and not thread_clue.is_empty(), "r20 fresh save has an available spot clue and a thread clue")
+	if not spot_clue.is_empty():
+		game._on_crpg_hover_changed(str(spot_clue.get("id", "")), Vector2(560, 430), "hotspot")
+		_check(game.crpg_tooltip_title.text == str(spot_clue.get("title", "")) and game.crpg_tooltip_state.text == "可调查" and game.crpg_tooltip_sub.text.contains("现场调查") and game.crpg_tooltip_sub.text.contains("检定") and game.crpg_tooltip_lbl.text.begins_with("左键调查"), "r20 spot tooltip: title %s / 可调查 / 现场调查 / 检定 / 左键调查" % str(spot_clue.get("title", "")))
+		var tr2: Rect2 = game.crpg_tooltip.get_global_rect()
+		_check(tr2.end.x <= 1433.0 and tr2.end.y <= 853.0 and tr2.position.x >= 7.0 and tr2.position.y >= 69.0, "r20 spot tooltip clamped in viewport (rect=%s)" % str(tr2))
+	if not thread_clue.is_empty():
+		game._on_crpg_hover_changed(str(thread_clue.get("id", "")), Vector2(560, 430), "hotspot")
+		_check(game.crpg_tooltip_title.text == str(thread_clue.get("title", "")) and game.crpg_tooltip_state.text == "可读帖" and game.crpg_tooltip_sub.text.contains("读帖架") and game.crpg_tooltip_lbl.text.begins_with("左键读帖"), "r20 thread tooltip: title %s / 可读帖 / 读帖架 / 左键读帖" % str(thread_clue.get("title", "")))
+	# pickup tooltip
+	var pk0: Dictionary = ds.crpg_world().get("pickups", [])[0]
+	game._on_crpg_hover_changed(str(pk0.get("id", "")), Vector2(560, 430), "pickup")
+	var pk_note: String = str(pk0.get("note", ""))
+	if pk_note.length() > 40:
+		pk_note = pk_note.substr(0, 40) + "…"
+	var pk_sub_ok: bool = game.crpg_tooltip_sub.text != "" and (game.crpg_tooltip_sub.text == pk_note if pk_note != "" else true)
+	_check(game.crpg_tooltip_title.text == str(pk0.get("name", "")) and game.crpg_tooltip_state.text == "遗失书页" and game.crpg_tooltip_lbl.text.begins_with("左键拾取") and pk_sub_ok, "r20 pickup tooltip: title %s / 遗失书页 / note / 左键拾取" % str(pk0.get("name", "")))
+	game._on_crpg_hover_cleared()
+	_check(not game.crpg_tooltip.visible and game.crpg_hover_id == "", "r20 hover cleared hides tooltip v4")
+
+	# ---- 7) audio: sfx hooks + town rain ambience
+	_check(game.sfx_players.has("click") and game.sfx_players.has("notify") and game.sfx_players.has("success") and game.sfx_players.has("error"), "r20 4 UI sfx players loaded (click/notify/success/error)")
+	var wav_ok: bool = game.ambient_stream is AudioStreamWAV and game.ambient_player != null
+	if wav_ok:
+		var aw: AudioStreamWAV = game.ambient_stream
+		wav_ok = aw.loop_mode == AudioStreamWAV.LOOP_FORWARD and aw.loop_begin == 0
+	_check(wav_ok and game.ambient_player != null and game.ambient_stream != null and game.ambient_town, "r20 rain loop WAV (LOOP_FORWARD) + ambience on in adventure (ambient_town=true)")
+	_check(game.ambient_stream != null and game.ambient_stream.get_length() >= 7.9 and game.ambient_stream.get_length() <= 8.1, "r20 rain ambience loop is 8.0s (%0.2fs)" % (game.ambient_stream.get_length() if game.ambient_stream != null else -1.0))
+	var clk0: int = int(game.sfx_counts.get("click", 0))
+	game._play_sfx("click")
+	_check(int(game.sfx_counts.get("click", 0)) == clk0 + 1, "r20 _play_sfx('click') increments count")
+	var n0: int = int(game.sfx_counts.get("notify", 0))
+	game._crpg_open_dialogue(str(npc0.get("id", "")))
+	_check(int(game.sfx_counts.get("notify", 0)) == n0 + 1 and game.crpg_dialog_open, "r20 opening NPC dialogue plays notify")
+	var c1: int = int(game.sfx_counts.get("click", 0))
+	game._crpg_close_dialogue()
+	_check(int(game.sfx_counts.get("click", 0)) == c1 + 1 and not game.crpg_dialog_open, "r20 closing dialogue plays click")
+	var cb0: int = int(game.sfx_counts.get("click", 0))
+	var bar_b: Button = game._crpg_bar_btn("测试栏", false, func(): pass)
+	bar_b.pressed.emit()
+	_check(int(game.sfx_counts.get("click", 0)) == cb0 + 1, "r20 Hud bar buttons play click sfx")
+	bar_b.free()
+	var vb20 := VBoxContainer.new()
+	game._crpg_add_choice(vb20, "测试选项", false, func(): pass)
+	var ch_b: Button = vb20.get_child(0) as Button
+	var cc0: int = int(game.sfx_counts.get("click", 0))
+	if ch_b != null:
+		ch_b.pressed.emit()
+	_check(ch_b != null and int(game.sfx_counts.get("click", 0)) == cc0 + 1, "r20 dialogue choice buttons play click sfx")
+	vb20.free()
+	var n1: int = int(game.sfx_counts.get("notify", 0))
+	game._on_crpg_pickup(str(pk0.get("id", "")))
+	_check(int(game.sfx_counts.get("notify", 0)) == n1 + 1 and bool(game._crpg_dict()["pages"].get(str(pk0.get("id", "")), false)), "r20 pickup plays notify + records page")
+	# ambient follows screen: home off / study studio off / campaign on
+	game.show_screen("home")
+	await _step()
+	_check(not game.ambient_town and not s3d.particles_town_rain.emitting, "r20 home stops rain ambience + rain particles")
+	game.show_screen("campaign")
+	await _step()
+	_check(game.ambient_town and s3d.particles_town_rain.emitting and s3d.particles_town_rain.visible, "r20 campaign keeps rain ambience + town rain particles")
+	game.show_screen("studio")
+	await _step()
+	_check(not game.ambient_town and not s3d.particles_town_rain.emitting, "r20 studio stops rain ambience + particles")
+	# audio off guard
+	game.audio_sfx_enabled = false
+	var off_c0: int = int(game.sfx_counts.get("click", 0))
+	game._play_sfx("click")
+	_check(int(game.sfx_counts.get("click", 0)) == off_c0, "r20 audio_sfx_enabled=false gates sfx")
+	game.audio_sfx_enabled = true
+
+	# ---- 8) restore
+	game.save = keep_save
+	game.save_path = keep_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp_abs) and game.ambient_town, "r20 state restored (adventure, ambience on, overlay clear, temp save removed)")
+	print("[smoke] ---- R20 done ----")

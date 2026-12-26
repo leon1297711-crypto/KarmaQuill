@@ -37,6 +37,25 @@ var particles_archive: GPUParticles3D
 var particles_town: GPUParticles3D
 var particles_archive_warm: GPUParticles3D
 var portal_lights: Array = []
+# ---- R20 town atmosphere: rain streaks, drifting mist, gas-lamp flicker, wet cobbles + lamp reflections
+var particles_town_rain: GPUParticles3D
+var _town_mist: Array = []
+var _town_puddles: Array = []
+var _town_lamp_streaks: Array = []
+var _town_wet_mats: Array = []
+var _town_wet_orig: Dictionary = {}
+var _town_fog_base: float = 0.0050
+var _town_fog_energy_base: float = 0.60
+var _town_rain_amount: int = 480
+var _town_rain_center: Vector3 = Vector3(0.0, 8.6, 0.5)
+var _town_rain_lifetime: float = 1.5
+var _town_rain_dir: Vector3 = Vector3(0.208, -0.978, 0.03)
+var _atmo_t: float = 0.0
+const TOWN_WET_ROUGH := {
+	"tw_cobble_a": 0.26, "tw_cobble_b": 0.24, "tw_cobble_warm": 0.27,
+	"tw_plaza": 0.22, "tw_water": 0.07,
+}
+const TOWN_RAIN_GRAVITY: Vector3 = Vector3(0.65, -2.2, 0.12)
 
 var mode: String = "study"
 var variant: String = "launch"
@@ -465,6 +484,270 @@ func _setup_painted_town(root: Node3D) -> void:
 		ol.set_meta("base_energy", float(energies[i]))
 		root.add_child(ol)
 		_town_lights.append(ol)
+	# ---- R20 atmosphere built on top of the painted town (children of town_root → auto-hidden off-town)
+	_setup_town_wetness(root)
+	_setup_town_mist(root, spots)
+	_setup_town_rain(root)
+
+
+## Wet cobbles & harbour water: lower roughness / slight metallic so the overcast sky & gas lamps glint.
+func _setup_town_wetness(root: Node3D) -> void:
+	_town_wet_mats.clear()
+	_town_wet_orig.clear()
+	_town_puddles.clear()
+	_town_lamp_streaks.clear()
+	if root == null:
+		return
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D:
+			var mi: MeshInstance3D = n
+			if mi.mesh != null:
+				for si in range(mi.mesh.get_surface_count()):
+					var mat = mi.get_active_material(si)
+					if not (mat is BaseMaterial3D):
+						continue
+					var bm: BaseMaterial3D = mat
+					var rn: String = str(bm.resource_name)
+					if not TOWN_WET_ROUGH.has(rn):
+						continue
+					var oid: int = bm.get_instance_id()
+					if _town_wet_orig.has(oid):
+						continue
+					_town_wet_orig[oid] = {"roughness": bm.roughness, "metallic": bm.metallic, "specular": bm.metallic_specular, "albedo": bm.albedo_color}
+					var wet_rough: float = float(TOWN_WET_ROUGH[rn])
+					var is_water: bool = rn == "tw_water"
+					bm.roughness = wet_rough
+					bm.metallic = 0.26 if is_water else 0.10
+					bm.metallic_specular = 0.88 if is_water else 0.74
+					if not is_water:
+						bm.albedo_color = bm.albedo_color.darkened(0.13)
+					_town_wet_mats.append(bm)
+		for c in n.get_children():
+			stack.append(c)
+	# shallow puddles (dark glossy pools catching sky colour)
+	var puddle_mat := StandardMaterial3D.new()
+	puddle_mat.resource_name = "r20_puddle"
+	puddle_mat.albedo_color = Color(0.10, 0.165, 0.175, 0.66)
+	puddle_mat.roughness = 0.05
+	puddle_mat.metallic = 0.38
+	puddle_mat.metallic_specular = 0.92
+	puddle_mat.emission_enabled = true
+	puddle_mat.emission = Color("#1d3a3c")
+	puddle_mat.emission_energy_multiplier = 0.32
+	puddle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puddle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var puddle_spots: Array = [
+		[0.95, 0.140, 1.05, 0.62, 0.42], [-1.55, 0.140, 0.55, 0.50, 0.34], [1.70, 0.140, -1.35, 0.46, 0.30],
+		[2.35, 0.053, 2.85, 0.70, 0.46], [-2.75, 0.053, 2.35, 0.58, 0.36], [3.15, 0.053, -0.25, 0.52, 0.34],
+		[-0.55, 0.053, 3.65, 0.64, 0.40], [0.45, 0.053, -4.25, 0.56, 0.36], [-3.25, 0.053, -2.55, 0.52, 0.34],
+		[4.05, 0.053, 1.65, 0.48, 0.30],
+	]
+	for sp_v in puddle_spots:
+		var pm := MeshInstance3D.new()
+		var pmesh := CylinderMesh.new()
+		pmesh.top_radius = 1.0
+		pmesh.bottom_radius = 1.0
+		pmesh.height = 0.004
+		pmesh.radial_segments = 28
+		pmesh.rings = 1
+		pmesh.material = puddle_mat
+		pm.mesh = pmesh
+		pm.name = "TownPuddle_%d" % _town_puddles.size()
+		pm.position = Vector3(float(sp_v[0]), float(sp_v[1]), float(sp_v[2]))
+		pm.scale = Vector3(float(sp_v[3]), 1.0, float(sp_v[4]))
+		pm.rotation.y = float(_town_puddles.size()) * 0.7
+		pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(pm)
+		_town_puddles.append(pm)
+	# warm gas-lamp reflections smeared over the wet cobbles toward the camera (+Z)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 0.80, 0.48, 0.62))
+	grad.set_color(1, Color(1.0, 0.58, 0.28, 0.0))
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.width = 64
+	gtex.height = 128
+	gtex.fill = GradientTexture2D.FILL_RADIAL
+	gtex.fill_from = Vector2(0.5, 0.5)
+	gtex.fill_to = Vector2(1.0, 0.5)
+	var streak_spots: Array = [
+		[0.865, -4.069, 0.165, 0.0], [-3.77, -1.758, 0.165, 0.0], [-1.286, 3.956, 0.165, 0.0],
+		[1.286, 3.956, 0.165, 0.0], [3.909, 1.423, 0.165, 0.0], [3.909, -1.423, 0.165, 0.0],
+	]
+	for li in range(streak_spots.size()):
+		var ls = streak_spots[li]
+		var s_mat := StandardMaterial3D.new()
+		s_mat.resource_name = "r20_lamp_streak_%d" % li
+		s_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		s_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		s_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		s_mat.albedo_texture = gtex
+		s_mat.albedo_color = Color(1.0, 0.76, 0.44, 0.88)
+		s_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		s_mat.disable_receive_shadows = true
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.05, 2.55)
+		qm.material = s_mat
+		var sm := MeshInstance3D.new()
+		sm.name = "TownLampStreak_%d" % li
+		sm.mesh = qm
+		# QuadMesh lies in XY (normal +Z): stand it up then lay it flat facing the sky.
+		var lx: float = float(ls[0])
+		var lz: float = float(ls[1])
+		# extend from just in front of the lamp base toward the camera side (+Z), slight outward lean
+		var dir_z: Vector2 = Vector2(lx, lz).normalized() if Vector2(lx, lz).length() > 0.01 else Vector2(0, 1)
+		var center := Vector3(lx + dir_z.x * 0.25, float(ls[2]), lz + dir_z.y * 0.25 + 1.05)
+		sm.position = center
+		sm.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+		sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(sm)
+		_town_lamp_streaks.append(sm)
+
+
+## Low drifting mist patches over the lanes & harbour (soft radial mist-blue sheets, slow drift).
+func _setup_town_mist(root: Node3D, spots: Array) -> void:
+	_town_mist.clear()
+	if root == null:
+		return
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.74, 0.85, 0.85, 0.30))
+	grad.set_color(1, Color(0.62, 0.78, 0.80, 0.0))
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.width = 96
+	gtex.height = 96
+	gtex.fill = GradientTexture2D.FILL_RADIAL
+	gtex.fill_from = Vector2(0.5, 0.5)
+	gtex.fill_to = Vector2(1.0, 0.5)
+	var mist_spots: Array = [
+		[-4.6, 0.55, 3.2, 7.4, 0.00], [4.8, 0.60, 3.0, 8.0, 1.30], [-5.2, 0.75, -3.0, 7.8, 2.45],
+		[1.2, 1.15, -5.6, 8.8, 3.70], [5.4, 1.05, -4.4, 8.4, 4.90], [-0.6, 1.45, 0.6, 6.8, 5.60],
+	]
+	for i in range(mist_spots.size()):
+		var ms = mist_spots[i]
+		var mat := StandardMaterial3D.new()
+		mat.resource_name = "r20_mist_%d" % i
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_texture = gtex
+		mat.albedo_color = Color(0.86, 0.95, 0.94, 0.90)
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.disable_receive_shadows = true
+		mat.disable_fog = false
+		var qm := QuadMesh.new()
+		qm.size = Vector2(float(ms[3]), float(ms[3]) * 0.62)
+		qm.material = mat
+		var mnode := MeshInstance3D.new()
+		mnode.name = "TownMist_%d" % i
+		mnode.mesh = qm
+		mnode.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+		mnode.position = Vector3(float(ms[0]), float(ms[1]), float(ms[2]))
+		mnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mnode)
+		_town_mist.append({
+			"node": mnode, "base": Vector3(float(ms[0]), float(ms[1]), float(ms[2])),
+			"phase": float(ms[4]), "drift": Vector2(0.5 + 0.12 * float(i), 0.22 + 0.05 * float(i)),
+		})
+
+
+## Slanted rain streaks (GPUParticles3D, 12° lean toward +X, fine BoxMesh streaks faded with a colour ramp).
+func _setup_town_rain(root: Node3D) -> void:
+	if root == null:
+		return
+	if particles_town_rain != null and is_instance_valid(particles_town_rain):
+		particles_town_rain.queue_free()
+	var p := GPUParticles3D.new()
+	p.name = "TownRain"
+	p.amount = _town_rain_amount
+	p.lifetime = _town_rain_lifetime
+	p.preprocess = _town_rain_lifetime
+	p.randomness = 1.0
+	p.fixed_fps = 30
+	p.interpolate = true
+	p.local_coords = false
+	p.explosiveness = 0.0
+	p.visibility_aabb = AABB(Vector3(-14.0, -10.0, -14.0), Vector3(28.0, 20.0, 28.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(10.5, 0.3, 10.5)
+	pm.direction = _town_rain_dir
+	pm.spread = 2.4
+	pm.initial_velocity_min = 4.7
+	pm.initial_velocity_max = 5.7
+	pm.gravity = TOWN_RAIN_GRAVITY
+	pm.scale_min = 0.82
+	pm.scale_max = 1.28
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.0))
+	curve.add_point(Vector2(0.10, 1.0))
+	curve.add_point(Vector2(0.82, 0.92))
+	curve.add_point(Vector2(1.0, 0.0))
+	var ct := CurveTexture.new()
+	ct.curve = curve
+	pm.scale_curve = ct
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.82, 0.92, 0.93, 0.0))
+	grad.set_color(1, Color(0.70, 0.84, 0.88, 0.0))
+	grad.add_point(0.28, Color(0.82, 0.92, 0.93, 0.52))
+	grad.add_point(0.70, Color(0.78, 0.88, 0.92, 0.40))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	pm.color_ramp = gt
+	p.process_material = pm
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.020, 0.62, 0.020)
+	var mat := StandardMaterial3D.new()
+	mat.resource_name = "r20_rain_streak"
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.disable_receive_shadows = true
+	mesh.material = mat
+	p.draw_pass_1 = mesh
+	p.position = _town_rain_center
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.emitting = true
+	root.add_child(p)
+	particles_town_rain = p
+
+
+## Deterministic gas-lamp flicker (slow breathing + rare soft dip/flare), range ~0.65–1.25.
+func town_lamp_flicker(tm: float, idx: int) -> float:
+	var fi: float = float(idx)
+	var slow: float = sin(tm * 1.05 + fi * 1.7) * 0.075
+	var mid: float = sin(tm * 2.9 + fi * 0.6) * 0.030
+	var dip: float = pow(maxf(0.0, sin(tm * 0.43 + fi * 2.31)), 28.0) * 0.20
+	var flare: float = pow(maxf(0.0, sin(tm * 0.61 + fi * 1.13 + 2.0)), 40.0) * 0.12
+	return clampf(1.0 + slow + mid - dip + flare, 0.65, 1.25)
+
+
+## R20 snapshot for tests / probes.
+func town_atmosphere_info() -> Dictionary:
+	var env: Environment = world_env.environment if world_env != null else null
+	var rain_on: bool = particles_town_rain != null and is_instance_valid(particles_town_rain) and particles_town_rain.emitting
+	var mist_vis: int = 0
+	for m in _town_mist:
+		var nd: Node3D = m.get("node")
+		if nd != null and is_instance_valid(nd) and nd.visible:
+			mist_vis += 1
+	var rain_dir: Vector3 = Vector3.ZERO
+	if particles_town_rain != null and particles_town_rain.process_material is ParticleProcessMaterial:
+		rain_dir = (particles_town_rain.process_material as ParticleProcessMaterial).direction
+	return {
+		"rain": particles_town_rain != null and is_instance_valid(particles_town_rain),
+		"rain_emitting": rain_on, "rain_amount": _town_rain_amount, "rain_lifetime": _town_rain_lifetime,
+		"rain_dir": [snappedf(rain_dir.x, 0.001), snappedf(rain_dir.y, 0.001), snappedf(rain_dir.z, 0.001)],
+		"rain_lean_deg": snappedf(rad_to_deg(atan2(rain_dir.x, absf(rain_dir.y))), 0.01),
+		"mist": _town_mist.size(), "mist_visible": mist_vis,
+		"puddles": _town_puddles.size(), "lamp_streaks": _town_lamp_streaks.size(),
+		"wet_mats": _town_wet_mats.size(),
+		"fog_density": snappedf(env.fog_density, 0.00001) if env != null else 0.0,
+		"fog_base": _town_fog_base, "fog_energy": snappedf(env.fog_light_energy, 0.001) if env != null else 0.0,
+		"flicker_l0": snappedf(town_lamp_flicker(_atmo_t, 0), 0.0001),
+	}
 
 
 func _setup_painted_archive(root: Node3D) -> void:
@@ -706,6 +989,15 @@ func _sync_particles() -> void:
 	if particles_archive_warm != null:
 		particles_archive_warm.emitting = on_archive_warm
 		particles_archive_warm.visible = on_archive_warm
+	# R20 town atmosphere: rain streaks + drifting mist follow the particle toggle (off at low tier).
+	var on_town_rain: bool = painted and (mode == "town" or mode == "campaign" or mode == "crpg") and _q_particles
+	if particles_town_rain != null:
+		particles_town_rain.emitting = on_town_rain
+		particles_town_rain.visible = on_town_rain
+	for m in _town_mist:
+		var mn: Node3D = m.get("node")
+		if mn != null and is_instance_valid(mn):
+			mn.visible = on_town_rain
 
 
 func set_mode(new_mode: String, new_variant: String = "") -> void:
@@ -913,9 +1205,13 @@ func _apply_mode(new_mode: String, new_variant: String, instant: bool) -> void:
 			_cam_base_look = Vector3(0.0, 1.15, -1.10)
 		env.ambient_light_color = Color("#4a685c")
 		env.ambient_light_energy = 0.64
-		env.fog_light_color = Color("#163028")
-		env.fog_light_energy = 0.60
-		env.fog_density = 0.0050
+		env.fog_light_color = Color("#1b3a33")
+		env.fog_light_energy = 0.66
+		_town_fog_energy_base = 0.66
+		_town_fog_base = 0.0056 if mode == "campaign" else 0.0064
+		env.fog_density = _town_fog_base
+		env.fog_sky_affect = 0.22
+		env.fog_aerial_perspective = 0.45
 		env.glow_intensity = 0.62
 		env.tonemap_exposure = 1.06
 		env.adjustment_brightness = 1.03
@@ -1035,10 +1331,35 @@ func _process(delta: float) -> void:
 			_quill_pivot.rotation.y = _quill_base_rot.y + sin(t * 0.55) * 0.20
 			_quill_pivot.rotation.z = _quill_base_rot.z + sin(t * 0.75 + 0.8) * 0.055
 	elif painted and town_root != null and town_root.visible:
+		_atmo_t = t
 		for i in range(_town_lights.size()):
 			var tl: OmniLight3D = _town_lights[i]
 			var be: float = float(tl.get_meta("base_energy", 1.0))
-			tl.light_energy = be * (1.0 + sin(t * 2.2 + i * 1.7) * 0.10 + sin(t * 3.9 + i * 0.6) * 0.05)
+			tl.light_energy = be * town_lamp_flicker(t, i)
+		# drifting low mist patches
+		for m in _town_mist:
+			var mnode: Node3D = m.get("node")
+			if mnode == null or not is_instance_valid(mnode):
+				continue
+			var base: Vector3 = m.get("base", Vector3.ZERO)
+			var ph: float = float(m.get("phase", 0.0))
+			var drift: Vector2 = m.get("drift", Vector2(0.5, 0.2))
+			mnode.position = Vector3(
+				base.x + sin(t * 0.11 + ph) * drift.x,
+				base.y + sin(t * 0.23 + ph * 1.3) * 0.12,
+				base.z + cos(t * 0.09 + ph * 0.7) * drift.y)
+			mnode.rotation.y = sin(t * 0.07 + ph) * 0.35
+		# warm lamp reflections shimmer on the wet cobbles
+		for li in range(_town_lamp_streaks.size()):
+			var ls: MeshInstance3D = _town_lamp_streaks[li]
+			if ls == null or not is_instance_valid(ls):
+				continue
+			var f: float = town_lamp_flicker(t, li)
+			ls.scale = Vector3(0.92 + 0.10 * f, 1.0, 0.94 + 0.12 * f)
+		# depth fog breathes slowly (墨绿 ↔ 雾蓝)
+		if world_env != null and world_env.environment != null:
+			world_env.environment.fog_density = _town_fog_base * (1.0 + 0.07 * sin(t * 0.23))
+			world_env.environment.fog_light_energy = _town_fog_energy_base * (1.0 + 0.08 * sin(t * 0.19 + 1.0))
 		if mode == "campaign":
 			town_root.rotation.y = sin(t * 0.11) * 0.03
 		else:
@@ -1110,5 +1431,6 @@ func get_debug_info() -> Dictionary:
 		"visible_portal": portal_root != null and portal_root.visible,
 		"visible_archive": archive_root != null and archive_root.visible,
 		"cat_head": _cat_head != null, "book_orbit": _book_orbit != null,
-		"painterly": get_painterly_params()
+		"painterly": get_painterly_params(),
+		"atmosphere": town_atmosphere_info()
 	}
