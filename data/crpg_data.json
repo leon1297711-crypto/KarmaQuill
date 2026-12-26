@@ -236,6 +236,98 @@
         "hx": 1.55,
         "hz": 0.85
       }
+    ],
+    "hotspots": [
+      {
+        "id": "clue_askhistorians_spot",
+        "stage": "askhistorians",
+        "kind": "spot",
+        "pos": [
+          -3.75,
+          -2.65
+        ]
+      },
+      {
+        "id": "clue_askhistorians_thread",
+        "stage": "askhistorians",
+        "kind": "thread",
+        "pos": [
+          -1.15,
+          -3.65
+        ]
+      },
+      {
+        "id": "clue_neutralpolitics_spot",
+        "stage": "neutralpolitics",
+        "kind": "spot",
+        "pos": [
+          4.45,
+          -2.6
+        ]
+      },
+      {
+        "id": "clue_neutralpolitics_thread",
+        "stage": "neutralpolitics",
+        "kind": "thread",
+        "pos": [
+          2.15,
+          -3.55
+        ]
+      },
+      {
+        "id": "clue_amitheasshole_spot",
+        "stage": "amitheasshole",
+        "kind": "spot",
+        "pos": [
+          4.55,
+          1.05
+        ]
+      },
+      {
+        "id": "clue_amitheasshole_thread",
+        "stage": "amitheasshole",
+        "kind": "thread",
+        "pos": [
+          4.05,
+          -0.85
+        ]
+      },
+      {
+        "id": "clue_explainlikeimfive_spot",
+        "stage": "explainlikeimfive",
+        "kind": "spot",
+        "pos": [
+          -5.0,
+          0.45
+        ]
+      },
+      {
+        "id": "clue_explainlikeimfive_thread",
+        "stage": "explainlikeimfive",
+        "kind": "thread",
+        "pos": [
+          -2.6,
+          2.95
+        ]
+      },
+      {
+        "id": "clue_historymemes_spot",
+        "stage": "historymemes",
+        "kind": "spot",
+        "pos": [
+          1.95,
+          3.6
+        ]
+      },
+      {
+        "id": "clue_historymemes_thread",
+        "stage": "historymemes",
+        "kind": "thread",
+        "pos": [
+          4.35,
+          1.85
+        ]
+      }
     ]
   },
   "rewards": {

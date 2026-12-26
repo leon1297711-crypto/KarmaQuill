@@ -6,6 +6,7 @@ class_name KQCrpgWorld
 
 signal npc_interact_requested(id: String)
 signal pickup_reached(id: String)
+signal hotspot_reached(id: String)
 signal ground_clicked(pos: Vector3)
 signal hover_changed(id: String, screen_pos: Vector2, kind: String)
 signal hover_cleared()
@@ -15,6 +16,7 @@ const GOLD: Color = Color("#ffc857")
 const GREEN: Color = Color("#5fe0a5")
 const BLUE: Color = Color("#7fb4ff")
 const GRAY: Color = Color("#8a93a6")
+const RUST: Color = Color("#e0704a")
 const SCHOLARS_MODEL_PATH := "res://assets/models/scholars_painted.glb"
 const SCHOLAR_SCALE := 0.98
 
@@ -38,12 +40,17 @@ var npc_nodes: Dictionary = {}    # id -> {root, vis, extra, marker, marker_mat,
 var npc_states: Dictionary = {}   # id -> locked/available/active/ready/claimed
 var pickups: Array = []           # [{id, name, note, pos: Vector3, node, vis, ring_mat, light, taken}]
 var pickups_taken: Dictionary = {}
+var hotspots: Array = []         # 15 clue hotspots: 5 npc (dialogue) + 5 spot + 5 thread (world objects)
+var hotspot_by_id: Dictionary = {}
+var hotspot_states: Dictionary = {}   # clue_id -> available/failed/found/resolved/locked
+var pending_hotspot: String = ""
 
 var walk_radius: float = 5.30
 var speed: float = 3.55
 var interact_radius: float = 1.65
 var npc_screen_radius: float = 84.0
 var pickup_screen_radius: float = 56.0
+var hotspot_screen_radius: float = 62.0
 # Ground model for the painted five-gates town: raised cobble plaza + lower lanes + obstacles.
 var ground_y: float = 0.045
 var plaza_y: float = 0.130
@@ -101,6 +108,7 @@ func enter(scene: Node, cam: Camera3D) -> void:
 	has_target = false
 	pending_npc = ""
 	pending_pickup = ""
+	pending_hotspot = ""
 	_hide_marker()
 	if player != null:
 		player.position = spawn_pos
@@ -153,6 +161,46 @@ func mark_pickup_taken(id: String) -> void:
 			if pk["node"] != null:
 				pk["node"].visible = false
 	_clear_hover()
+
+func set_hotspot_states(states: Dictionary) -> void:
+	hotspot_states = states.duplicate()
+	for id in hotspot_by_id.keys():
+		_apply_hotspot_state(str(id), str(hotspot_states.get(id, "available")))
+
+func hotspot_state(id: String) -> String:
+	return str(hotspot_states.get(id, "available"))
+
+func _apply_hotspot_state(id: String, state: String) -> void:
+	var rec: Dictionary = hotspot_by_id.get(id, {})
+	if rec.is_empty() or not bool(rec.get("world_obj", false)):
+		return
+	var base: Color = rec.get("color", GOLD)
+	var col: Color = base
+	var energy: float = 2.2
+	match state:
+		"found", "resolved":
+			col = GREEN
+			energy = 1.6
+		"failed":
+			col = RUST
+			energy = 2.0
+		"locked":
+			col = Color("#6f7580")
+			energy = 0.55
+	var gm: StandardMaterial3D = rec.get("gem_mat")
+	if gm != null:
+		gm.albedo_color = Color(col.r * 0.32, col.g * 0.32, col.b * 0.32, 1.0)
+		gm.emission = col
+		gm.emission_energy_multiplier = energy
+	var rm: StandardMaterial3D = rec.get("ring_mat")
+	if rm != null:
+		rm.albedo_color = Color(col.r * 0.32, col.g * 0.32, col.b * 0.32, 1.0)
+		rm.emission = col
+		rm.emission_energy_multiplier = energy * 0.8
+	var lt: OmniLight3D = rec.get("light")
+	if lt != null:
+		lt.light_color = col
+		lt.light_energy = 0.85 if state == "available" or state == "failed" else (0.55 if state == "found" or state == "resolved" else 0.18)
 
 func _apply_npc_state(id: String, state: String) -> void:
 	if not npc_nodes.has(id):
@@ -247,6 +295,7 @@ func move_to_world(p: Vector2) -> void:
 	_set_target(Vector3(q.x, _ground_y(q), q.y), CYAN)
 	pending_npc = ""
 	pending_pickup = ""
+	pending_hotspot = ""
 
 func walk_to(pos: Vector2) -> void:
 	if not active:
@@ -265,6 +314,7 @@ func walk_to_npc(id: String, immediate: bool = false) -> void:
 		has_target = false
 		pending_npc = ""
 		pending_pickup = ""
+		pending_hotspot = ""
 		_hide_marker()
 		facing_dir = Vector2(np.x - pp.x, np.z - pp.z).normalized()
 		npc_interact_requested.emit(id)
@@ -276,8 +326,70 @@ func walk_to_npc(id: String, immediate: bool = false) -> void:
 	var stand: Vector2 = _clamp_walk(Vector2(np.x + away.x * 1.24, np.z + away.y * 1.24))
 	pending_npc = id
 	pending_pickup = ""
+	pending_hotspot = ""
 	_set_target(Vector3(stand.x, _ground_y(stand), stand.y), GOLD)
 	_spawn_marker(target, GOLD)
+
+func walk_to_hotspot(id: String, immediate: bool = false) -> void:
+	if not _built or not hotspot_by_id.has(id):
+		return
+	var rec: Dictionary = hotspot_by_id[id]
+	if not bool(rec.get("world_obj", false)):
+		return
+	var hp: Vector3 = rec["pos"]
+	var pp: Vector3 = player.position if player != null else spawn_pos
+	var dist: float = Vector2(hp.x - pp.x, hp.z - pp.z).length()
+	if immediate or dist <= 1.20:
+		has_target = false
+		pending_npc = ""
+		pending_pickup = ""
+		pending_hotspot = ""
+		_hide_marker()
+		var d0 := Vector2(hp.x - pp.x, hp.z - pp.z)
+		if d0.length() > 0.01:
+			facing_dir = d0.normalized()
+		hotspot_reached.emit(id)
+		return
+	var away: Vector2 = Vector2(pp.x - hp.x, pp.z - hp.z)
+	if away.length() < 0.05:
+		away = Vector2(0.0, 1.0)
+	away = away.normalized()
+	var stand: Vector2 = _clamp_walk(Vector2(hp.x + away.x * 0.86, hp.z + away.y * 0.86))
+	pending_npc = ""
+	pending_pickup = ""
+	pending_hotspot = id
+	_set_target(Vector3(stand.x, _ground_y(stand), stand.y), GOLD)
+	_spawn_marker(target, GOLD)
+
+func warp_to_hotspot(id: String, dist: float = 0.86) -> void:
+	if not _built or not hotspot_by_id.has(id):
+		return
+	var rec: Dictionary = hotspot_by_id[id]
+	if not bool(rec.get("world_obj", false)):
+		return
+	var hp: Vector3 = rec["pos"]
+	var q: Vector2 = _clamp_walk(Vector2(hp.x, hp.z + dist))
+	player.position = Vector3(q.x, _ground_y(q), q.y)
+	player.rotation = Vector3(0.0, PI, 0.0)
+	facing_dir = Vector2(0.0, -1.0)
+	has_target = false
+	pending_npc = ""
+	pending_pickup = ""
+	pending_hotspot = ""
+	_hide_marker()
+
+func get_hotspot_xz(id: String) -> Vector2:
+	if hotspot_by_id.has(id):
+		var p: Vector3 = hotspot_by_id[id]["pos"]
+		return Vector2(p.x, p.z)
+	return Vector2.ZERO
+
+func get_world_hotspots() -> Array:
+	var out: Array = []
+	for h in hotspots:
+		if bool(h.get("world_obj", false)):
+			out.append(h)
+	return out
 
 func warp_to(pos2: Vector2) -> void:
 	if player == null:
@@ -285,12 +397,16 @@ func warp_to(pos2: Vector2) -> void:
 	var q: Vector2 = _clamp_walk(pos2)
 	player.position = Vector3(q.x, _ground_y(q), q.y)
 	has_target = false
+	pending_npc = ""
+	pending_pickup = ""
+	pending_hotspot = ""
 	_hide_marker()
 
 func stop() -> void:
 	has_target = false
 	pending_npc = ""
 	pending_pickup = ""
+	pending_hotspot = ""
 	_hide_marker()
 
 func set_new_target(pos3: Vector3, col: Color) -> void:
@@ -307,6 +423,8 @@ func warp_to_npc(id: String, dist: float = 1.15) -> void:
 	facing_dir = Vector2(0.0, -1.0)
 	has_target = false
 	pending_npc = ""
+	pending_pickup = ""
+	pending_hotspot = ""
 	_hide_marker()
 
 func get_player_world() -> Vector3:
@@ -429,6 +547,18 @@ func _arrive() -> void:
 			if pk["id"] == pid and not bool(pk["taken"]):
 				_collect_pickup(pk)
 				break
+	elif pending_hotspot != "":
+		var hid: String = pending_hotspot
+		pending_hotspot = ""
+		if hotspot_by_id.has(hid):
+			var hp: Vector3 = hotspot_by_id[hid]["pos"]
+			var dv: Vector2 = Vector2(hp.x - player.position.x, hp.z - player.position.z)
+			if dv.length() <= 1.35:
+				if dv.length() > 0.01:
+					facing_dir = dv.normalized()
+				hotspot_reached.emit(hid)
+			else:
+				walk_to_hotspot(hid)
 
 func _collect_pickup(pk: Dictionary) -> void:
 	if bool(pk["taken"]):
@@ -483,8 +613,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					var stand: Vector2 = _clamp_walk(Vector2(pkp.x + away.x * 0.80, pkp.z + away.y * 0.80))
 					pending_npc = ""
 					pending_pickup = pid
+					pending_hotspot = ""
 					_set_target(Vector3(stand.x, _ground_y(stand), stand.y), GOLD)
 					_spawn_marker(target, GOLD)
+				get_viewport().set_input_as_handled()
+				return
+			elif kind == "hotspot":
+				walk_to_hotspot(str(hit["id"]), false)
 				get_viewport().set_input_as_handled()
 				return
 		# ground click
@@ -495,6 +630,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var q: Vector2 = _clamp_walk(Vector2(g.x, g.z))
 		pending_npc = ""
 		pending_pickup = ""
+		pending_hotspot = ""
 		_set_target(Vector3(q.x, _ground_y(q), q.y), CYAN)
 		_spawn_marker(target, CYAN)
 		ground_clicked.emit(target)
@@ -539,6 +675,18 @@ func _pick_screen(sp: Vector2) -> Dictionary:
 		if dd <= pickup_screen_radius and dd < best_d:
 			best_d = dd
 			best = {"kind": "pickup", "id": pk["id"]}
+	# clue hotspots (R11): spot investigation + thread reading stand
+	for h in hotspots:
+		if not bool(h.get("world_obj", false)):
+			continue
+		var hp: Vector3 = h["pos"] + Vector3(0.0, 0.78, 0.0)
+		if cam.is_position_behind(hp):
+			continue
+		var hs: Vector2 = cam.unproject_position(hp)
+		var hd: float = hs.distance_to(sp)
+		if hd <= hotspot_screen_radius and hd * 0.82 < best_d:
+			best_d = hd * 0.82
+			best = {"kind": "hotspot", "id": str(h["id"])}
 	# npcs
 	for n in npc_data:
 		var id: String = str(n["id"])
@@ -620,6 +768,7 @@ func _process(delta: float) -> void:
 	_process_marker(delta)
 	_process_npcs(delta)
 	_process_pickups(delta)
+	_process_hotspots(delta)
 	_process_ui_labels()
 	_update_hover()
 
@@ -718,6 +867,34 @@ func _process_npcs(delta: float) -> void:
 		if st == "claimed":
 			rec["ring_mat"].emission_energy_multiplier = 0.8 + 0.2 * sin(_t * 2.0 + phase)
 
+func _process_hotspots(delta: float) -> void:
+	for h in hotspots:
+		if not bool(h.get("world_obj", false)):
+			continue
+		var gem: Node3D = h.get("gem")
+		if gem == null:
+			continue
+		var phase: float = float(h.get("phase", 0.0))
+		gem.position.y = float(h.get("gem_base_y", 0.95)) + sin(_t * 2.1 + phase) * 0.06
+		gem.rotation.y += delta * 1.35
+		var st: String = str(hotspot_states.get(str(h["id"]), "available"))
+		var gm: StandardMaterial3D = h.get("gem_mat")
+		if gm != null:
+			var pul: float = 0.5 + 0.5 * sin(_t * 3.0 + phase)
+			var hovered: bool = (_hover_kind == "hotspot" and _hover_id == str(h["id"]))
+			match st:
+				"available":
+					gm.emission_energy_multiplier = 2.0 + 0.7 * pul + (0.9 if hovered else 0.0)
+				"failed":
+					gm.emission_energy_multiplier = 1.5 + 0.5 * pul
+				"found", "resolved":
+					gm.emission_energy_multiplier = 1.2 + 0.3 * pul
+				_:
+					gm.emission_energy_multiplier = 0.45
+		var lt: OmniLight3D = h.get("light")
+		if lt != null and st == "available":
+			lt.light_energy = 0.8 + 0.25 * sin(_t * 3.2 + phase)
+
 func _process_pickups(delta: float) -> void:
 	for pk in pickups:
 		if bool(pk["taken"]):
@@ -759,6 +936,7 @@ func _build_all() -> void:
 	_build_nameplate_layer()
 	_build_npcs()
 	_build_pickups()
+	_build_hotspots()
 
 # ============================================================ build: 2D nameplates above the oil-paint filter
 ## Painterly post-process (CanvasLayer 0) smears small Label3D text. Nameplates are therefore
@@ -1262,3 +1440,126 @@ func _build_pickups() -> void:
 		pk["ring_mat"] = gring_mat
 		pk["light"] = light
 		pickups.append(pk)
+
+# ============================================================ build: R11 clue hotspots
+func _build_hotspots() -> void:
+	hotspots.clear()
+	hotspot_by_id.clear()
+	var pos_by_id: Dictionary = {}
+	for hdata in DataStore.crpg_world().get("hotspots", []):
+		if hdata is Dictionary:
+			pos_by_id[str(hdata.get("id", ""))] = hdata
+	var stage_color: Dictionary = {}
+	for i in range(DataStore.campaign().size()):
+		var st: Dictionary = DataStore.campaign()[i]
+		var sid: String = str(st.get("id", ""))
+		var cv = st.get("color", KQUiV4.COMMUNITY_COLORS.get(sid, Color("#b78445")))
+		stage_color[sid] = cv if cv is Color else Color(str(cv))
+	var all_clues: Array = DataStore.rpg_clues()
+	for i in range(all_clues.size()):
+		var clue: Dictionary = all_clues[i]
+		var cid: String = str(clue.get("id", ""))
+		if cid == "":
+			continue
+		var sid2: String = str(clue.get("stage", ""))
+		var kind: String = str(clue.get("kind", ""))
+		var col: Color = stage_color.get(sid2, GOLD)
+		var rec: Dictionary = {
+			"id": cid, "clue_id": cid, "stage": sid2, "kind": kind,
+			"title": str(clue.get("title", "")), "color": col,
+			"world_obj": kind != "npc", "node": null, "vis": null, "gem": null,
+			"phase": float(i) * 1.37 + 0.4,
+		}
+		if kind == "npc":
+			var npc: Dictionary = DataStore.crpg_npc_by_stage(sid2)
+			var np = npc.get("pos", [0.0, 0.0])
+			var np2 := Vector2(float(np[0]), float(np[1]))
+			rec["npc_id"] = str(npc.get("id", ""))
+			rec["pos"] = Vector3(np2.x, _ground_y(np2), np2.y)
+			rec["state"] = "available"
+			hotspots.append(rec)
+			hotspot_by_id[cid] = rec
+			continue
+		var entry: Dictionary = pos_by_id.get(cid, {})
+		var hp = entry.get("pos", [0.0, 0.0])
+		var hp2 := Vector2(float(hp[0]), float(hp[1]))
+		var gpos := Vector3(hp2.x, _ground_y(hp2), hp2.y)
+		rec["pos"] = gpos
+		_build_one_hotspot(rec, kind, col, gpos)
+		hotspots.append(rec)
+		hotspot_by_id[cid] = rec
+	_apply_all_hotspot_states()
+
+func _apply_all_hotspot_states() -> void:
+	for h in hotspots:
+		if bool(h.get("world_obj", false)):
+			_apply_hotspot_state(str(h["id"]), str(hotspot_states.get(str(h["id"]), "available")))
+
+func _build_one_hotspot(rec: Dictionary, kind: String, col: Color, gpos: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "Hotspot_" + str(rec["id"])
+	root.position = gpos
+	world_root.add_child(root)
+	var ring_mat := _mat_glow(col, 1.7)
+	var ring := _torus(0.24 if kind == "spot" else 0.28, 0.275 if kind == "spot" else 0.315, ring_mat, Vector3(0.0, 0.035, 0.0))
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	var vis := Node3D.new()
+	vis.name = "Vis"
+	root.add_child(vis)
+	var wood := _mat(Color("#5c4029"), 0.82)
+	var dark := _mat(Color("#2c2119"), 0.85)
+	var paper := _mat(Color("#efe1c0"), 0.86)
+	var gold_mat := _mat(Color("#c79a55"), 0.42, 0.35)
+	if kind == "spot":
+		# 调查点：矮石碑 + 摊开的旧档案 + 悬浮线索晶石
+		vis.add_child(_cyl(0.21, 0.27, 0.18, _mat(Color("#9b8a6e"), 0.86), Vector3(0.0, 0.09, 0.0), 10))
+		vis.add_child(_cyl(0.16, 0.20, 0.05, _mat(Color("#c7b48e"), 0.8), Vector3(0.0, 0.205, 0.0), 10))
+		var board := _box(Vector3(0.46, 0.05, 0.34), paper, Vector3(0.0, 0.27, 0.0))
+		board.rotation = Vector3(0.0, 0.42, 0.0)
+		vis.add_child(board)
+		var ink1 := _box(Vector3(0.30, 0.018, 0.022), dark, Vector3(-0.02, 0.30, 0.02))
+		ink1.rotation = Vector3(0.0, 0.42, 0.0)
+		vis.add_child(ink1)
+		var ink2 := _box(Vector3(0.22, 0.018, 0.022), dark, Vector3(-0.02, 0.30, 0.07))
+		ink2.rotation = Vector3(0.0, 0.42, 0.0)
+		vis.add_child(ink2)
+		var seal := _sphere(0.035, gold_mat, Vector3(0.15, 0.30, -0.08), 8, 4)
+		vis.add_child(seal)
+		rec["gem_base_y"] = 0.92
+	else:
+		# 读帖架：木柱 + 钉着旧纸的告示板 + 墨线 + 悬浮线索晶石
+		vis.add_child(_cyl(0.045, 0.06, 0.86, wood, Vector3(0.0, 0.43, 0.0), 8))
+		vis.add_child(_box(Vector3(0.62, 0.46, 0.07), paper, Vector3(0.0, 0.86, 0.0)))
+		vis.add_child(_box(Vector3(0.68, 0.05, 0.09), wood, Vector3(0.0, 1.11, 0.0)))
+		vis.add_child(_box(Vector3(0.68, 0.05, 0.09), wood, Vector3(0.0, 0.61, 0.0)))
+		vis.add_child(_box(Vector3(0.42, 0.028, 0.02), dark, Vector3(-0.03, 0.98, 0.042)))
+		vis.add_child(_box(Vector3(0.36, 0.028, 0.02), dark, Vector3(-0.06, 0.89, 0.042)))
+		vis.add_child(_box(Vector3(0.30, 0.028, 0.02), dark, Vector3(-0.09, 0.80, 0.042)))
+		vis.add_child(_sphere(0.05, gold_mat, Vector3(0.22, 0.70, 0.045), 8, 4))
+		rec["gem_base_y"] = 1.42
+	var gem_mat := _mat_glow(col, 2.2)
+	var gem := Node3D.new()
+	gem.position = Vector3(0.0, float(rec["gem_base_y"]), 0.04)
+	vis.add_child(gem)
+	var gem_mi := _sphere(0.085, gem_mat, Vector3.ZERO, 4, 2)
+	gem_mi.scale = Vector3(0.82, 1.42, 0.82)
+	gem_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gem.add_child(gem_mi)
+	var halo := _torus(0.12, 0.14, gem_mat, Vector3(0.0, 0.0, 0.0))
+	halo.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gem.add_child(halo)
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = 0.85
+	light.omni_range = 1.75
+	light.position = Vector3(0.0, float(rec["gem_base_y"]), 0.15)
+	light.shadow_enabled = false
+	root.add_child(light)
+	rec["node"] = root
+	rec["vis"] = vis
+	rec["gem"] = gem
+	rec["gem_mat"] = gem_mat
+	rec["ring_mat"] = ring_mat
+	rec["light"] = light

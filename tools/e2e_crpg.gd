@@ -237,6 +237,48 @@ func _initialize() -> void:
 	else:
 		_fail("home banner label 快速开始 not found")
 
+	# ============ 12. R11 clue hotspot: real hover + click -> 2d6 check modal -> roll animation
+	var thread_id: String = "clue_askhistorians_thread"
+	w = game.crpg_world
+	w.warp_to_hotspot(thread_id, 0.86)
+	await _frames(6)
+	w.stop()
+	await _frames(3)
+	var hs_xz: Vector2 = w.get_hotspot_xz(thread_id)
+	var hs_scr: Vector2 = cam.unproject_position(Vector3(hs_xz.x, w.ground_height_at(hs_xz) + 0.78, hs_xz.y))
+	print("[e2e] hotspot screen pos=", hs_scr)
+	await _move_mouse(hs_scr)
+	await _frames(5)
+	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("左键读帖"), "hover tooltip over thread hotspot (text=%s)" % game.crpg_tooltip_lbl.text)
+	await _click_canvas(hs_scr)
+	await _frames(8)
+	_check(game.crpg_check_active and game.crpg_check_clue_id == thread_id, "real click on thread hotspot opens 2d6 check modal (active=%s clue=%s)" % [str(game.crpg_check_active), str(game.crpg_check_clue_id)])
+	_check(game.overlay_host.get_child_count() == 1 and game.crpg_check_die != null, "check modal visible with dice widget")
+	_check(not game.crpg_world.nameplates_enabled and bool(game.crpg_world.input_locked), "world input locked + nameplates hidden behind check modal")
+	var roll_btn: Button = _find_button(game.overlay_host, "掷骰")
+	_check(roll_btn != null, "check modal has 掷骰 · 2d6 button")
+	game.set_rpg_rng_seed(20261226)
+	if roll_btn != null:
+		await _click_control(roll_btn)
+		await _frames(4)
+		_check(game.crpg_check_phase == "rolling" or game.crpg_check_phase == "rolled", "real click starts dice roll (phase=%s)" % game.crpg_check_phase)
+		await create_timer(0.85).timeout
+		await _frames(5)
+	_check(game.crpg_check_phase == "rolled" and not game.crpg_check_result.is_empty(), "dice animation settles into rolled result")
+	_check(game.save.rpg.checks.has(thread_id), "real-click check writes rpg.checks[%s]" % thread_id)
+	var roll_ok: bool = bool(game.crpg_check_result.get("success", false))
+	_check(roll_ok == RpgSystem.has_clue(game.save, thread_id), "check result success=%s matches clue bookkeeping" % str(roll_ok))
+	var after_btn: Button = _find_button(game.overlay_host, "收下线索")
+	if after_btn == null:
+		after_btn = _find_button(game.overlay_host, "稍后再来")
+	_check(after_btn != null, "rolled modal offers close button")
+	if after_btn != null:
+		await _click_control(after_btn)
+		await _frames(6)
+	_check(not game.crpg_check_active and game.overlay_host.get_child_count() == 0, "real click closes check modal")
+	_check(not bool(game.crpg_world.input_locked) and game.crpg_world.nameplates_enabled, "world input + nameplates restored after modal close")
+	_check(game.crpg_pages_lbl != null and game.crpg_pages_lbl.text.begins_with("线索 "), "adventure handbook header shows clue counter (%s)" % (game.crpg_pages_lbl.text if game.crpg_pages_lbl != null else ""))
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
 

@@ -70,6 +70,19 @@ var crpg_plate_name_lbl: Label = null
 var crpg_plate_avatar_tex: TextureRect = null
 var crpg_tracker_box: VBoxContainer = null
 var crpg_pages_lbl: Label = null
+# ---- R11 clue checks (2d6) + hotspots
+var crpg_check_active: bool = false
+var crpg_check_clue_id: String = ""
+var crpg_check_phase: String = "ready"   # ready / rolling / rolled
+var crpg_check_result: Dictionary = {}
+var crpg_check_discover: Dictionary = {}
+var crpg_check_return_npc: String = ""
+var crpg_check_die: KQDieRoll = null
+var crpg_check_status_lbl: Label = null
+var crpg_check_roll_btn: Button = null
+var crpg_check_close_btn: Button = null
+var crpg_check_root: Control = null
+var crpg_rng: RandomNumberGenerator = null
 var crpg_minimap = null
 var crpg_tooltip: PanelContainer = null
 var crpg_tooltip_lbl: Label = null
@@ -93,6 +106,9 @@ const CRPG_QUALITY_NAMES := {"low": "低", "medium": "中", "high": "高（默�
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if crpg_rng == null:
+		crpg_rng = RandomNumberGenerator.new()
+		crpg_rng.randomize()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var sw: int = 1120
 	var sh: int = 700
@@ -478,6 +494,17 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	crpg_plate_bar = null
 	crpg_tracker_box = null
 	crpg_pages_lbl = null
+	crpg_check_active = false
+	crpg_check_phase = "ready"
+	crpg_check_clue_id = ""
+	crpg_check_result = {}
+	crpg_check_discover = {}
+	crpg_check_return_npc = ""
+	crpg_check_die = null
+	crpg_check_status_lbl = null
+	crpg_check_roll_btn = null
+	crpg_check_close_btn = null
+	crpg_check_root = null
 	current_screen = name
 	editor_ref = null
 	word_lbl = null
@@ -1944,6 +1971,7 @@ func _connect_crpg_world() -> void:
 		return
 	crpg_world.npc_interact_requested.connect(_on_crpg_npc_interact)
 	crpg_world.pickup_reached.connect(_on_crpg_pickup)
+	crpg_world.hotspot_reached.connect(_on_crpg_hotspot_reached)
 	crpg_world.ground_clicked.connect(_on_crpg_ground_clicked)
 	crpg_world.hover_changed.connect(_on_crpg_hover_changed)
 	crpg_world.hover_cleared.connect(_on_crpg_hover_cleared)
@@ -2112,7 +2140,7 @@ func _build_adventure() -> void:
 	th.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
 	th.add_child(KQUi.label("冒险手册", 16.5, Color("#ffe2c2"), false, true, true))
 	th.add_child(KQUi.spacer(true))
-	crpg_pages_lbl = KQUi.label("书页 0/5", 11.5, Color("#ffd98f"), false, true)
+	crpg_pages_lbl = KQUi.label("线索 0/15 · 书页 0/5", 11.0, Color("#ffd98f"), false, true)
 	th.add_child(crpg_pages_lbl)
 	tv.add_child(th)
 	var tsub := KQUi.label("点击条目，学者猫自动走向该守望者", 10.5, KQUi.C_MUTED, false, true)
@@ -2268,6 +2296,10 @@ func _crpg_sync_world_state() -> void:
 		states[str(npc.get("id", ""))] = _crpg_stage_state(i)
 	crpg_world.set_npc_states(states)
 	crpg_world.set_pickups_taken(_crpg_dict()["pages"])
+	var hstates: Dictionary = {}
+	for cl in DataStore.rpg_clues():
+		hstates[str(cl.get("id", ""))] = _crpg_hotspot_state_for(cl)
+	crpg_world.set_hotspot_states(hstates)
 
 func _crpg_refresh_all() -> void:
 	if current_screen != "adventure":
@@ -2302,12 +2334,21 @@ func _crpg_refresh_tracker() -> void:
 		return
 	KQUi.clear_children(crpg_tracker_box)
 	var pages: Dictionary = _crpg_dict()["pages"]
+	var ds_node = get_node_or_null("/root/DataStore")
+	var total_found: int = 0
+	var total_clues: int = 15
+	if ds_node != null:
+		var all_cl: Array = ds_node.rpg_clues()
+		total_clues = all_cl.size()
+		for cl in all_cl:
+			if RpgSystem.has_clue(save, str(cl.get("id", ""))):
+				total_found += 1
 	if crpg_pages_lbl != null:
 		var got: int = 0
 		for k in pages.keys():
 			if bool(pages[k]):
 				got += 1
-		crpg_pages_lbl.text = "书页 %d / 5" % got
+		crpg_pages_lbl.text = "线索 %d/%d · 书页 %d/5" % [total_found, total_clues, got]
 	var rw: Dictionary = DataStore.crpg_rewards()
 	for i in range(DataStore.campaign().size()):
 		var st: Dictionary = DataStore.campaign()[i]
@@ -2352,6 +2393,21 @@ func _crpg_refresh_tracker() -> void:
 		var sl := KQUi.label(sub, 10.5, (Color("#ffd98f") if state == "ready" else KQUi.C_MUTED), false)
 		sl.clip_text = true
 		rv.add_child(sl)
+		var clue_found: int = 0
+		var clue_total: int = 3
+		var clue_complete: bool = false
+		if ds_node != null:
+			var csum: Dictionary = RpgSystem.stage_clue_summary(save, str(st.get("id", "")), ds_node.rpg_content)
+			clue_found = int(csum.get("found", 0))
+			clue_total = int(csum.get("total", 3))
+			clue_complete = bool(csum.get("complete", false))
+		var ccol: Color = Color("#ffd98f") if clue_complete else (Color("#9fdcb8") if clue_found > 0 else Color("#8d897b"))
+		if state == "locked":
+			ccol = Color("#737b88")
+		var clbl := KQUi.label("线索 %d/%d" % [clue_found, clue_total], 10.0, ccol, false, true)
+		clbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(clbl)
 		var glyph: String = "→"
 		var gcol: Color = accent
 		match state:
@@ -2625,6 +2681,7 @@ func _crpg_build_choices(choices: VBoxContainer, npc: Dictionary, idx: int, stat
 		_crpg_add_choice(choices, "再写一版，冲更高分 →", false, func():
 			_crpg_close_dialogue()
 			_enter_stage(idx, _next_thread_for_stage(idx), false))
+		_crpg_add_npc_clue_choice(choices, idx)
 		_crpg_add_choice(choices, "先看看本关规则与原帖", false, func():
 			_crpg_close_dialogue()
 			show_stage_modal(idx))
@@ -2634,6 +2691,7 @@ func _crpg_build_choices(choices: VBoxContainer, npc: Dictionary, idx: int, stat
 	_crpg_add_choice(choices, enter_label, true, func():
 		_crpg_close_dialogue()
 		_enter_stage(idx, _next_thread_for_stage(idx), false))
+	_crpg_add_npc_clue_choice(choices, idx)
 	_crpg_add_choice(choices, "先看看本关规则与原帖", false, func():
 		_crpg_close_dialogue()
 		show_stage_modal(idx))
@@ -2752,6 +2810,31 @@ func _on_crpg_hover_changed(id: String, screen_pos: Vector2, kind: String) -> vo
 		crpg_tooltip_icon.text = "◆"
 		crpg_tooltip_icon.add_theme_color_override("font_color", Color(str(npc.get("color", "#ffc857"))))
 		crpg_tooltip_lbl.text = "左键交谈 · %s（%s）" % [str(npc.get("full_name", "")), str(npc.get("title", ""))]
+	elif kind == "hotspot":
+		var clue: Dictionary = DataStore.rpg_clue(id)
+		if clue.is_empty():
+			return
+		var st_h: String = _crpg_hotspot_state_for(clue)
+		var chk: Dictionary = clue.get("check", {})
+		var rules: Dictionary = _rpg_rules_dict()
+		var sk_name: String = str(rules.get("skills", {}).get(str(chk.get("skill", "")), {}).get("name", "检定"))
+		var df_lbl: String = str(rules.get("difficulty_labels", {}).get(str(chk.get("difficulty", "")), ""))
+		var df_val: int = int(rules.get("difficulties", {}).get(str(chk.get("difficulty", "")), 8))
+		var verb: String = "读帖" if str(clue.get("kind", "")) == "thread" else "调查"
+		crpg_tooltip_icon.text = "❖" if str(clue.get("kind", "")) == "thread" else "✦"
+		crpg_tooltip_icon.add_theme_color_override("font_color", KQUi.C_GOLD)
+		match st_h:
+			"found", "resolved":
+				crpg_tooltip_icon.add_theme_color_override("font_color", Color("#5fe0a5"))
+				crpg_tooltip_lbl.text = "已收录线索 · %s" % str(clue.get("title", ""))
+			"failed":
+				crpg_tooltip_icon.add_theme_color_override("font_color", Color("#e0704a"))
+				crpg_tooltip_lbl.text = "%s重试 · %s（白检定 · %s %d）" % [verb, str(clue.get("title", "")), sk_name, df_val]
+			"locked":
+				crpg_tooltip_icon.add_theme_color_override("font_color", Color("#8a93a6"))
+				crpg_tooltip_lbl.text = "未解锁或已错过 · %s" % str(clue.get("title", ""))
+			_:
+				crpg_tooltip_lbl.text = "左键%s · %s（%s · %s %d · %s）" % [verb, str(clue.get("title", "")), sk_name, df_lbl, df_val, "红" if str(chk.get("type", "white")) == "red" else "白"]
 	else:
 		var nm: String = ""
 		for pk in DataStore.crpg_world().get("pickups", []):
@@ -2837,6 +2920,11 @@ func _crpg_enter_studio_from_hud() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE and current_screen == "adventure" and crpg_check_active:
+			if crpg_check_phase != "rolling":
+				_crpg_close_check_modal()
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_ESCAPE and current_screen == "adventure" and crpg_dialog_open:
 			if overlay_host == null or overlay_host.get_child_count() == 0:
 				_crpg_close_dialogue()
@@ -4889,3 +4977,501 @@ func show_post_modal(post_id: String) -> void:
 	footer.add_child(close_b)
 
 # ---- end of Game.gd
+# ============================================================ R11: clue hotspots + 2d6 check modal
+func set_rpg_rng_seed(s: int) -> void:
+	if crpg_rng == null:
+		crpg_rng = RandomNumberGenerator.new()
+	crpg_rng.seed = s
+
+func _on_crpg_hotspot_reached(clue_id: String) -> void:
+	if current_screen != "adventure":
+		return
+	_crpg_start_clue_check(clue_id, "world")
+
+func _crpg_stage_locked_state(stage_id: String) -> bool:
+	var idx: int = RpgSystem.STAGE_ORDER.find(stage_id)
+	if idx < 0 or idx >= DataStore.campaign().size():
+		return false
+	return not _stage_unlocked(DataStore.campaign()[idx])
+
+func _crpg_hotspot_state_for(clue: Dictionary) -> String:
+	var cid: String = str(clue.get("id", ""))
+	if cid == "":
+		return "available"
+	if RpgSystem.has_clue(save, cid):
+		return "found"
+	var stage: String = str(clue.get("stage", ""))
+	if _crpg_stage_locked_state(stage):
+		return "locked"
+	var chk = clue.get("check", {})
+	if typeof(chk) != TYPE_DICTIONARY or chk.is_empty():
+		return "available"
+	var ctx := {"record_key": cid, "stage": stage}
+	var blk: String = RpgSystem.check_block_reason(save, chk, ctx)
+	if blk == "resolved":
+		return "resolved"
+	if blk == "once_only" or blk == "locked":
+		return "locked"
+	var checks = save.get("rpg", {}).get("checks", {})
+	if typeof(checks) == TYPE_DICTIONARY and checks.has(cid):
+		var rec = checks[cid]
+		if typeof(rec) == TYPE_DICTIONARY and bool(rec.get("failed", false)):
+			return "failed"
+	return "available"
+
+func _crpg_npc_clue_for_stage(idx: int) -> Dictionary:
+	if idx < 0 or idx >= DataStore.campaign().size():
+		return {}
+	var sid: String = str(DataStore.campaign()[idx].get("id", ""))
+	for c in DataStore.rpg_clues_for_stage(sid):
+		if str(c.get("kind", "")) == "npc":
+			return c
+	return {}
+
+func _crpg_add_npc_clue_choice(choices: VBoxContainer, idx: int) -> void:
+	var clue: Dictionary = _crpg_npc_clue_for_stage(idx)
+	if clue.is_empty():
+		return
+	var cid: String = str(clue.get("id", ""))
+	var chk: Dictionary = clue.get("check", {})
+	var rules: Dictionary = _rpg_rules_dict()
+	var sk_def: Dictionary = rules.get("skills", {}).get(str(chk.get("skill", "")), {})
+	var sk_name: String = str(sk_def.get("name", "检定"))
+	var df_key: String = str(chk.get("difficulty", "medium"))
+	var df_val: int = int(rules.get("difficulties", {}).get(df_key, 8))
+	var df_lbl: String = str(rules.get("difficulty_labels", {}).get(df_key, df_key))
+	var is_red: bool = str(chk.get("type", "white")) == "red"
+	if RpgSystem.has_clue(save, cid):
+		var done_lbl := KQUi.label("✓ 线索已收录 · %s（%s）" % [str(clue.get("title", "")), sk_name], 12.0, Color("#7fe3b0"), true, true)
+		choices.add_child(done_lbl)
+		return
+	var stage: String = str(clue.get("stage", ""))
+	var blk: String = RpgSystem.check_block_reason(save, chk, {"record_key": cid, "stage": stage})
+	if blk != "":
+		var gone_lbl := KQUi.label("✕ 红检定已用尽 · %s（本门另有 2 条线索可查）" % str(clue.get("title", "")), 12.0, Color("#e0a090"), true, true)
+		choices.add_child(gone_lbl)
+		return
+	var btext: String = "检定 · %s（%s · %s %d · %s）" % [str(clue.get("title", "")), sk_name, df_lbl, df_val, "红" if is_red else "白"]
+	_crpg_add_choice(choices, btext, false, func(): _crpg_start_clue_check(cid, "npc"))
+
+func _crpg_start_clue_check(clue_id: String, _source: String = "") -> Dictionary:
+	if current_screen != "adventure":
+		return {}
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return {}
+	var clue: Dictionary = ds.rpg_clue(clue_id)
+	if clue.is_empty():
+		return {}
+	var stage: String = str(clue.get("stage", ""))
+	if _crpg_stage_locked_state(stage):
+		var idx: int = RpgSystem.STAGE_ORDER.find(stage)
+		var need: int = int(DataStore.campaign()[idx].get("unlockAt", 0)) if idx >= 0 and idx < DataStore.campaign().size() else 0
+		show_toast("这门尚未解锁：需要 Karma ≥ %d（当前 %d）。" % [need, int(save.get("karma", 0))])
+		return {}
+	if RpgSystem.has_clue(save, clue_id):
+		show_toast("线索已收录 · %s" % str(clue.get("title", "")))
+		return {}
+	var chk = clue.get("check", {})
+	if typeof(chk) != TYPE_DICTIONARY or chk.is_empty():
+		return {}
+	var ctx := {"record_key": clue_id, "stage": stage}
+	var blk: String = RpgSystem.check_block_reason(save, chk, ctx)
+	if blk != "":
+		if blk == "once_only" or blk == "locked":
+			show_toast("红检定一案一次，这条线索已经错过了。")
+		else:
+			show_toast("这项检定已经成功结案。")
+		return {}
+	if crpg_dialog_open:
+		crpg_check_return_npc = crpg_dialog_npc
+		_crpg_close_dialogue()
+	else:
+		crpg_check_return_npc = ""
+	if crpg_world != null:
+		crpg_world.stop()
+		crpg_world.input_locked = true
+		crpg_world.set_nameplates_visible(false)
+	_crpg_hide_tooltip()
+	crpg_check_active = true
+	crpg_check_clue_id = clue_id
+	crpg_check_phase = "ready"
+	crpg_check_result = {}
+	crpg_check_discover = {}
+	_crpg_render_check_modal()
+	return {"ok": true, "clue_id": clue_id}
+
+func _crpg_paper_pill(text: String, fg: Color, font_size: int = 11) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(fg.r, fg.g, fg.b, 0.10)
+	sb.border_color = Color(fg.r, fg.g, fg.b, 0.55)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 3.0
+	sb.content_margin_bottom = 3.0
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := KQUi.label(text, font_size, fg, false, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(l)
+	return p
+
+func _crpg_render_check_modal() -> void:
+	if not crpg_check_active or overlay_host == null:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var clue: Dictionary = ds.rpg_clue(crpg_check_clue_id)
+	if clue.is_empty():
+		return
+	var rules: Dictionary = _rpg_rules_dict()
+	var chk: Dictionary = clue.get("check", {})
+	var stage: String = str(clue.get("stage", ""))
+	var idx: int = RpgSystem.STAGE_ORDER.find(stage)
+	if idx < 0:
+		idx = 0
+	var st: Dictionary = DataStore.campaign()[idx] if idx < DataStore.campaign().size() else {}
+	var sk_id: String = str(chk.get("skill", "evidence"))
+	var sk_def: Dictionary = rules.get("skills", {}).get(sk_id, {})
+	var sk_name: String = str(sk_def.get("name", sk_id))
+	var attr_id: String = str(sk_def.get("attribute", "intellect"))
+	var attr_def: Dictionary = rules.get("attributes", {}).get(attr_id, {})
+	var attr_name: String = str(attr_def.get("name", attr_id))
+	var df_key: String = str(chk.get("difficulty", "medium"))
+	var df_val: int = int(rules.get("difficulties", {}).get(df_key, 8))
+	var df_lbl: String = str(rules.get("difficulty_labels", {}).get(df_key, df_key))
+	var is_red: bool = str(chk.get("type", "white")) == "red"
+	var stage_col: Color = KQUiV4.COMMUNITY_COLORS.get(stage, KQUiV4.C_OCHRE_DARK)
+	var c_ink: Color = KQUiV4.C_INK
+	var c_soft: Color = KQUiV4.C_INK_SOFT
+	var c_ochre: Color = KQUiV4.C_OCHRE_DARK
+	var c_rust: Color = KQUiV4.C_RUST
+	var c_green: Color = Color("#2c7a60")
+	var mods: Dictionary = RpgSystem.collect_modifiers(save, sk_id, rules, ds.rpg_content, {"stage": stage})
+	var skill_val: int = int(mods.get("skill_value", 2))
+	var attr_mod: int = int(mods.get("attribute_mod", 0))
+	var attr_points: int = int(mods.get("attribute_value", 1))
+	var total_mod: int = int(mods.get("total", 0))
+	var kind: String = str(clue.get("kind", "npc"))
+	var source_label: String = "对话检定"
+	if kind == "spot":
+		source_label = "场景调查"
+	elif kind == "thread":
+		source_label = "读帖"
+
+	crpg_check_die = null
+	crpg_check_status_lbl = null
+	crpg_check_roll_btn = null
+	crpg_check_close_btn = null
+	KQUi.clear_children(overlay_host)
+
+	var root := Control.new()
+	root.name = "ClueCheckModal"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay_host.add_child(root)
+	crpg_check_root = root
+	var dim := ColorRect.new()
+	dim.color = Color(0.012, 0.018, 0.020, 0.74)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	var panel: KQPaperPanel = KQUiV4.paper_panel("paper", 30.0, 20.0)
+	panel.name = "CheckPaper"
+	panel.custom_minimum_size = Vector2(760, 0)
+	panel.set_meta("v4_skip_subtree", true)
+	center.add_child(panel)
+	var vb := KQUi.vbox(8)
+	vb.custom_minimum_size = Vector2(700, 0)
+	panel.add_child(vb)
+
+	# ---- header: type pill + gate pill + source + ESC hint
+	var top := KQUi.hbox(8)
+	top.add_child(_crpg_paper_pill(("红检定 · 一案一次" if is_red else "白检定 · 失败可重试"), (c_rust if is_red else c_ochre), 11))
+	top.add_child(_crpg_paper_pill("第 %d 门 · %s" % [idx + 1, str(st.get("short", st.get("name", "")))], stage_col, 11))
+	top.add_child(_crpg_paper_pill(source_label, c_soft, 11))
+	top.add_child(KQUi.spacer(true))
+	top.add_child(KQUi.label("ESC 暂离", 10.5, c_soft, false))
+	vb.add_child(top)
+
+	var title := KQUi.label("检定 · %s" % str(clue.get("title", "")), 24, c_ink, false, true, true)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(title)
+	var sub := KQUi.label("技能：%s  ·  难度：%s %d  ·  %s" % [sk_name, df_lbl, df_val, ("红检定失败即结案" if is_red else "白检定失败可再试")], 12.0, c_soft, true)
+	vb.add_child(sub)
+	vb.add_child(KQUiV4.divider(true, 10))
+
+	# ---- center: dice + modifier breakdown
+	var mid := KQUi.hbox(16)
+	vb.add_child(mid)
+	var left := KQUi.vbox(5)
+	left.custom_minimum_size = Vector2(166, 0)
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_child(left)
+	var die_wrap := CenterContainer.new()
+	die_wrap.custom_minimum_size = Vector2(166, 74)
+	left.add_child(die_wrap)
+	crpg_check_die = KQDieRoll.new()
+	crpg_check_die.set_meta("v4_skip_subtree", true)
+	if crpg_check_phase == "rolled" and not crpg_check_result.is_empty():
+		var dice_now: Array = crpg_check_result.get("dice", [1, 1])
+		crpg_check_die.set_result(int(dice_now[0]), int(dice_now[1]), "auto")
+	else:
+		crpg_check_die.setup(3, 4, "normal")
+		crpg_check_die.modulate.a = 0.5
+	die_wrap.add_child(crpg_check_die)
+	crpg_check_die.roll_finished.connect(_on_crpg_check_die_finished)
+	var dice_cap := KQUi.label("2d6 骰子", 11.5, c_soft, false, true)
+	dice_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	left.add_child(dice_cap)
+
+	var right := KQUi.vbox(4)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_child(right)
+	right.add_child(KQUi.label("技能 · %s  +%d" % [sk_name, skill_val], 13.5, c_ink, false, true))
+	var attr_line: String = "属性 · %s %d  → 修正 %s%d" % [attr_name, attr_points, ("+" if attr_mod >= 0 else ""), attr_mod]
+	right.add_child(KQUi.label(attr_line, 13.0, c_soft, false, true))
+	var extra_parts: Array = []
+	var br: Array = mods.get("breakdown", [])
+	for e in br:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var src: String = str(e.get("source", ""))
+		if src == "thought" or src == "item":
+			extra_parts.append("%s +%d（%s）" % [str(e.get("label", "")), int(e.get("value", 0)), ("思绪" if src == "thought" else "文具")])
+	var bonus_line: String = "额外修正 · 无" if extra_parts.is_empty() else "额外修正 · " + "、".join(extra_parts)
+	var bonus_l := KQUi.label(bonus_line, 12.5, c_soft, true)
+	right.add_child(bonus_l)
+	var formula := KQUi.label("2d6 + %d  ≥  难度 %d" % [total_mod, df_val], 22, c_ink, false, true, true)
+	right.add_child(formula)
+	var tip_txt: String = "双 6 必过（大成功：灵感 +1 · 声望 +3）  ·  双 1 必败（大失败：灵感 +1）"
+	right.add_child(KQUi.label(tip_txt, 11.0, c_soft, true))
+
+	# ---- result / clue card
+	var verdict_col: Color = c_ochre
+	var card_bg: Color = Color(0.12, 0.10, 0.07, 0.055)
+	var card_border: Color = Color(0.45, 0.35, 0.22, 0.32)
+	var res_card := PanelContainer.new()
+	if crpg_check_phase == "rolled" and not crpg_check_result.is_empty():
+		if bool(crpg_check_result.get("crit_success", false)):
+			verdict_col = Color("#8a5a1f")
+		elif bool(crpg_check_result.get("success", false)):
+			verdict_col = c_green
+		else:
+			verdict_col = c_rust
+		card_bg = Color(verdict_col.r, verdict_col.g, verdict_col.b, 0.10)
+		card_border = Color(verdict_col.r, verdict_col.g, verdict_col.b, 0.55)
+	res_card.add_theme_stylebox_override("panel", KQUi.style_flat(card_bg, 10, 14.0, 10.0, card_border, 1))
+	res_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(res_card)
+	var rc := KQUi.vbox(6)
+	rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	res_card.add_child(rc)
+
+	if crpg_check_phase != "rolled" or crpg_check_result.is_empty():
+		crpg_check_status_lbl = KQUi.label("点击「掷骰 · 2d6」，让六位内心声音替你押下这一注。", 14, c_soft, true)
+		rc.add_child(crpg_check_status_lbl)
+		rc.add_child(KQUi.label("检定公式：2d6 + 技能值 + 属性修正 + 思绪/文具修正。检定成功开启线索，首次收录另得 8 XP。", 11.5, c_soft, true))
+	else:
+		var r: Dictionary = crpg_check_result
+		var dices: Array = r.get("dice", [1, 1])
+		var d1: int = int(dices[0])
+		var d2: int = int(dices[1])
+		var crit_s: bool = bool(r.get("crit_success", false))
+		var crit_f: bool = bool(r.get("crit_fail", false))
+		var ok: bool = bool(r.get("success", false))
+		var verdict: String = "检定失败"
+		if crit_s:
+			verdict = "大成功！"
+		elif ok:
+			verdict = "检定成功"
+		elif crit_f:
+			verdict = "大失败……"
+		var head_r := KQUi.hbox(8)
+		head_r.add_child(KQUi.label(verdict, 23, verdict_col, false, true, true))
+		head_r.add_child(_crpg_paper_pill(("红检定" if is_red else "白检定"), verdict_col, 10))
+		if crit_s:
+			head_r.add_child(_crpg_paper_pill("双 6 · 命运翻牌", verdict_col, 10))
+		elif crit_f:
+			head_r.add_child(_crpg_paper_pill("双 1 · 失败也有用", verdict_col, 10))
+		head_r.add_child(KQUi.spacer(true))
+		var sum_txt: String = "%d + %d + %d = %d" % [d1, d2, int(r.get("mod_total", 0)), int(r.get("total", 0))]
+		var cmp_txt: String = "≥" if int(r.get("total", 0)) >= int(r.get("difficulty", 8)) else "<"
+		head_r.add_child(KQUi.label("%s %s %d" % [sum_txt, cmp_txt, int(r.get("difficulty", 8))], 16, c_ink, false, true, true))
+		rc.add_child(head_r)
+		var lines: Array = []
+		if ok:
+			lines.append("检定通过：+%d XP。" % int(r.get("xp_gained", 0)))
+			if bool(crpg_check_discover.get("new", false)):
+				lines.append("线索首次收录：+%d XP。" % int(crpg_check_discover.get("xp_gained", 0)))
+			if crit_s:
+				lines.append("双 6 大成功：灵感 +%d，本门声望 +3。" % int(r.get("inspiration_gained", 0)))
+			var lv: Dictionary = r.get("levelup", {})
+			if int(lv.get("levels_gained", 0)) > 0:
+				lines.append("升级！Lv.%d —— 等级奖励已发放（角色面板可分配技能点）。" % int(lv.get("new_level", 1)))
+		else:
+			if crit_f:
+				lines.append("双 1 必败，但失败也有用：灵感 +%d。" % int(r.get("inspiration_gained", 0)))
+			if is_red:
+				lines.append("红检定一案一次，这条线索已经错过——本门还有 2 条线索可找。")
+			else:
+				var insp_gain: int = int(r.get("inspiration_gained", 0))
+				if insp_gain > 0 and not crit_f:
+					lines.append("补偿：灵感 +%d。" % insp_gain)
+				lines.append("白检定失败可重试：升级技能、换思绪/文具，再回来试一次。")
+		rc.add_child(KQUi.label("\n".join(lines), 13.0, c_ink, true))
+		if ok:
+			var cc := PanelContainer.new()
+			cc.add_theme_stylebox_override("panel", KQUi.style_flat(Color(0.90, 0.85, 0.74, 0.52), 8, 12.0, 8.0, Color(0.45, 0.35, 0.22, 0.42), 1))
+			cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rc.add_child(cc)
+			var cvb := KQUi.vbox(4)
+			cvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cc.add_child(cvb)
+			var chd := KQUi.hbox(6)
+			chd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chd.add_child(KQUi.label("◆ 线索已收录", 12.5, verdict_col, false, true))
+			chd.add_child(KQUi.label(str(clue.get("title", "")), 17, c_ink, false, true, true))
+			cvb.add_child(chd)
+			cvb.add_child(KQUi.label(str(clue.get("text", "")), 12.5, c_soft, true))
+			var vd: Dictionary = _crpg_voice_defs()
+			var vname: String = str(vd.get(sk_id, {}).get("name", sk_name))
+			cvb.add_child(KQUi.label("「%s」—— %s的低语" % [str(clue.get("voice_line", "")), vname], 12.5, c_ochre, true))
+
+	# ---- footer buttons
+	var foot := KQUi.hbox(10)
+	vb.add_child(foot)
+	var fhint := KQUi.label(("红检定 · 一案一次" if is_red else "白检定 · 失败可重试"), 11, c_soft, false, true)
+	fhint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fhint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(fhint)
+	if crpg_check_phase == "rolled" and not crpg_check_result.is_empty():
+		var was_ok: bool = bool(crpg_check_result.get("success", false))
+		if was_ok:
+			crpg_check_close_btn = KQUiV4.ink_button("收下线索 →", "primary")
+			crpg_check_close_btn.pressed.connect(func(): _crpg_close_check_modal())
+			foot.add_child(crpg_check_close_btn)
+		else:
+			var can_retry: bool = RpgSystem.can_attempt_check(save, chk, {"record_key": crpg_check_clue_id, "stage": stage})
+			if can_retry:
+				crpg_check_roll_btn = KQUiV4.ink_button("再试一次 · 2d6", "primary")
+				crpg_check_roll_btn.pressed.connect(func(): _crpg_retry_check())
+				foot.add_child(crpg_check_roll_btn)
+			crpg_check_close_btn = KQUiV4.ink_button(("稍后再来" if can_retry else "知道了"), ("ghost" if can_retry else "secondary"))
+			crpg_check_close_btn.pressed.connect(func(): _crpg_close_check_modal())
+			foot.add_child(crpg_check_close_btn)
+	else:
+		crpg_check_roll_btn = KQUiV4.ink_button("掷骰 · 2d6", "primary")
+		crpg_check_roll_btn.pressed.connect(func(): _crpg_roll_check(true, []))
+		foot.add_child(crpg_check_roll_btn)
+		crpg_check_close_btn = KQUiV4.ink_button("暂不检定", "ghost")
+		crpg_check_close_btn.pressed.connect(func(): _crpg_close_check_modal())
+		foot.add_child(crpg_check_close_btn)
+
+func _crpg_roll_check(animate: bool = true, forced_dice: Array = []) -> Dictionary:
+	if not crpg_check_active or crpg_check_phase != "ready":
+		return {}
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return {}
+	var clue: Dictionary = ds.rpg_clue(crpg_check_clue_id)
+	if clue.is_empty():
+		return {}
+	var chk: Dictionary = clue.get("check", {})
+	var stage: String = str(clue.get("stage", ""))
+	var rules: Dictionary = _rpg_rules_dict()
+	var dice: Array = forced_dice.duplicate()
+	if dice.size() < 2:
+		if crpg_rng == null:
+			crpg_rng = RandomNumberGenerator.new()
+			crpg_rng.randomize()
+		dice = [crpg_rng.randi_range(1, 6), crpg_rng.randi_range(1, 6)]
+	var check_def: Dictionary = chk.duplicate(true)
+	check_def["stage"] = stage
+	var ctx := {"record_key": crpg_check_clue_id, "stage": stage}
+	var res: Dictionary = RpgSystem.resolve_check(save, check_def, rules, ds.rpg_content, dice, ctx)
+	if bool(res.get("blocked", false)):
+		crpg_check_result = res
+		crpg_check_phase = "rolled"
+		_crpg_render_check_modal()
+		return res
+	crpg_check_result = res
+	var disc: Dictionary = {}
+	if bool(res.get("success", false)):
+		disc = RpgSystem.discover_clue(save, crpg_check_clue_id, rules, ds.rpg_content)
+	crpg_check_discover = disc
+	write_save()
+	refresh_header()
+	crpg_check_phase = "rolling"
+	if crpg_check_status_lbl != null and is_instance_valid(crpg_check_status_lbl):
+		crpg_check_status_lbl.text = "骰子滚动中…… 六位声音都屏住了呼吸。"
+		crpg_check_status_lbl.add_theme_color_override("font_color", KQUiV4.C_OCHRE_DARK)
+	if crpg_check_roll_btn != null and is_instance_valid(crpg_check_roll_btn):
+		crpg_check_roll_btn.disabled = true
+		crpg_check_roll_btn.text = "投掷中…"
+	if crpg_check_close_btn != null and is_instance_valid(crpg_check_close_btn):
+		crpg_check_close_btn.disabled = true
+	_crpg_sync_world_state()
+	_crpg_refresh_tracker()
+	_crpg_refresh_minimap()
+	if crpg_check_die != null and is_instance_valid(crpg_check_die):
+		crpg_check_die.modulate.a = 1.0
+		crpg_check_die.roll(int(dice[0]), int(dice[1]), "auto", animate)
+		if not animate and crpg_check_active and crpg_check_phase == "rolling":
+			_on_crpg_check_die_finished(int(dice[0]), int(dice[1]))
+	else:
+		crpg_check_phase = "rolled"
+		_crpg_render_check_modal()
+	return res
+
+func _on_crpg_check_die_finished(_dice_a: int, _dice_b: int) -> void:
+	if not crpg_check_active or crpg_check_phase != "rolling":
+		return
+	crpg_check_phase = "rolled"
+	_crpg_render_check_modal()
+
+func _crpg_retry_check() -> void:
+	if not crpg_check_active:
+		return
+	crpg_check_phase = "ready"
+	crpg_check_result = {}
+	crpg_check_discover = {}
+	_crpg_render_check_modal()
+	_crpg_roll_check(true, [])
+
+func _crpg_close_check_modal() -> void:
+	if not crpg_check_active and (overlay_host == null or overlay_host.get_child_count() == 0):
+		return
+	var ret_npc: String = crpg_check_return_npc
+	crpg_check_return_npc = ""
+	crpg_check_active = false
+	crpg_check_phase = "ready"
+	crpg_check_clue_id = ""
+	crpg_check_result = {}
+	crpg_check_discover = {}
+	crpg_check_die = null
+	crpg_check_status_lbl = null
+	crpg_check_roll_btn = null
+	crpg_check_close_btn = null
+	crpg_check_root = null
+	if overlay_host != null:
+		KQUi.clear_children(overlay_host)
+	if crpg_world != null:
+		crpg_world.input_locked = false
+		if current_screen == "adventure":
+			crpg_world.set_nameplates_visible(true)
+		_crpg_hide_tooltip()
+	if current_screen == "adventure":
+		_crpg_refresh_all()
+		if ret_npc != "":
+			_crpg_open_dialogue(ret_npc, false)

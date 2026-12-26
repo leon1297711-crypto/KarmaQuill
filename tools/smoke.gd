@@ -249,6 +249,9 @@ func _initialize() -> void:
 	# ---- R10: RPG rules & data layer unit tests (pure, no UI impact)
 	_run_r10_tests(game, ds)
 
+	# ---- R11: clue hotspots + 2d6 check modal (real game.save, fixed dice / seeded rng)
+	await _run_r11_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -591,3 +594,221 @@ func _check(cond: bool, label: String) -> void:
 func _fail(label: String) -> void:
 	failures += 1
 	print("[smoke] FAIL " + label)
+func _run_r11_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R11 clue hotspots & 2d6 check UI ----")
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	game.show_screen("adventure")
+	await _step()
+	game._crpg_refresh_all()
+	await _step()
+	var w = game.crpg_world
+	# ---- hotspots built (5 npc logical + 10 world objects)
+	_check(w != null and w.hotspots.size() == 15, "r11 CrpgWorld builds 15 clue hotspots (got %d)" % (w.hotspots.size() if w != null else -1))
+	_check(w.get_world_hotspots().size() == 10, "r11 10 clickable world hotspots (5 spot + 5 thread)")
+	var kind_counts := {"npc": 0, "spot": 0, "thread": 0}
+	var world_obj_ok := true
+	for h in w.hotspots:
+		var kd: String = str(h.get("kind", ""))
+		if kind_counts.has(kd):
+			kind_counts[kd] += 1
+		if bool(h.get("world_obj", false)) != (kd != "npc"):
+			world_obj_ok = false
+	_check(int(kind_counts["npc"]) == 5 and int(kind_counts["spot"]) == 5 and int(kind_counts["thread"]) == 5 and world_obj_ok, "r11 hotspot kinds 5/5/5 with npc logical + 10 world objects")
+	var hpos_ok: bool = true
+	for h in w.get_world_hotspots():
+		var hp: Vector2 = Vector2(h["pos"].x, h["pos"].z)
+		if hp.distance_to(w._clamp_walk(hp)) > 0.03:
+			hpos_ok = false
+	_check(hpos_ok, "r11 every world hotspot sits on walkable ground (no blocker push)")
+	_check(w.hotspot_state("clue_askhistorians_spot") == "available", "r11 stage0 spot hotspot available")
+	_check(w.hotspot_state("clue_explainlikeimfive_spot") == "locked" and w.hotspot_state("clue_historymemes_spot") == "locked", "r11 locked gates show locked hotspots")
+	var locked_res: Dictionary = game._crpg_start_clue_check("clue_explainlikeimfive_spot")
+	_check(locked_res.is_empty() and not game.crpg_check_active and game.overlay_host.get_child_count() == 0, "r11 locked-gate hotspot refuses check and only toasts")
+
+	# ---- npc dialogue choice -> check modal -> forced success -> clue + XP + handbook
+	var hist_title: String = str(ds.rpg_clue("clue_askhistorians_npc").get("title", ""))
+	game._crpg_open_dialogue("npc_historian", false)
+	await _step()
+	var chk_btn: Button = _find_button(game.crpg_dialog, "检定 · " + hist_title)
+	_check(chk_btn != null, "r11 historian dialogue offers clue check choice (%s)" % hist_title)
+	_check(_find_button(game.crpg_dialog, "先看看本关规则与原帖") != null, "r11 dialogue keeps original choices alongside clue check")
+	if chk_btn != null:
+		chk_btn.pressed.emit()
+		await _step()
+	_check(game.crpg_check_active and game.crpg_check_clue_id == "clue_askhistorians_npc", "r11 pressing check choice opens modal for npc clue")
+	_check(not bool(game.crpg_dialog_open) and not game.crpg_world.nameplates_enabled and bool(game.crpg_world.input_locked), "r11 check modal closes dialogue, hides nameplates, locks world input")
+	_check(game.crpg_check_return_npc == "npc_historian", "r11 check remembers NPC to return to after modal")
+	_check(game.overlay_host.get_child_count() == 1 and game.crpg_check_die != null and game.crpg_check_die.is_inside_tree(), "r11 check modal builds KQDieRoll dice widget")
+	_check(_find_button(game.overlay_host, "掷骰") != null and _find_button(game.overlay_host, "暂不检定") != null, "r11 ready modal offers 掷骰 + 暂不检定")
+	_check(_find_label_prefix(game.overlay_host, "检定 · " + hist_title) != null, "r11 modal title shows 检定 · clue title")
+	_check(_label_contains(game.overlay_host, "2d6 + 2"), "r11 modal shows formula 2d6 + 2")
+	var xp0: int = int(game.save.rpg.xp)
+	var res_npc: Dictionary = game._crpg_roll_check(false, [4, 4])
+	_check(bool(res_npc.get("ok", false)) and bool(res_npc.get("success", false)) and not bool(res_npc.get("crit_success", true)), "r11 npc 4+4+2=10 vs medium 8 -> success")
+	_check(game.crpg_check_phase == "rolled" and game.overlay_host.get_child_count() == 1, "r11 roll settles modal into rolled phase")
+	_check(RpgSystem.has_clue(game.save, "clue_askhistorians_npc"), "r11 success records clue in rpg.clues")
+	_check(game.save.rpg.checks.has("clue_askhistorians_npc") and int(game.save.rpg.checks["clue_askhistorians_npc"].attempts) == 1 and bool(game.save.rpg.checks["clue_askhistorians_npc"].success), "r11 rpg.checks records clue id with attempts=1 success")
+	_check(int(game.save.rpg.xp) >= xp0 + 18, "r11 success awards check 10 XP + clue 8 XP (got +%d)" % (int(game.save.rpg.xp) - xp0))
+	_check(w.hotspot_state("clue_askhistorians_npc") == "found", "r11 hotspot state becomes found after clue")
+	var done_btn: Button = _find_button(game.overlay_host, "收下线索")
+	_check(done_btn != null and _find_label_prefix(game.overlay_host, "检定成功") != null, "r11 success modal shows 检定成功 + 收下线索")
+	_check(_label_contains(game.overlay_host, "线索已收录") and _label_contains(game.overlay_host, hist_title), "r11 success modal reveals clue card")
+	_check(game.crpg_pages_lbl.text.begins_with("线索 1/15 ·"), "r11 handbook header shows clue count 1/15 (got %s)" % game.crpg_pages_lbl.text)
+	_check(_find_label_exact(game.crpg_tracker_box, "线索 1/3") != null, "r11 handbook stage row shows 线索 1/3")
+	if done_btn != null:
+		done_btn.pressed.emit()
+		await _step()
+	_check(not game.crpg_check_active and game.overlay_host.get_child_count() == 0, "r11 收下线索 closes modal")
+	_check(bool(game.crpg_dialog_open) and game.crpg_dialog_npc == "npc_historian", "r11 closing npc check returns to dialogue")
+	_check(_find_label_prefix(game.crpg_dialog, "✓ 线索已收录") != null, "r11 dialogue now shows 线索已收录 instead of check button")
+	_check(not game.crpg_world.nameplates_enabled, "r11 returned dialogue hides nameplates again")
+	game._crpg_close_dialogue()
+	await _step()
+
+	# ---- spot hotspot: white fail (retryable) -> close -> reopen -> retry success attempts=2
+	var spot_id: String = "clue_askhistorians_spot"
+	var xp1: int = int(game.save.rpg.xp)
+	_check(w.hotspot_state(spot_id) == "available", "r11 spot hotspot still available before check")
+	game._crpg_start_clue_check(spot_id, "world")
+	await _step()
+	_check(game.crpg_check_active and _find_button(game.overlay_host, "掷骰") != null, "r11 spot check opens ready modal")
+	var res_f: Dictionary = game._crpg_roll_check(false, [1, 2])
+	_check(bool(res_f.get("ok", false)) and not bool(res_f.get("success", true)) and not bool(res_f.get("crit_fail", true)), "r11 spot 1+2+2=5 vs easy 6 -> normal failure")
+	_check(not RpgSystem.has_clue(game.save, spot_id) and int(game.save.rpg.xp) == xp1, "r11 failed check grants no clue and no XP")
+	_check(bool(game.save.rpg.checks[spot_id].failed) and RpgSystem.can_attempt_check(game.save, ds.rpg_clue(spot_id).check, {"record_key": spot_id, "stage": "askhistorians"}), "r11 white failure is recorded and retryable")
+	_check(w.hotspot_state(spot_id) == "failed" and _find_label_prefix(game.overlay_host, "检定失败") != null, "r11 failure modal shows 检定失败 and hotspot state failed")
+	_check(_find_button(game.overlay_host, "再试一次") != null and _find_button(game.overlay_host, "稍后再来") != null, "r11 white failure offers 再试一次 + 稍后再来")
+	_check(_label_contains(game.overlay_host, "白检定失败可重试"), "r11 failure copy explains white retry")
+	var later_b: Button = _find_button(game.overlay_host, "稍后再来")
+	if later_b != null:
+		later_b.pressed.emit()
+		await _step()
+	_check(not game.crpg_check_active and game.overlay_host.get_child_count() == 0 and w.hotspot_state(spot_id) == "failed", "r11 稍后再来 closes modal, hotspot stays failed/retryable")
+	w.warp_to_hotspot(spot_id)
+	await _step()
+	w.hotspot_reached.emit(spot_id)
+	await _step()
+	_check(game.crpg_check_active and game.crpg_check_clue_id == spot_id, "r11 failed hotspot opens check again")
+	var res_s: Dictionary = game._crpg_roll_check(false, [3, 4])
+	_check(bool(res_s.get("success", false)) and int(res_s.get("attempts", 0)) == 2, "r11 white retry succeeds on attempt 2")
+	_check(RpgSystem.has_clue(game.save, spot_id) and int(game.save.rpg.xp) >= xp1 + 18, "r11 retry success unlocks spot clue + 10/8 XP")
+	_check(w.hotspot_state(spot_id) == "found", "r11 spot hotspot state updates to found")
+	var done2: Button = _find_button(game.overlay_host, "收下线索")
+	if done2 != null:
+		done2.pressed.emit()
+		await _step()
+	_check(not game.crpg_check_active and game.overlay_host.get_child_count() == 0 and not game.crpg_dialog_open, "r11 closing world check returns to world without dialogue")
+
+	# ---- thread hotspot: crit fail copy + compensation, then crit success
+	var thread_id: String = "clue_askhistorians_thread"
+	var insp_before: int = int(game.save.get("inspiration", 0))
+	game._crpg_start_clue_check(thread_id, "world")
+	await _step()
+	var res_cf: Dictionary = game._crpg_roll_check(false, [1, 1])
+	_check(bool(res_cf.get("crit_fail", false)) and not bool(res_cf.get("success", true)) and int(res_cf.get("inspiration_gained", 0)) == 1, "r11 double 1 -> crit fail +1 inspiration")
+	_check(_find_label_prefix(game.overlay_host, "大失败") != null and _label_contains(game.overlay_host, "双 1 必败"), "r11 crit fail modal shows 大失败 + 双 1 文案")
+	_check(int(game.save.get("inspiration", 0)) == insp_before + 1, "r11 crit fail inspiration persisted")
+	_check(RpgSystem.can_attempt_check(game.save, ds.rpg_clue(thread_id).check, {"record_key": thread_id, "stage": "askhistorians"}), "r11 white crit fail remains retryable")
+	_check(_find_button(game.overlay_host, "再试一次") != null, "r11 crit fail modal offers 再试一次 button")
+	var later3: Button = _find_button(game.overlay_host, "稍后再来")
+	if later3 != null:
+		later3.pressed.emit()
+		await _step()
+	game._crpg_start_clue_check(thread_id, "world")
+	await _step()
+	var rep0: int = RpgSystem.get_reputation(game.save, "askhistorians")
+	var res_cs: Dictionary = game._crpg_roll_check(false, [6, 6])
+	_check(bool(res_cs.get("crit_success", false)) and bool(res_cs.get("success", false)) and int(res_cs.get("inspiration_gained", 0)) == 1, "r11 double 6 -> crit success +1 inspiration")
+	_check(int(RpgSystem.get_reputation(game.save, "askhistorians")) == mini(100, rep0 + 3), "r11 crit success +3 askhistorians reputation (got %d)" % RpgSystem.get_reputation(game.save, "askhistorians"))
+	_check(_find_label_prefix(game.overlay_host, "大成功！") != null and _label_contains(game.overlay_host, "双 6 大成功"), "r11 crit success modal shows 大成功！ + 双 6 文案")
+	_check(RpgSystem.has_clue(game.save, thread_id), "r11 crit success unlocks thread clue")
+	_check(game.crpg_pages_lbl.text.begins_with("线索 3/15 ·") and _find_label_exact(game.crpg_tracker_box, "线索 3/3") != null, "r11 handbook shows 3/15 total and stage 0 complete 3/3")
+	var done3: Button = _find_button(game.overlay_host, "收下线索")
+	if done3 != null:
+		done3.pressed.emit()
+		await _step()
+
+	# ---- fixed rng seed determinism on neutralpolitics spot
+	var np_spot: String = "clue_neutralpolitics_spot"
+	game.set_rpg_rng_seed(20261226)
+	var rng_ref := RandomNumberGenerator.new()
+	rng_ref.seed = 20261226
+	var exp_dice: Array = [rng_ref.randi_range(1, 6), rng_ref.randi_range(1, 6)]
+	game._crpg_start_clue_check(np_spot, "world")
+	await _step()
+	var res_seed: Dictionary = game._crpg_roll_check(false, [])
+	_check(res_seed.get("dice", []) == exp_dice, "r11 fixed seed 20261226 reproduces RNG dice %s (got %s)" % [str(exp_dice), str(res_seed.get("dice", []))])
+	_check(game.crpg_check_phase == "rolled" and bool(res_seed.get("ok", false)), "r11 seeded roll resolves modal")
+	_check(bool(res_seed.get("success", false)) == RpgSystem.has_clue(game.save, np_spot), "r11 seeded outcome matches clue bookkeeping (success=%s)" % str(res_seed.get("success", false)))
+	var after_seed_btn: Button = _find_button(game.overlay_host, "收下线索")
+	if after_seed_btn == null:
+		after_seed_btn = _find_button(game.overlay_host, "稍后再来")
+	if after_seed_btn != null:
+		after_seed_btn.pressed.emit()
+		await _step()
+	_check(not game.crpg_check_active and game.overlay_host.get_child_count() == 0, "r11 closing seeded modal")
+
+	# ---- red check (historymemes npc) with temporary karma to unlock gate 5
+	var red_id: String = "clue_historymemes_npc"
+	var keep_karma: int = int(game.save.get("karma", 0))
+	game.save["karma"] = 500
+	game._crpg_refresh_all()
+	await _step()
+	_check(w.hotspot_state("clue_historymemes_spot") == "available" and w.hotspot_state("clue_explainlikeimfive_spot") == "available", "r11 karma 500 unlocks gates 4/5 hotspots")
+	game._crpg_open_dialogue("npc_memeuser", false)
+	await _step()
+	var red_title: String = str(ds.rpg_clue(red_id).get("title", ""))
+	var red_btn: Button = _find_button(game.crpg_dialog, "检定 · " + red_title)
+	_check(red_btn != null and red_btn.text.contains("红"), "r11 meme dialogue offers red check choice (%s)" % red_title)
+	if red_btn != null:
+		red_btn.pressed.emit()
+		await _step()
+	_check(game.crpg_check_active and game.crpg_check_clue_id == red_id, "r11 red check modal opens")
+	var res_red: Dictionary = game._crpg_roll_check(false, [1, 2])
+	_check(bool(res_red.get("ok", false)) and not bool(res_red.get("success", true)) and str(res_red.get("type", "")) == "red", "r11 red check 1+2+2=5 vs hard 10 fails")
+	_check(not RpgSystem.has_clue(game.save, red_id) and RpgSystem.check_block_reason(game.save, ds.rpg_clue(red_id).check, {"record_key": red_id, "stage": "historymemes"}) == "once_only", "r11 red failure is once-only / locked")
+	_check(w.hotspot_state(red_id) == "locked" and _find_button(game.overlay_host, "再试一次") == null and _find_button(game.overlay_host, "知道了") != null, "r11 red-failed dialogue hotspot locked + modal only offers 知道了")
+	_check(_label_contains(game.overlay_host, "红检定一案一次"), "r11 red failure modal explains 一案一次")
+	var know_b: Button = _find_button(game.overlay_host, "知道了")
+	if know_b != null:
+		know_b.pressed.emit()
+		await _step()
+	_check(not game.crpg_check_active and bool(game.crpg_dialog_open) and game.crpg_dialog_npc == "npc_memeuser", "r11 closing red modal returns to meme dialogue")
+	_check(_find_label_prefix(game.crpg_dialog, "✕ 红检定已用尽") != null, "r11 dialogue shows 红检定已用尽 after red fail")
+	game._crpg_close_dialogue()
+	await _step()
+	var red_try: Dictionary = game._crpg_start_clue_check(red_id, "npc")
+	_check(red_try.is_empty() and not game.crpg_check_active, "r11 starting red check again after failure is blocked")
+	game.save["karma"] = keep_karma
+	game._crpg_refresh_all()
+	await _step()
+	_check(int(game.save.get("karma", 0)) == keep_karma and w.hotspot_state("clue_explainlikeimfive_spot") == "locked", "r11 temporary karma restored for following tests")
+	print("[smoke] ---- R11 done ----")
+
+
+func _find_label_prefix(node: Node, prefix: String) -> Label:
+	if node is Label and node.is_visible_in_tree() and node.text.begins_with(prefix):
+		return node
+	for c in node.get_children():
+		var r: Label = _find_label_prefix(c, prefix)
+		if r != null:
+			return r
+	return null
+
+func _find_label_exact(node: Node, text: String) -> Label:
+	if node is Label and node.is_visible_in_tree() and node.text == text:
+		return node
+	for c in node.get_children():
+		var r: Label = _find_label_exact(c, text)
+		if r != null:
+			return r
+	return null
+
+func _label_contains(node: Node, needle: String) -> bool:
+	if node is Label and node.is_visible_in_tree() and node.text.contains(needle):
+		return true
+	for c in node.get_children():
+		if _label_contains(c, needle):
+			return true
+	return false
