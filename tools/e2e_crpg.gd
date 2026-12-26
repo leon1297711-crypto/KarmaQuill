@@ -616,6 +616,172 @@ func _initialize() -> void:
 	game.save_path = prev_path15
 	_check(game.current_screen == "adventure" and not game.thought_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp15_abs), "R15 cabinet closed cleanly, temp save removed")
 
+	# ============ 17. R16 casebook + reputation + level rewards (real clicks)
+	print("[e2e] ---- R16 casebook / reputation / level rewards ----")
+	var ds16 = game.get_node("/root/DataStore")
+	var rules16: Dictionary = ds16.rpg_rules()
+	var content16: Dictionary = ds16.rpg_content
+	var camp16: Array = ds16.campaign()
+	var prev_path16: String = game.save_path
+	game.save_path = "res://.cache/e2e_r16_save.json"
+	var tmp16_abs: String = ProjectSettings.globalize_path("res://.cache/e2e_r16_save.json")
+	if FileAccess.file_exists(tmp16_abs):
+		DirAccess.remove_absolute(tmp16_abs)
+	var h1_16: String = str(camp16[0]["threads"][0])
+	var h2_16: String = str(camp16[0]["threads"][1])
+	var e1_16: String = str(camp16[3]["threads"][0])
+	var s16: Dictionary = game._default_save()
+	s16["karma"] = 500
+	s16["coins"] = 20
+	s16["inspiration"] = 2
+	s16["xp"] = 0
+	s16["badges"] = ["first_reply", "historian", "diplomat", "karma100"]
+	s16["stats"] = {"submissions": 1, "total_words": 160, "warnings": 0, "sum_score": 92}
+	s16["mastered_questions"] = [h1_16]
+	s16["read_posts"] = [h1_16, h2_16, e1_16]
+	s16["question_progress"] = {
+		h1_16: {"best": 92, "attempts": 1, "last_score": 92, "updated": "2026-12-26"},
+		h2_16: {"best": 90, "attempts": 1, "last_score": 90, "updated": "2026-12-26"},
+		e1_16: {"best": 70, "attempts": 1, "last_score": 70, "updated": "2026-12-26"}
+	}
+	s16["stages"]["0"]["mastered"] = true
+	s16["stages"]["0"]["best"] = 92
+	s16["stages"]["0"]["attempts"] = 1
+	s16["stages"]["0"]["task_id"] = h1_16
+	s16["stages"]["1"]["mastered"] = true
+	s16["stages"]["1"]["best"] = 90
+	s16["stages"]["1"]["attempts"] = 1
+	s16["stages"]["1"]["task_id"] = h2_16
+	s16["crpg"] = {"met": ["npc_historian"], "claimed": {"1": true}, "pages": {}}
+	s16["rpg"] = RpgSystem.default_rpg(rules16)
+	s16["rpg"]["level"] = 1
+	s16["rpg"]["xp"] = 60
+	s16["rpg"]["rewards_claimed_level"] = 1
+	s16["rpg"]["skill_points"] = 0
+	s16["rpg"]["attr_points"] = 0
+	s16["rpg"]["reputation"] = {"askhistorians": 30, "neutralpolitics": 55}
+	s16["rpg"]["thoughts_unlocked"] = []
+	s16["rpg"]["thoughts_equipped"] = []
+	var cl16: Array = RpgSystem.clues_for_stage("askhistorians", content16)
+	var cmap16: Dictionary = {}
+	for i in range(mini(2, cl16.size())):
+		cmap16[str(cl16[i].get("id", ""))] = true
+	s16["rpg"]["clues"] = cmap16
+	game.save = s16
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _frames(8)
+	if game.crpg_casebook_open_btn == null:
+		game.show_screen("adventure", {"fresh": true})
+		game.refresh_header()
+		game._crpg_refresh_all()
+		await _frames(8)
+	# 17a. HUD tracker entry 案件簿 / 展开 ▸
+	_check(game.crpg_casebook_open_btn != null and game.crpg_casebook_open_btn.text == "展开 ▸" and _find_label_prefix(game.crpg_hud_root, "案件簿") != null, "R16 HUD tracker shows 案件簿 + 展开 ▸ button")
+	var open16: Button = game.crpg_casebook_open_btn
+	await _click_control(open16)
+	await _frames(10)
+	_check(game.casebook_panel_open and game.current_screen == "adventure" and game.overlay_host.get_child_count() == 1 and game.casebook_panel_paper != null, "R16 real click 展开 ▸ opens casebook paper over adventure")
+	_check(game.crpg_world.input_locked and not game.crpg_world.nameplates_enabled, "R16 casebook locks world input + hides nameplates")
+	var pr16: Rect2 = game.casebook_panel_paper.get_global_rect()
+	print("[e2e] R16 casebook paper=", pr16, " gate0=", game.casebook_gate_cards["askhistorians"]["card"].get_global_rect() if game.casebook_gate_cards.has("askhistorians") else Rect2())
+	_check(pr16.position.x >= 0.0 and pr16.end.x <= 1440.0 and pr16.position.y >= 64.0 and pr16.end.y <= 860.0 and pr16.size.x >= 1100.0, "R16 casebook paper fits 1440x860 below the header")
+	_check(game.casebook_gate_cards.size() == 5 and game.casebook_question_widgets.size() == 20 and game.casebook_rep_rows.size() == 5, "R16 real panel builds 5 gate cards x 4 questions + 5 reputation bars")
+	var top16_ok: bool = true
+	for txt16 in ["案件簿 · CASEBOOK", "已读 3/20", "已掌握 1/20", "可领奖 1", "已领 1", "线索 2/15", "等级 Lv.1"]:
+		if _find_label(game.overlay_host, txt16) == null:
+			top16_ok = false
+			print("[e2e] R16 missing top pill: ", txt16)
+	_check(top16_ok, "R16 top pills show 已读 3/20 · 已掌握 1/20 · 可领奖 1 · 已领 1 · 线索 2/15 · 等级 Lv.1")
+	_check(str(game.casebook_gate_cards["askhistorians"].status_lbl.text) == "可领奖" and str(game.casebook_gate_cards["neutralpolitics"].status_lbl.text) == "已领" and str(game.casebook_gate_cards["amitheasshole"].status_lbl.text) == "未读" and str(game.casebook_gate_cards["explainlikeimfive"].status_lbl.text) == "进行中" and str(game.casebook_gate_cards["historymemes"].status_lbl.text) == "未读", "R16 gate headers show 可领奖 / 已领 / 未读 / 进行中 / 未读")
+	var statuses16_ok: bool = true
+	for st16 in ["已掌握", "可领奖", "已领", "进行中", "未读"]:
+		if _find_label(game.overlay_host, st16) == null:
+			statuses16_ok = false
+			print("[e2e] R16 missing status label: ", st16)
+	_check(statuses16_ok, "R16 real overlay visibly renders all five statuses 已掌握/可领奖/已领/进行中/未读")
+	_check(str(game.casebook_question_widgets[h1_16].status_lbl.text) == "已掌握" and str(game.casebook_question_widgets[h1_16].meta_lbl.text) == "已读 · 线索 2/3 · 最佳 92" and str(game.casebook_question_widgets[h2_16].status_lbl.text) == "可领奖", "R16 question rows show per-question status + 已读 · 线索 n/3 · 最佳分")
+	_check(abs(float(game.casebook_rep_rows["askhistorians"].bar.value) - 30.0) < 0.01 and str(game.casebook_rep_rows["askhistorians"].value_lbl.text) == "30" and str(game.casebook_rep_rows["askhistorians"].tier_lbl.text) != "" and abs(float(game.casebook_rep_rows["neutralpolitics"].bar.value) - 55.0) < 0.01, "R16 5 reputation bars render values (AskHistorians 30 / NeutralPolitics 55) + tiers")
+	var gate0_rect16: Rect2 = game.casebook_gate_cards["askhistorians"]["card"].get_global_rect()
+	var gate4_rect16: Rect2 = game.casebook_gate_cards["historymemes"]["card"].get_global_rect()
+	_check(gate0_rect16.position.x >= pr16.position.x and gate0_rect16.size.x >= 205.0 and gate4_rect16.end.x <= pr16.end.x and gate4_rect16.size.y >= 240.0 and gate4_rect16.position.y + gate4_rect16.size.y <= pr16.end.y, "R16 five gate columns are readable side-by-side inside the casebook paper")
+	# close via real click
+	await _click_control(game.casebook_close_btn)
+	await _frames(8)
+	_check(not game.casebook_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled, "R16 real click 关闭 × restores HUD/world")
+	# 17b. footer switch: 角色面板 → / 思维阁 →
+	await _click_control(game.crpg_casebook_open_btn)
+	await _frames(8)
+	await _click_control(game.casebook_char_btn)
+	await _frames(8)
+	_check(game.char_panel_open and not game.casebook_panel_open and game.overlay_host.get_child_count() == 1 and game.char_rep_rows.size() == 5, "R16 real click 角色面板 → opens character panel with 5 reputation rows")
+	await _click_control(game.char_close_btn)
+	await _frames(8)
+	await _click_control(game.crpg_casebook_open_btn)
+	await _frames(8)
+	await _click_control(game.casebook_thought_btn)
+	await _frames(8)
+	_check(game.thought_panel_open and not game.casebook_panel_open and game.overlay_host.get_child_count() == 1 and game.thought_cards.size() == 8, "R16 real click 思维阁 → opens thought cabinet (8 thoughts)")
+	await _click_control(game.thought_close_btn)
+	await _frames(8)
+	_check(game.overlay_host.get_child_count() == 0 and not game.thought_panel_open and not game.char_panel_open, "R16 cabinet/char panels closed cleanly")
+	# 17c. click question row -> studio stage 0 thread 1
+	await _click_control(game.crpg_casebook_open_btn)
+	await _frames(8)
+	var qrow16: Control = game.casebook_question_widgets[h2_16]["row"]
+	await _click_control(qrow16)
+	await _frames(10)
+	_check(game.current_screen == "studio" and game.active_stage_idx == 0 and game.studio_thread_idx == 1 and not game.casebook_panel_open, "R16 real click question Q2 opens writing studio at stage 0 thread 1")
+	var h_adv16: Button = _find_header_button("冒险")
+	_check(h_adv16 != null, "R16 header 冒险 button present to return from studio")
+	if h_adv16 != null:
+		await _click_control(h_adv16)
+		await _frames(8)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R16 header 冒险 returns to adventure")
+	if game.crpg_casebook_open_btn == null:
+		game.show_screen("adventure", {"fresh": true})
+		game.refresh_header()
+		game._crpg_refresh_all()
+		await _frames(8)
+	# 17d. claim quest -> +10 声望 +25 XP -> Lv2 grants (skill point / +5 墨币 / +1 灵感 / 2nd thought slot)
+	game._crpg_open_dialogue("npc_historian", false)
+	await _frames(8)
+	_check(game.crpg_dialog_open and game.crpg_dialog_npc == "npc_historian", "R16 historian dialogue open at ready state for claim")
+	var claim16: Button = _find_button(game.crpg_dialog, "领取通关奖励")
+	_check(claim16 != null, "R16 dialogue offers 领取通关奖励")
+	if claim16 != null:
+		await _click_control(claim16)
+		await _frames(10)
+	_check(bool(game.save.crpg.claimed.get("0", false)) and RpgSystem.get_reputation(game.save, "askhistorians") == 40, "R16 real click claim: quest claimed + AskHistorians reputation 30 -> 40")
+	_check(int(game.save.rpg.xp) == 85 and int(game.save.rpg.level) == 2 and int(game.save.rpg.rewards_claimed_level) == 2, "R16 claim +25 RPG XP (60 -> 85) reaches Lv.2 and claims Lv2 rewards")
+	_check(int(game.save.coins) == 33 and int(game.save.inspiration) == 3 and int(game.save.rpg.skill_points) == 1 and int(game.save.xp) == 25 and int(game.save.karma) == 515, "R16 claim keeps legacy +15/+8/+25 and adds Lv2 +5 墨币/+1 灵感/+1 技能点 (coins 33, insp 3)")
+	_check(int(game.save.rpg.attr_points) == 0 and RpgSystem.thought_slots_unlocked(game.save, rules16) == 2 and (game.save.rpg.thoughts_unlocked as Array).has("iron_evidence") and (game.save.rpg.thoughts_unlocked as Array).has("night_lamp"), "R16 Lv2 unlocks 2nd thought slot + iron_evidence/night_lamp thoughts")
+	_check(game.crpg_reward_banner.visible and _find_label(game.crpg_reward_box, "+15 Karma") != null and _find_label(game.crpg_reward_box, "+10 声望 · AskHistorians") != null and _find_label(game.crpg_reward_box, "+25 经验") != null and _find_label(game.crpg_reward_box, "升级 Lv.2") != null, "R16 reward banner shows legacy pills + +10 声望 · AskHistorians + +25 经验 + 升级 Lv.2")
+	_check(_find_label_prefix(game.crpg_reward_box, "Lv.2 奖励 · ") != null and _find_label_prefix(game.crpg_reward_box, "✦ 新思绪 · ") != null, "R16 reward banner shows Lv.2 奖励 summary + 新思绪 pills")
+	_check(game.toast_label.visible and game.toast_label.text.begins_with("升级！Lv.2") and game.toast_label.text.contains("技能点 +1") and game.toast_label.text.contains("2 个思维槽"), "R16 level-up toast announces 升级！Lv.2 + summary (got %s)" % game.toast_label.text)
+	var disk16: Dictionary = {}
+	if FileAccess.file_exists(tmp16_abs):
+		var parsed16 = JSON.parse_string(FileAccess.get_file_as_string(tmp16_abs))
+		disk16 = parsed16 if typeof(parsed16) == TYPE_DICTIONARY else {}
+	_check(int(disk16.get("rpg", {}).get("level", 0)) == 2 and int(disk16.get("rpg", {}).get("rewards_claimed_level", 0)) == 2 and int(disk16.get("rpg", {}).get("skill_points", 0)) == 1 and int(disk16.get("rpg", {}).get("reputation", {}).get("askhistorians", 0)) == 40 and int(disk16.get("coins", 0)) == 33 and int(disk16.get("inspiration", 0)) == 3, "R16 Lv2 + reputation + coins persisted to disk save")
+	_check(_find_button(game.crpg_dialog, "再写一版 · 打开写作台") != null, "R16 dialogue refreshed to claimed state after level-up")
+	var leave16: Button = _find_button(game.crpg_dialog, "离开")
+	if leave16 != null:
+		await _click_control(leave16)
+		await _frames(6)
+	_check(not bool(game.crpg_dialog_open), "R16 离开 closes dialogue after claim")
+	# 17e. reopen casebook: statuses/rep/level refreshed live
+	await _click_control(game.crpg_casebook_open_btn)
+	await _frames(8)
+	_check(game.casebook_panel_open and str(game.casebook_gate_cards["askhistorians"].status_lbl.text) == "已领" and str(game.casebook_question_widgets[h1_16].status_lbl.text) == "已掌握" and str(game.casebook_question_widgets[h2_16].status_lbl.text) == "已领", "R16 reopened casebook shows AskHistorians gate + questions now 已领/已掌握")
+	_check(abs(float(game.casebook_rep_rows["askhistorians"].bar.value) - 40.0) < 0.01 and _find_label(game.overlay_host, "已领 2") != null and _find_label(game.overlay_host, "可领奖 0") != null and _find_label(game.overlay_host, "等级 Lv.2") != null, "R16 casebook refreshed after claim: rep 40, 已领 2, 可领奖 0, 等级 Lv.2")
+	await _click_control(game.casebook_close_btn)
+	await _frames(8)
+	if FileAccess.file_exists(tmp16_abs):
+		DirAccess.remove_absolute(tmp16_abs)
+	game.save_path = prev_path16
+	_check(not game.casebook_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled and not FileAccess.file_exists(tmp16_abs), "R16 casebook closed, world restored, temp save removed")
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
 

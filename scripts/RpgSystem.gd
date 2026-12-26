@@ -739,6 +739,189 @@ static func stage_clue_summary(save: Dictionary, stage_id: String, content: Dict
 				by_kind[k] = int(by_kind[k]) + 1
 	return {"stage": stage_id, "found": found, "total": total, "complete": total > 0 and found >= total, "ids": ids, "by_kind": by_kind}
 
+# ============================================================ R16 casebook / reputation / level grants
+static func normalize_casebook_progress(save: Dictionary) -> void:
+	if typeof(save.get("read_posts", null)) != TYPE_ARRAY:
+		save["read_posts"] = []
+	if typeof(save.get("question_progress", null)) != TYPE_DICTIONARY:
+		save["question_progress"] = {}
+
+static func post_is_read(save: Dictionary, post_id: String) -> bool:
+	var ids: Array = _as_array(save.get("read_posts", []))
+	return ids.has(post_id)
+
+## Mark an original post as read (opened in studio/archive or submitted). Returns true only when newly added.
+static func mark_post_read(save: Dictionary, post_id: String) -> bool:
+	var pid: String = str(post_id)
+	if pid == "":
+		return false
+	normalize_casebook_progress(save)
+	var ids: Array = save["read_posts"]
+	if ids.has(pid):
+		return false
+	ids.append(pid)
+	return true
+
+static func question_progress(save: Dictionary, post_id: String) -> Dictionary:
+	normalize_casebook_progress(save)
+	var pid: String = str(post_id)
+	var qp: Dictionary = _as_dict(save.get("question_progress", {}))
+	var rec: Dictionary = _as_dict(qp.get(pid, {}))
+	var mastered: Array = _as_array(save.get("mastered_questions", []))
+	var best: int = _to_int(rec.get("best", 0), 0)
+	if mastered.has(pid) and best < 85:
+		best = 85
+	return {
+		"best": best, "attempts": _to_int(rec.get("attempts", 0), 0),
+		"last_score": _to_int(rec.get("last_score", 0), 0),
+		"mastered": mastered.has(pid), "updated": str(rec.get("updated", ""))
+	}
+
+## Record a graded submission for one of the 20 casebook questions.
+static func record_question_progress(save: Dictionary, post_id: String, score: int, day: String = "") -> Dictionary:
+	normalize_casebook_progress(save)
+	var pid: String = str(post_id)
+	var qp: Dictionary = _as_dict(save.get("question_progress", {}))
+	var rec: Dictionary = _as_dict(qp.get(pid, {}))
+	rec["attempts"] = _to_int(rec.get("attempts", 0), 0) + 1
+	rec["best"] = maxi(_to_int(rec.get("best", 0), 0), int(score))
+	rec["last_score"] = int(score)
+	rec["updated"] = str(day)
+	qp[pid] = rec
+	save["question_progress"] = qp
+	mark_post_read(save, pid)
+	return rec
+
+## Per-question casebook status. Mastered wins; otherwise the gate reward state wins,
+## then read/attempted becomes active, else unread. Locked gates never show active/claimable.
+static func question_status(save: Dictionary, stage_unlocked: bool, stage_mastered: bool, stage_claimed: bool, post_id: String) -> String:
+	var pid: String = str(post_id)
+	if _as_array(save.get("mastered_questions", [])).has(pid):
+		return "mastered"
+	if not stage_unlocked:
+		return "unread"
+	if stage_claimed:
+		return "claimed"
+	if stage_mastered:
+		return "ready"
+	if post_is_read(save, pid) or _to_int(question_progress(save, pid).get("attempts", 0), 0) > 0:
+		return "active"
+	return "unread"
+
+static func casebook_status_label(status: String) -> String:
+	match status:
+		"mastered":
+			return "已掌握"
+		"active":
+			return "进行中"
+		"ready":
+			return "可领奖"
+		"claimed":
+			return "已领"
+		"locked":
+			return "未解锁"
+	return "未读"
+
+## Build the full 5 gates x 4 questions casebook view model (pure read-only).
+static func casebook_data(save: Dictionary, rules: Dictionary, content: Dictionary, campaign: Array, post_titles: Dictionary = {}) -> Dictionary:
+	ensure_rpg(save, rules, content)
+	normalize_casebook_progress(save)
+	var crpg: Dictionary = _as_dict(save.get("crpg", {}))
+	var claimed_map: Dictionary = _as_dict(crpg.get("claimed", {}))
+	var stages: Dictionary = _as_dict(save.get("stages", {}))
+	var karma: int = _to_int(save.get("karma", 0), 0)
+	var mastered_list: Array = _as_array(save.get("mastered_questions", []))
+	var gates: Array = []
+	var total_read: int = 0
+	var total_mastered: int = 0
+	var total_clues: int = 0
+	var total_clue_cap: int = 0
+	var claimable: int = 0
+	var claimed_count: int = 0
+	var locked_gates: int = 0
+	for i in range(campaign.size()):
+		if typeof(campaign[i]) != TYPE_DICTIONARY:
+			continue
+		var st: Dictionary = campaign[i]
+		var stage_id: String = str(st.get("id", ""))
+		var stage_unlocked: bool = karma >= _to_int(st.get("unlockAt", 0), 0)
+		var rec: Dictionary = _as_dict(stages.get(str(i), {}))
+		var stage_mastered: bool = bool(rec.get("mastered", false))
+		var stage_claimed: bool = bool(claimed_map.get(str(i), false))
+		var clues_found: int = clue_count(save, stage_id, content)
+		var clue_defs: Array = clues_for_stage(stage_id, content)
+		var clues_total: int = clue_defs.size()
+		total_clues += clues_found
+		total_clue_cap += clues_total
+		var rep: int = get_reputation(save, stage_id)
+		var tier: Dictionary = reputation_tier(rep, content)
+		var threads: Array = _as_array(st.get("threads", []))
+		var questions: Array = []
+		var read_count: int = 0
+		var mastered_count: int = 0
+		var attempt_count: int = 0
+		for qi in range(threads.size()):
+			var pid: String = str(threads[qi])
+			var qp: Dictionary = question_progress(save, pid)
+			var q_read: bool = post_is_read(save, pid)
+			var q_mastered: bool = mastered_list.has(pid)
+			var q_status: String = question_status(save, stage_unlocked, stage_mastered, stage_claimed, pid)
+			var q_best: int = _to_int(qp.get("best", 0), 0)
+			var q_attempts: int = _to_int(qp.get("attempts", 0), 0)
+			if q_read:
+				read_count += 1
+			if q_mastered:
+				mastered_count += 1
+			attempt_count += q_attempts
+			questions.append({
+				"idx": qi, "q_no": qi + 1, "post_id": pid,
+				"title": str(post_titles.get(pid, pid)),
+				"read": q_read, "read_label": "已读" if q_read else "未读",
+				"clues_found": clues_found, "clues_total": clues_total,
+				"clues_text": "线索 %d/%d" % [clues_found, clues_total],
+				"best": q_best, "best_text": ("最佳 %d" % q_best) if q_best > 0 else "最佳 —",
+				"attempts": q_attempts, "mastered": q_mastered,
+				"status": q_status, "status_label": casebook_status_label(q_status)
+			})
+		var gate_status: String = "unread"
+		if not stage_unlocked:
+			gate_status = "locked"
+			locked_gates += 1
+		elif stage_claimed:
+			gate_status = "claimed"
+			claimed_count += 1
+		elif stage_mastered:
+			gate_status = "ready"
+			claimable += 1
+		elif read_count > 0 or attempt_count > 0 or clues_found > 0:
+			gate_status = "active"
+		total_read += read_count
+		total_mastered += mastered_count
+		gates.append({
+			"stage_id": stage_id, "idx": i, "name": str(st.get("name", stage_id)),
+			"short": str(st.get("short", st.get("name", stage_id))),
+			"unlocked": stage_unlocked, "lock_karma": _to_int(st.get("unlockAt", 0), 0),
+			"mastered": stage_mastered, "claimed": stage_claimed,
+			"clues_found": clues_found, "clues_total": clues_total,
+			"clues_text": "线索 %d/%d" % [clues_found, clues_total],
+			"clue_complete": clues_total > 0 and clues_found >= clues_total,
+			"rep": rep, "rep_tier": str(tier.get("label", "陌生访客")),
+			"read_count": read_count, "mastered_count": mastered_count, "attempt_count": attempt_count,
+			"status": gate_status, "status_label": casebook_status_label(gate_status),
+			"questions": questions
+		})
+	var total_questions: int = 0
+	for g in gates:
+		total_questions += _as_array(g.get("questions", [])).size()
+	return {
+		"gates": gates,
+		"totals": {
+			"questions": total_questions, "read": total_read, "mastered": total_mastered,
+			"clues": total_clues, "clue_cap": total_clue_cap,
+			"claimable": claimable, "claimed": claimed_count, "locked": locked_gates
+		}
+	}
+
 # ============================================================ thought cabinet
 static func thought_def(thought_id: String, content: Dictionary = {}) -> Dictionary:
 	return _content_def(_as_array(content.get("thoughts", [])), thought_id)

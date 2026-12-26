@@ -269,6 +269,9 @@ func _initialize() -> void:
 	# ---- R15: thought cabinet UI (8 thoughts / 3 slots by level / equip-unequip) + applied thought effects
 	await _run_r15_tests(game, ds)
 
+	# ---- R16: casebook (5 gates x 4 questions) + 5 reputation bars + full XP/level reward pipeline
+	await _run_r16_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -1915,3 +1918,324 @@ func _run_r15_tests(game: Node, ds: Node) -> void:
 		DirAccess.remove_absolute(tmp_abs)
 	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not game.thought_panel_open and not game.char_panel_open and not FileAccess.file_exists(tmp_abs), "r15 state restored (adventure, no overlay, temp save removed)")
 	print("[smoke] ---- R15 done ----")
+
+func _r16_make_save(game: Node, rules: Dictionary, content: Dictionary, camp: Array) -> Dictionary:
+	var s: Dictionary = game._default_save()
+	var h1: String = str(camp[0]["threads"][0])
+	var h2: String = str(camp[0]["threads"][1])
+	var e1: String = str(camp[3]["threads"][0])
+	var n1: String = str(camp[1]["threads"][0])
+	s["karma"] = 500
+	s["coins"] = 10
+	s["inspiration"] = 2
+	s["xp"] = 0
+	s["badges"] = ["first_reply", "historian", "diplomat", "karma100"]
+	s["stats"] = {"submissions": 1, "total_words": 160, "warnings": 0, "sum_score": 92}
+	s["mastered_questions"] = [h1]
+	s["read_posts"] = [h1, h2, e1]
+	s["question_progress"] = {
+		h1: {"best": 92, "attempts": 1, "last_score": 92},
+		h2: {"best": 90, "attempts": 1, "last_score": 90},
+		e1: {"best": 70, "attempts": 1, "last_score": 70}
+	}
+	s["stages"]["0"]["mastered"] = true
+	s["stages"]["0"]["best"] = 92
+	s["stages"]["0"]["attempts"] = 1
+	s["stages"]["0"]["task_id"] = h1
+	s["stages"]["1"]["mastered"] = true
+	s["stages"]["1"]["best"] = 90
+	s["stages"]["1"]["attempts"] = 1
+	s["stages"]["1"]["task_id"] = h2
+	s["crpg"] = {"met": ["npc_historian"], "claimed": {"1": true}, "pages": {}}
+	s["rpg"] = RpgSystem.default_rpg(rules)
+	s["rpg"]["level"] = 1
+	s["rpg"]["xp"] = 60
+	s["rpg"]["rewards_claimed_level"] = 1
+	s["rpg"]["skill_points"] = 0
+	s["rpg"]["attr_points"] = 0
+	s["rpg"]["reputation"] = {"askhistorians": 30, "neutralpolitics": 55}
+	s["rpg"]["thoughts_unlocked"] = []
+	s["rpg"]["thoughts_equipped"] = []
+	var cl: Array = RpgSystem.clues_for_stage("askhistorians", content)
+	var cmap: Dictionary = {}
+	for i in range(mini(2, cl.size())):
+		cmap[str(cl[i].get("id", ""))] = true
+	s["rpg"]["clues"] = cmap
+	return s
+
+func _run_r16_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R16 casebook + 5 reputation bars + XP/level rewards ----")
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var camp: Array = ds.campaign()
+	var keep_save: Dictionary = game.save.duplicate(true)
+	var keep_path: String = game.save_path
+	var tmp_abs: String = ProjectSettings.globalize_path("res://.cache/smoke_r16_save.json")
+	var tmp_path: String = "res://.cache/smoke_r16_save.json"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.cache"))
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	var h1: String = str(camp[0]["threads"][0])
+	var h2: String = str(camp[0]["threads"][1])
+	var h3: String = str(camp[0]["threads"][2])
+	var h4: String = str(camp[0]["threads"][3])
+	var e1: String = str(camp[3]["threads"][0])
+	var n1: String = str(camp[1]["threads"][0])
+	var forged: Dictionary = _r16_make_save(game, rules, content, camp)
+
+	# ---- 1) pure casebook data: 5 gates x 4 questions, all 5 statuses, clues/best/read fields
+	var data: Dictionary = RpgSystem.casebook_data(forged, rules, content, camp)
+	var gates: Array = data.get("gates", [])
+	var totals: Dictionary = data.get("totals", {})
+	_check(gates.size() == 5 and int(totals.get("questions", 0)) == 20, "r16 casebook data spans 5 gates x 4 questions = 20 (got %d gates / %d questions)" % [gates.size(), int(totals.get("questions", 0))])
+	var all_four: bool = true
+	for g0 in gates:
+		if (g0.get("questions", []) as Array).size() != 4:
+			all_four = false
+	_check(all_four, "r16 every gate lists exactly 4 questions")
+	_check(str(gates[0].get("status", "")) == "ready" and str(gates[0].get("status_label", "")) == "可领奖", "r16 mastered+unclaimed gate 0 = 可领奖")
+	_check(str(gates[1].get("status", "")) == "claimed" and str(gates[1].get("status_label", "")) == "已领", "r16 claimed gate 1 = 已领")
+	_check(str(gates[2].get("status", "")) == "unread" and str(gates[3].get("status", "")) == "active" and str(gates[4].get("status", "")) == "unread", "r16 gates 2/4 unread, gate 3 active (read post)")
+	_check(str(gates[0].get("clues_text", "")) == "线索 2/3" and bool(gates[0].get("clue_complete", true)) == false and int(gates[0].get("clues_found", 0)) == 2, "r16 gate 0 clue count 2/3 propagated")
+	_check(int(gates[0].get("rep", -1)) == 30 and str(gates[0].get("rep_tier", "")) != "" and int(gates[1].get("rep", -1)) == 55, "r16 pure data carries 5-gate reputation values + tier labels")
+	var q0: Array = gates[0].get("questions", [])
+	_check(str(q0[0].get("status_label", "")) == "已掌握" and bool(q0[0].get("mastered", false)) and bool(q0[0].get("read", false)), "r16 q1 (h1) = 已掌握 + 已读")
+	_check(str(q0[1].get("status_label", "")) == "可领奖" and int(q0[1].get("best", 0)) == 90, "r16 q2 (h2) inherits gate 可领奖 + best 90")
+	_check(str(q0[2].get("status_label", "")) == "可领奖" and str(q0[2].get("best_text", "")) == "最佳 —" and str(q0[2].get("best", 0)) == "0", "r16 q3 in mastered gate inherits 可领奖 and shows 最佳 —")
+	_check(str(gates[2]["questions"][0].get("status_label", "")) == "未读" and str(gates[2]["questions"][0].get("best_text", "")) == "最佳 —" and str(gates[2]["questions"][0].get("read_label", "")) == "未读", "r16 unread gate question shows 未读 + 最佳 —")
+	_check(str(q0[0].get("clues_text", "")) == "线索 2/3" and str(q0[0].get("best_text", "")) == "最佳 92" and str(q0[0].get("read_label", "")) == "已读", "r16 q1 fields = 已读 · 线索 2/3 · 最佳 92")
+	_check(str(gates[1]["questions"][0].get("status_label", "")) == "已领" and str(gates[3]["questions"][0].get("status_label", "")) == "进行中" and str(gates[2]["questions"][0].get("status_label", "")) == "未读", "r16 remaining statuses 已领 / 进行中 / 未读 present")
+	var labels_seen: Dictionary = {}
+	for gg in gates:
+		labels_seen[str(gg.get("status_label", ""))] = true
+		for qq in gg.get("questions", []):
+			labels_seen[str(qq.get("status_label", ""))] = true
+	_check(labels_seen.has("未读") and labels_seen.has("进行中") and labels_seen.has("可领奖") and labels_seen.has("已领") and labels_seen.has("已掌握"), "r16 all five required statuses appear in casebook data")
+	# locked gate: questions stay unread even if the post was read
+	var locked_s: Dictionary = forged.duplicate(true)
+	locked_s["karma"] = 0
+	var data_lock: Dictionary = RpgSystem.casebook_data(locked_s, rules, content, camp)
+	_check(not bool(data_lock["gates"][3].get("unlocked", true)) and str(data_lock["gates"][3].get("status_label", "")) == "未解锁" and str(data_lock["gates"][3]["questions"][0].get("status_label", "")) == "未读", "r16 locked gate shows 未解锁 and its read post stays 未读 in casebook")
+	# progress helpers + legacy normalization
+	var prog_s: Dictionary = game._default_save()
+	prog_s.erase("read_posts")
+	prog_s.erase("question_progress")
+	RpgSystem.normalize_casebook_progress(prog_s)
+	_check(prog_s.get("read_posts", null) is Array and prog_s.get("question_progress", null) is Dictionary, "r16 normalize adds read_posts + question_progress to legacy saves")
+	_check(RpgSystem.mark_post_read(prog_s, "p_new") and not RpgSystem.mark_post_read(prog_s, "p_new") and RpgSystem.post_is_read(prog_s, "p_new"), "r16 mark_post_read is idempotent")
+	RpgSystem.record_question_progress(prog_s, "p_new", 70, "2026-12-26")
+	var qpr: Dictionary = RpgSystem.record_question_progress(prog_s, "p_new", 60, "2026-12-26")
+	_check(int(qpr.get("attempts", 0)) == 2 and int(qpr.get("best", 0)) == 70 and int(qpr.get("last_score", 0)) == 60, "r16 record_question_progress tracks attempts and keeps best")
+
+	# ---- 2) casebook UI: HUD entry + panel layout + 20 widgets + 5 rep bars + statuses + switching
+	game.save = forged.duplicate(true)
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	_check(game.crpg_casebook_open_btn != null and game.crpg_casebook_open_btn.text == "展开 ▸" and game.crpg_casebook_open_btn.tooltip_text.contains("案件簿"), "r16 HUD tracker has 案件簿 展开 ▸ button")
+	_check(_label_contains(game.crpg_hud_root, "案件簿") and game.crpg_pages_lbl != null and game.crpg_pages_lbl.text.begins_with("线索 "), "r16 adventure handbook header renamed 案件簿, clue counter kept")
+	game.crpg_casebook_open_btn.pressed.emit()
+	await _step()
+	_check(game.casebook_panel_open and game.overlay_host.get_child_count() == 1 and game.casebook_panel_paper != null, "r16 clicking HUD 展开 opens casebook paper panel")
+	_check(bool(game.crpg_world.input_locked) and not game.crpg_world.nameplates_enabled, "r16 casebook locks world input + hides nameplates")
+	var vs: Vector2 = game.get_viewport().get_visible_rect().size
+	var pr: Rect2 = game.casebook_panel_paper.get_global_rect()
+	_check(pr.size.x <= vs.x and pr.size.y <= vs.y and pr.position.x >= -0.5 and pr.position.y >= 60.0 and pr.end.x <= vs.x + 0.5 and pr.end.y <= vs.y + 0.5, "r16 casebook paper fits inside viewport below header (rect=%s / viewport=%s)" % [str(pr), str(vs)])
+	_check(_find_label_exact(game.overlay_host, "案件簿 · CASEBOOK") != null and _find_label_exact(game.overlay_host, "已读 3/20") != null and _find_label_exact(game.overlay_host, "已掌握 1/20") != null and _find_label_exact(game.overlay_host, "可领奖 1") != null and _find_label_exact(game.overlay_host, "已领 1") != null and _find_label_exact(game.overlay_host, "线索 2/15") != null and _find_label_exact(game.overlay_host, "等级 Lv.1") != null, "r16 header pills show totals 已读3/20 已掌握1/20 可领奖1 已领1 线索2/15 Lv.1")
+	_check(game.casebook_gate_cards.size() == 5 and game.casebook_question_widgets.size() == 20 and game.casebook_rep_rows.size() == 5, "r16 panel builds 5 gate cards, 20 question widgets, 5 reputation bars")
+	_check(str(game.casebook_gate_cards["askhistorians"].status_lbl.text) == "可领奖" and str(game.casebook_gate_cards["neutralpolitics"].status_lbl.text) == "已领" and str(game.casebook_gate_cards["amitheasshole"].status_lbl.text) == "未读" and str(game.casebook_gate_cards["explainlikeimfive"].status_lbl.text) == "进行中", "r16 gate headers show 可领奖/已领/未读/进行中")
+	_check(str(game.casebook_question_widgets[h1].status_lbl.text) == "已掌握" and str(game.casebook_question_widgets[h2].status_lbl.text) == "可领奖" and str(game.casebook_question_widgets[e1].status_lbl.text) == "进行中" and str(game.casebook_question_widgets[n1].status_lbl.text) == "已领", "r16 question rows show 已掌握/可领奖/进行中/已领")
+	var saw_unread: bool = false
+	for wid in game.casebook_question_widgets.values():
+		if str(wid.status_lbl.text) == "未读":
+			saw_unread = true
+	_check(saw_unread and _label_contains(game.overlay_host, "未读") and _label_contains(game.overlay_host, "进行中") and _label_contains(game.overlay_host, "可领奖") and _label_contains(game.overlay_host, "已领") and _label_contains(game.overlay_host, "已掌握"), "r16 rendered panel visibly contains all five status words")
+	_check(str(game.casebook_question_widgets[h1].meta_lbl.text) == "已读 · 线索 2/3 · 最佳 92" and str(game.casebook_question_widgets[h3].meta_lbl.text) == "未读 · 线索 2/3 · 最佳 —", "r16 row meta lines show 已读/未读 · 线索 n/3 · 最佳分")
+	_check(str(game.casebook_gate_cards["askhistorians"].clues_text) == "线索 2/3" and str(game.casebook_question_widgets[h1].clues_text) == "线索 2/3", "r16 clues n/3 rendered at gate + question level")
+	_check(abs(float(game.casebook_rep_rows["askhistorians"].bar.value) - 30.0) < 0.01 and str(game.casebook_rep_rows["askhistorians"].value_lbl.text) == "30" and str(game.casebook_rep_rows["askhistorians"].tier_lbl.text) != "" and abs(float(game.casebook_rep_rows["neutralpolitics"].bar.value) - 55.0) < 0.01, "r16 5 reputation bars show values 30/55 + tier label")
+	_check(game.casebook_rep_rows.has("askhistorians") and game.casebook_rep_rows.has("neutralpolitics") and game.casebook_rep_rows.has("amitheasshole") and game.casebook_rep_rows.has("explainlikeimfive") and game.casebook_rep_rows.has("historymemes"), "r16 all 5 community reputation bars exist")
+	_check(_find_button(game.overlay_host, "关闭") != null and _find_button(game.overlay_host, "角色面板") != null and _find_button(game.overlay_host, "思维阁") != null and game.casebook_close_btn != null and game.casebook_char_btn != null and game.casebook_thought_btn != null, "r16 casebook footer has 角色面板 → / 思维阁 → / 关闭 ×")
+	# footer switches
+	game.casebook_char_btn.pressed.emit()
+	await _step()
+	_check(game.char_panel_open and not game.casebook_panel_open and game.overlay_host.get_child_count() == 1 and game.char_rep_rows.size() == 5, "r16 casebook 角色面板 → switch opens character panel with 5 reputation rows")
+	game.close_character_panel()
+	await _step()
+	game.show_casebook_panel()
+	await _step()
+	game.casebook_thought_btn.pressed.emit()
+	await _step()
+	_check(game.thought_panel_open and not game.casebook_panel_open and game.overlay_host.get_child_count() == 1, "r16 casebook 思维阁 → switch opens thought cabinet")
+	game.close_thought_cabinet()
+	await _step()
+	game.show_casebook_panel()
+	await _step()
+	game.casebook_close_btn.pressed.emit()
+	await _step()
+	_check(not game.casebook_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled, "r16 关闭 × clears overlay + unlocks world + restores nameplates")
+	# click a question -> deep-link to studio; locked gate rejects
+	game.show_casebook_panel()
+	await _step()
+	game._casebook_open_question(0, 1)
+	await _step()
+	_check(game.current_screen == "studio" and game.active_stage_idx == 0 and game.studio_thread_idx == 1 and not game.casebook_panel_open, "r16 clicking casebook question opens studio at stage 0 thread 1")
+	game.show_screen("adventure", {"fresh": true})
+	await _step()
+	game.save["karma"] = 0
+	game._casebook_open_question(3, 0)
+	await _step()
+	_check(game.current_screen == "adventure" and game.toast_label.text.contains("尚未解锁"), "r16 clicking a locked gate question is rejected with 尚未解锁 toast")
+
+	# ---- 3) _grant_level_rewards(): Lv1->Lv2 grant skill point / coins / inspiration / thought slot, idempotent
+	var s_lv: Dictionary = game._default_save()
+	s_lv["coins"] = 10
+	s_lv["inspiration"] = 2
+	s_lv["rpg"]["level"] = 1
+	s_lv["rpg"]["xp"] = 75
+	s_lv["rpg"]["rewards_claimed_level"] = 1
+	s_lv["rpg"]["skill_points"] = 0
+	s_lv["rpg"]["thoughts_unlocked"] = []
+	game.save = s_lv
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	await _step()
+	var rep_lv2: Dictionary = game._award_rpg_xp(10, "", "smoke_lv2")
+	var grant_lv2: Dictionary = game._grant_level_rewards(rep_lv2)
+	_check(int(game.save.rpg.xp) == 85 and int(game.save.rpg.level) == 2 and int(game.save.rpg.rewards_claimed_level) == 2, "r16 _grant_level_rewards Lv1 75+10 -> Lv2 xp85, rewards claimed Lv2")
+	_check(bool(grant_lv2.ok) and int(grant_lv2.new_level) == 2 and int(grant_lv2.skill_points) == 1 and int(grant_lv2.coins) == 5 and int(grant_lv2.inspiration) == 1, "r16 Lv2 grant reports +1 skill point / +5 coins / +1 inspiration")
+	_check(int(game.save.rpg.skill_points) == 1 and int(game.save.coins) == 15 and int(game.save.inspiration) == 3 and str(grant_lv2.summary).contains("技能点 +1") and str(grant_lv2.summary).contains("墨币 +5") and str(grant_lv2.summary).contains("灵感 +1") and str(grant_lv2.summary).contains("2 个思维槽"), "r16 Lv2 rewards applied to save + summary includes 2 个思维槽 (%s)" % str(grant_lv2.summary))
+	_check(RpgSystem.thought_slots_for_level(2, rules) == 2 and RpgSystem.thought_slots_unlocked(game.save, rules) == 2 and (grant_lv2.thoughts_unlocked as Array).has("iron_evidence") and (grant_lv2.thoughts_unlocked as Array).has("night_lamp"), "r16 Lv2 unlocks second thought slot + iron_evidence/night_lamp via grant")
+	var snap_lv: String = JSON.stringify(game.save)
+	var grant_again: Dictionary = game._grant_level_rewards()
+	_check(not bool(grant_again.ok) and JSON.stringify(game.save) == snap_lv, "r16 calling _grant_level_rewards() again is idempotent (no double grant)")
+	# Lv3 -> Lv4 grants attr point + third thought slot
+	var s_lv4: Dictionary = game._default_save()
+	s_lv4["coins"] = 50
+	s_lv4["inspiration"] = 5
+	s_lv4["rpg"]["level"] = 3
+	s_lv4["rpg"]["xp"] = 350
+	s_lv4["rpg"]["rewards_claimed_level"] = 3
+	s_lv4["rpg"]["thoughts_unlocked"] = []
+	game.save = s_lv4
+	game.refresh_header()
+	var rep_lv4: Dictionary = game._award_rpg_xp(10, "", "smoke_lv4")
+	var grant_lv4: Dictionary = game._grant_level_rewards(rep_lv4)
+	_check(int(game.save.rpg.level) == 4 and int(game.save.rpg.attr_points) == 1 and int(game.save.rpg.skill_points) == 1 and int(game.save.coins) == 55 and RpgSystem.thought_slots_unlocked(game.save, rules) == 3, "r16 Lv4 grant applies +1 attr point +1 skill point +5 coins + third thought slot")
+	_check(str(grant_lv4.summary).contains("属性点 +1") and str(grant_lv4.summary).contains("3 个思维槽"), "r16 Lv4 summary contains 属性点 +1 + 3 个思维槽 (%s)" % str(grant_lv4.summary))
+
+	# ---- 4) submission pipeline: first submit (XP+mastery+rep+badges+level) then retry (+5, no double mastery)
+	var s_sub: Dictionary = game._default_save()
+	s_sub["last_day"] = "2000-01-01"
+	s_sub["karma"] = 0
+	s_sub["coins"] = 0
+	s_sub["xp"] = 0
+	s_sub["inspiration"] = 0
+	s_sub["badges"] = []
+	s_sub["mastered_questions"] = []
+	s_sub["read_posts"] = []
+	s_sub["question_progress"] = {}
+	game.save = s_sub
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _step()
+	game._demo_fill_text()
+	await _step()
+	game._submit_studio()
+	await _step()
+	var res1: Dictionary = game.last_submit_result
+	var score1: int = int(res1.get("score", 0))
+	_check(score1 >= 85 and bool(game.save.stages["0"].mastered), "r16 demo submission masters stage 0 (score %d)" % score1)
+	_check((game.save.mastered_questions as Array).has(h1) and (game.save.read_posts as Array).has(h1) and int(game.save.question_progress[h1].best) == score1 and int(game.save.question_progress[h1].attempts) == 1, "r16 submit records per-question best/attempts + mastered + read")
+	var base_xp1: int = RpgSystem.xp_for_submission(score1, true, true, rules)
+	_check(int(res1.get("rpg_xp_base", -1)) == base_xp1 and int(res1.get("rpg_xp_gained", -1)) == base_xp1 + 50, "r16 first submit RPG XP = base %d + 2 new badges x25 = %d (got %d)" % [base_xp1, base_xp1 + 50, int(res1.get("rpg_xp_gained", -1))])
+	var exp_lv1: int = RpgSystem.level_for_xp(base_xp1 + 50, rules)
+	_check(int(game.save.rpg.xp) == base_xp1 + 50 and int(game.save.rpg.level) == exp_lv1 and exp_lv1 >= 2 and int(game.save.rpg.rewards_claimed_level) == exp_lv1, "r16 submission XP drives RPG level up to Lv%d and claims rewards" % exp_lv1)
+	_check(int(game.save.rpg.skill_points) >= 1 and int(game.save.coins) == int(res1.get("coins", 0)) + 5 and int(game.save.inspiration) == 1, "r16 Lv2 level rewards add +1 skill point / +5 coins / +1 inspiration on submit")
+	_check(int(game.save.rpg.reputation.get("askhistorians", 0)) == 5 and int(res1.get("rep_gain", 0)) == 5, "r16 first mastery adds +5 AskHistorians reputation")
+	var grant1: Dictionary = res1.get("level_grant", {})
+	_check(bool(grant1.get("ok", false)) and _label_contains(game.overlay_host, "升级 Lv.%d" % exp_lv1) and _label_contains(game.overlay_host, "Lv.%d 奖励 · " % exp_lv1) and _label_contains(game.overlay_host, "+5 声望 · AskHistorians") and _label_contains(game.overlay_host, "+%d 经验" % int(res1.get("rpg_xp_gained", 0))), "r16 result modal shows +经验 / +5 声望 / 升级 Lv.%d / 奖励行" % exp_lv1)
+	_check(int(res1.get("karma", 0)) > 0 and int(res1.get("xp", 0)) > 0 and int(res1.get("coins", 0)) > 0 and _label_contains(game.overlay_host, "+%d Karma" % int(res1.get("karma", 0))) and _label_contains(game.overlay_host, "+%d XP" % int(res1.get("xp", 0))), "r16 legacy +Karma/+XP/+羽毛 pills preserved alongside RPG row")
+	game._modal_close()
+	await _step()
+	var xp_before_retry: int = int(game.save.rpg.xp)
+	var rep_before_retry: int = RpgSystem.get_reputation(game.save, "askhistorians")
+	game._demo_fill_text()
+	await _step()
+	game._submit_studio()
+	await _step()
+	var res2: Dictionary = game.last_submit_result
+	_check(int(res2.get("rpg_xp_base", -1)) == 5 and int(res2.get("rpg_xp_gained", -1)) == 5 and int(game.save.rpg.xp) == xp_before_retry + 5, "r16 retry submit awards +5 RPG XP only (got +%d)" % (int(game.save.rpg.xp) - xp_before_retry))
+	_check(int(game.save.question_progress[h1].attempts) == 2 and int(game.save.question_progress[h1].best) == score1 and RpgSystem.get_reputation(game.save, "askhistorians") == rep_before_retry and int(res2.get("rep_gain", 0)) == 0, "r16 retry keeps best, no duplicate mastery reputation")
+	_check(not _label_contains(game.overlay_host, "升级 Lv.") and _label_contains(game.overlay_host, "+5 经验"), "r16 retry result modal omits 升级 pill and shows +5 经验")
+	game._modal_close()
+	await _step()
+
+	# ---- 5) meet NPC +5 & pickup page +5 XP sources wired through RPG XP pipeline
+	var s_rw: Dictionary = game._default_save()
+	s_rw["badges"] = ["first_reply", "historian", "diplomat", "karma100"]
+	s_rw["stats"] = {"submissions": 1, "total_words": 100, "warnings": 0, "sum_score": 90}
+	game.save = s_rw
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	await _step()
+	game._crpg_open_dialogue("npc_historian", true)
+	await _step()
+	_check(int(game.save.rpg.xp) == 5 and int(game.save.xp) == 5, "r16 first meet grants +5 RPG XP alongside legacy +5 灵感 (rpg=%d)" % int(game.save.rpg.xp))
+	game._crpg_close_dialogue()
+	await _step()
+	game._on_crpg_pickup("page_1")
+	await _step()
+	_check(int(game.save.rpg.xp) == 10 and int(game.save.xp) == 9, "r16 pickup page_1 grants +5 RPG XP (total 10) alongside legacy +4 灵感 (total 9)")
+	var page_xp_snap: int = int(game.save.rpg.xp)
+	game._on_crpg_pickup("page_1")
+	await _step()
+	_check(int(game.save.rpg.xp) == page_xp_snap, "r16 duplicate pickup gives no extra RPG XP")
+
+	# ---- 6) claim quest: +10 声望 +25 RPG XP -> Lv2 grant, banner pills, idempotent
+	var s_claim: Dictionary = _r16_make_save(game, rules, content, camp)
+	s_claim["crpg"] = {"met": ["npc_historian"], "claimed": {"1": true}, "pages": {}}
+	s_claim["stages"]["1"]["mastered"] = true
+	game.save = s_claim
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	game._crpg_claim_quest(0)
+	await _step()
+	_check(bool(game.save.crpg.claimed.get("0", false)) and int(RpgSystem.get_reputation(game.save, "askhistorians")) == 40, "r16 claim quest adds +10 AskHistorians reputation (30 -> 40)")
+	_check(int(game.save.rpg.xp) == 85 and int(game.save.rpg.level) == 2 and int(game.save.rpg.rewards_claimed_level) == 2, "r16 claim +25 RPG XP (60 -> 85) levels Lv1 -> Lv2 and claims rewards")
+	_check(int(game.save.coins) == 23 and int(game.save.inspiration) == 3 and int(game.save.rpg.skill_points) == 1 and int(game.save.xp) == 25 and int(game.save.karma) == 515, "r16 claim keeps legacy +15 Karma/+8 墨币/+25 灵感 and adds Lv2 +5 墨币/+1 灵感 (coins=23 insp=3)")
+	_check(_label_contains(game.crpg_reward_box, "+10 声望 · AskHistorians") and _label_contains(game.crpg_reward_box, "+25 经验") and _label_contains(game.crpg_reward_box, "升级 Lv.2") and _label_contains(game.crpg_reward_box, "2 个思维槽"), "r16 reward banner shows +10 声望 / +25 经验 / 升级 Lv.2 / Lv2 reward summary")
+	_check(game.toast_label.visible and game.toast_label.text.begins_with("升级！Lv.2"), "r16 level-up toast visible (got %s)" % game.toast_label.text)
+	_check(RpgSystem.thought_slots_unlocked(game.save, rules) == 2 and (game.save.rpg.thoughts_unlocked as Array).has("iron_evidence") and (game.save.rpg.thoughts_unlocked as Array).has("night_lamp"), "r16 Lv2 claim unlocks 2nd thought slot + iron_evidence/night_lamp thoughts")
+	var disk16: Dictionary = _r15_read_disk_save(tmp_abs)
+	_check(int(disk16.get("rpg", {}).get("level", 0)) == 2 and int(disk16.get("question_progress", {}).get(h1, {}).get("best", 0)) == 92, "r16 casebook progress + Lv2 persisted to disk")
+	var snap_claim: String = JSON.stringify(game.save)
+	game._crpg_claim_quest(0)
+	await _step()
+	_check(JSON.stringify(game.save) == snap_claim, "r16 duplicate claim is rejected (no double XP/reputation/rewards)")
+
+	# ---- 7) restore
+	game._modal_close()
+	game._crpg_close_dialogue()
+	game.close_casebook_panel()
+	game.close_character_panel()
+	game.close_thought_cabinet()
+	game.save = keep_save
+	game.save_path = keep_path
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not game.casebook_panel_open and not game.char_panel_open and not game.thought_panel_open and not FileAccess.file_exists(tmp_abs), "r16 state restored (adventure, no overlay, temp save removed)")
+	print("[smoke] ---- R16 done ----")

@@ -82,6 +82,7 @@ var crpg_plate_name_lbl: Label = null
 var crpg_plate_avatar_tex: TextureRect = null
 var crpg_tracker_box: VBoxContainer = null
 var crpg_pages_lbl: Label = null
+var crpg_casebook_open_btn: Button = null
 # ---- R11 clue checks (2d6) + hotspots
 var crpg_check_active: bool = false
 var crpg_check_clue_id: String = ""
@@ -139,6 +140,19 @@ var thought_slots_pill_lbl: Label = null
 var thought_unlocked_pill_lbl: Label = null
 var thought_close_btn: Button = null
 var thought_panel_newly_unlocked: Array = []
+
+# ---- R16 casebook (5 gates x 4 questions / 5 reputation bars / level rewards)
+var casebook_panel_open: bool = false
+var casebook_panel_root: Control = null
+var casebook_panel_paper: KQPaperPanel = null
+var casebook_gate_cards: Dictionary = {}
+var casebook_question_widgets: Dictionary = {}
+var casebook_rep_rows: Dictionary = {}
+var casebook_close_btn: Button = null
+var casebook_char_btn: Button = null
+var casebook_thought_btn: Button = null
+var casebook_panel_data: Dictionary = {}
+var last_submit_result: Dictionary = {}
 
 const CRPG_PORTAL_POS := [[-2.65, -5.15], [3.85, -4.72], [6.02, -0.30], [-4.15, 4.05], [4.15, 4.18]]
 const CRPG_QUALITY_ORDER := ["low", "medium", "high", "ultra"]
@@ -249,6 +263,146 @@ func _rpg_rules_dict() -> Dictionary:
 		return ds.rpg_rules()
 	return {}
 
+# ---- R16 level rewards / XP pipeline
+## Aggregate every crossed-level report, apply any unclaimed level reward (safety net),
+## refresh thought unlocks and return one UI-ready grant summary. Idempotent.
+func _grant_level_rewards(reports = null) -> Dictionary:
+	var ds := get_node_or_null("/root/DataStore")
+	var rules: Dictionary = ds.rpg_rules() if ds != null and ds.has_method("rpg_rules") else {}
+	var content: Dictionary = ds.rpg_content if ds != null else {}
+	RpgSystem.ensure_rpg(save, rules, content)
+	var rpg: Dictionary = save.get("rpg", {})
+	var reps: Array = []
+	if typeof(reports) == TYPE_DICTIONARY:
+		reps.append(reports)
+	elif typeof(reports) == TYPE_ARRAY:
+		reps = reports
+	var rewards: Array = []
+	var unlocked: Array = []
+	var levels_gained: int = 0
+	for rep_v in reps:
+		if typeof(rep_v) != TYPE_DICTIONARY:
+			continue
+		levels_gained += int(rep_v.get("levels_gained", 0))
+		for rw_v in rep_v.get("rewards", []):
+			if typeof(rw_v) == TYPE_DICTIONARY:
+				rewards.append(rw_v)
+		for tu_v in rep_v.get("thoughts_unlocked", []):
+			var ts: String = str(tu_v)
+			if ts != "" and not unlocked.has(ts):
+				unlocked.append(ts)
+	# Safety net: if level rose outside add_xp, claim rewards exactly once.
+	if rewards.is_empty() and int(rpg.get("level", 1)) > int(rpg.get("rewards_claimed_level", 1)):
+		rewards = RpgSystem.claim_level_rewards(save, int(rpg.get("level", 1)), rules)
+	var fresh: Array = RpgSystem.refresh_thought_unlocks(save, rules, content) if not content.is_empty() else []
+	for f_v in fresh:
+		var fs: String = str(f_v)
+		if fs != "" and not unlocked.has(fs):
+			unlocked.append(fs)
+	var sp: int = 0
+	var coins: int = 0
+	var insp: int = 0
+	var ap: int = 0
+	var levels: Array = []
+	var milestones: Array = []
+	for rw in rewards:
+		sp += int(rw.get("skill_points", 0))
+		coins += int(rw.get("coins", 0))
+		insp += int(rw.get("inspiration", 0))
+		ap += int(rw.get("attr_points", 0))
+		var lv_n: int = int(rw.get("level", 0))
+		if lv_n > 0 and not levels.has(lv_n):
+			levels.append(lv_n)
+		for m_v in rw.get("milestones", []):
+			var ms: String = str(m_v)
+			if ms != "" and not milestones.has(ms):
+				milestones.append(ms)
+	var parts: Array = []
+	if sp > 0:
+		parts.append("技能点 +%d" % sp)
+	if ap > 0:
+		parts.append("属性点 +%d" % ap)
+	if coins > 0:
+		parts.append("墨币 +%d" % coins)
+	if insp > 0:
+		parts.append("灵感 +%d" % insp)
+	for ms_v in milestones:
+		parts.append(str(ms_v))
+	if levels_gained <= 0 and not levels.is_empty():
+		levels_gained = levels.size()
+	var ok: bool = not rewards.is_empty() or sp > 0 or ap > 0 or coins > 0 or insp > 0 or levels_gained > 0
+	return {
+		"ok": ok, "rewards": rewards, "levels": levels,
+		"new_level": int(rpg.get("level", 1)), "levels_gained": levels_gained,
+		"skill_points": sp, "coins": coins, "inspiration": insp, "attr_points": ap,
+		"milestones": milestones, "summary": " · ".join(parts),
+		"thoughts_unlocked": unlocked
+	}
+
+## Award RPG XP (applies thought/stationery XP bonuses) and return the add_xp report.
+func _award_rpg_xp(base_xp: int, stage_id: String = "", source: String = "") -> Dictionary:
+	var ds := get_node_or_null("/root/DataStore")
+	var rules: Dictionary = ds.rpg_rules() if ds != null and ds.has_method("rpg_rules") else {}
+	var content: Dictionary = ds.rpg_content if ds != null else {}
+	var rep: Dictionary = RpgSystem.award_xp(save, int(base_xp), stage_id, rules, content)
+	var out: Dictionary = rep.duplicate(true)
+	out["source"] = source
+	out["xp_gained"] = int(out.get("gained", 0))
+	return out
+
+## Award +25 XP for each newly earned badge (once, because badges are only new once).
+func _grant_badge_xp(new_badges: Array) -> Array:
+	var rules: Dictionary = _rpg_rules_dict()
+	var ds := get_node_or_null("/root/DataStore")
+	var content: Dictionary = ds.rpg_content if ds != null else {}
+	var base: int = 25
+	var src: Dictionary = rules.get("xp_rules", {}).get("sources", {})
+	if typeof(src.get("new_badge", null)) == TYPE_DICTIONARY:
+		base = int(src["new_badge"].get("xp", 25))
+	var reports: Array = []
+	for nb in new_badges:
+		if typeof(nb) != TYPE_DICTIONARY:
+			continue
+		var rep: Dictionary = RpgSystem.add_xp(save, base, rules, content)
+		rep["source"] = "badge"
+		rep["badge_id"] = str(nb.get("id", ""))
+		rep["xp_gained"] = int(rep.get("gained", 0))
+		reports.append(rep)
+	return reports
+
+## Convenience: summarize a single add_xp-style report without mutating save (for check/unlock modals).
+func _grant_summary_from_report(report: Dictionary) -> String:
+	if typeof(report) != TYPE_DICTIONARY or int(report.get("levels_gained", 0)) <= 0:
+		return ""
+	var sp: int = 0
+	var coins: int = 0
+	var insp: int = 0
+	var ap: int = 0
+	var milestones: Array = []
+	for rw_v in report.get("rewards", []):
+		if typeof(rw_v) != TYPE_DICTIONARY:
+			continue
+		sp += int(rw_v.get("skill_points", 0))
+		coins += int(rw_v.get("coins", 0))
+		insp += int(rw_v.get("inspiration", 0))
+		ap += int(rw_v.get("attr_points", 0))
+		for m_v in rw_v.get("milestones", []):
+			var ms: String = str(m_v)
+			if ms != "" and not milestones.has(ms):
+				milestones.append(ms)
+	var parts: Array = []
+	if sp > 0:
+		parts.append("技能点 +%d" % sp)
+	if ap > 0:
+		parts.append("属性点 +%d" % ap)
+	if coins > 0:
+		parts.append("墨币 +%d" % coins)
+	if insp > 0:
+		parts.append("灵感 +%d" % insp)
+	for ms_v in milestones:
+		parts.append(str(ms_v))
+	return " · ".join(parts)
+
 func _default_save() -> Dictionary:
 	var stages: Dictionary = {}
 	for i in range(5):
@@ -276,6 +430,8 @@ func _default_save() -> Dictionary:
 		"first_mission_done": false,
 		"studio_draft": {"stage": 0, "thread": 0, "text": "", "mode": ""},
 		"crpg": {"met": [], "claimed": {}, "pages": {}},
+		"read_posts": [],
+		"question_progress": {},
 		"rpg": RpgSystem.default_rpg(_rpg_rules_dict()),
 		"settings": {"quality": "high", "fullscreen": false, "vsync": true, "glow": true, "ssao": true, "shadows": true, "particles": true}
 	}
@@ -342,6 +498,17 @@ func _load_save(path_override: String = "") -> void:
 	st["sum_score"] = int(st.get("sum_score", 0))
 	save["stats"] = st
 	save["inspiration"] = int(save.get("inspiration", 0))
+	# R16: casebook progress normalization (old saves merge defaults then repair types)
+	RpgSystem.normalize_casebook_progress(save)
+	var qp_norm: Dictionary = save.get("question_progress", {})
+	for pid_k in qp_norm.keys():
+		var qr = qp_norm[pid_k]
+		if typeof(qr) == TYPE_DICTIONARY:
+			qr["best"] = int(qr.get("best", 0))
+			qr["attempts"] = int(qr.get("attempts", 0))
+			qr["last_score"] = int(qr.get("last_score", 0))
+			qp_norm[pid_k] = qr
+	save["question_progress"] = qp_norm
 
 func write_save() -> void:
 	if save_path == "":
@@ -523,6 +690,12 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 			crpg_world.input_locked = false
 		if overlay_host != null:
 			KQUi.clear_children(overlay_host)
+	if casebook_panel_open:
+		_casebook_panel_reset_state()
+		if crpg_world != null:
+			crpg_world.input_locked = false
+		if overlay_host != null:
+			KQUi.clear_children(overlay_host)
 	if current_screen == "studio" and name != "studio":
 		_save_studio_draft()
 	if current_screen == "adventure" and name != "adventure" and crpg_world != null:
@@ -548,6 +721,7 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	crpg_plate_bar = null
 	crpg_tracker_box = null
 	crpg_pages_lbl = null
+	crpg_casebook_open_btn = null
 	crpg_check_active = false
 	crpg_check_phase = "ready"
 	crpg_check_clue_id = ""
@@ -1696,6 +1870,8 @@ func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.
 		close_character_panel()
 	if thought_panel_open:
 		close_thought_cabinet()
+	if casebook_panel_open:
+		close_casebook_panel()
 	KQUi.clear_children(overlay_host)
 	var dim := ColorRect.new()
 	dim.color = Color(0.008, 0.014, 0.026, 0.80)
@@ -2221,12 +2397,29 @@ func _build_adventure() -> void:
 	tr.add_child(tv)
 	var th := KQUi.hbox(6)
 	th.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
-	th.add_child(KQUi.label("冒险手册", 16.5, Color("#ffe2c2"), false, true, true))
+	th.add_child(KQUi.label("案件簿", 16.5, Color("#ffe2c2"), false, true, true))
 	th.add_child(KQUi.spacer(true))
-	crpg_pages_lbl = KQUi.label("线索 0/15 · 书页 0/5", 11.0, Color("#ffd98f"), false, true)
+	crpg_pages_lbl = KQUi.label("线索 0/15 · 书页 0/5", 10.5, Color("#ffd98f"), false, true)
+	crpg_pages_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(crpg_pages_lbl)
+	var cb_open: Button = Button.new()
+	cb_open.name = "CasebookOpenBtn"
+	cb_open.text = "展开 ▸"
+	cb_open.focus_mode = Control.FOCUS_NONE
+	cb_open.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cb_open.custom_minimum_size = Vector2(60, 24)
+	cb_open.add_theme_font_size_override("font_size", 10.5)
+	cb_open.add_theme_color_override("font_color", Color("#ffe4bd"))
+	cb_open.add_theme_color_override("font_hover_color", Color("#fff8ea"))
+	cb_open.add_theme_stylebox_override("normal", KQUi.style_flat(Color(0.32, 0.21, 0.08, 0.62), 6, 7.0, 2.0, Color(1, 0.82, 0.52, 0.38), 1))
+	cb_open.add_theme_stylebox_override("hover", KQUi.style_flat(Color(0.42, 0.28, 0.10, 0.80), 6, 7.0, 2.0, Color(1, 0.86, 0.58, 0.72), 1))
+	cb_open.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(0.24, 0.16, 0.06, 0.85), 6, 7.0, 2.0, Color(1, 0.82, 0.52, 0.60), 1))
+	cb_open.tooltip_text = "打开案件簿：5 门 × 4 题（已读 / 线索 / 最佳分 / 状态）、五门声望与等级奖励"
+	cb_open.pressed.connect(show_casebook_panel)
+	th.add_child(cb_open)
+	crpg_casebook_open_btn = cb_open
 	tv.add_child(th)
-	var tsub := KQUi.label("点击条目，学者猫自动走向该守望者", 10.5, KQUi.C_MUTED, false, true)
+	var tsub := KQUi.label("点击条目找守望者 · 展开看 20 题进度与声望", 10.2, KQUi.C_MUTED, false, true)
 	tv.add_child(tsub)
 	crpg_tracker_box = KQUi.vbox(5)
 	tv.add_child(crpg_tracker_box)
@@ -2561,6 +2754,9 @@ func _crpg_show_reward(title: String, detail: String, items: Array) -> void:
 	for it in items:
 		flow.add_child(KQUi.pill(str(it[0]), Color(str(it[1])), Color(1, 1, 1, 0.07), 11))
 	crpg_reward_box.add_child(flow)
+	# R16: grow the transient banner when reputation / XP / level-up pills wrap to extra rows.
+	var need_h: float = maxf(102.0, crpg_reward_box.get_combined_minimum_size().y + 30.0)
+	crpg_reward_banner.offset_bottom = crpg_reward_banner.offset_top + need_h
 	_v4_reskin(crpg_reward_banner, "dark")
 	crpg_reward_banner.visible = true
 	crpg_reward_banner.modulate.a = 0.0
@@ -2568,7 +2764,7 @@ func _crpg_show_reward(title: String, detail: String, items: Array) -> void:
 	var tw: Tween = crpg_reward_banner.create_tween()
 	tw.tween_property(crpg_reward_banner, "modulate:a", 1.0, 0.18)
 
-func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail: String, refresh_ui: bool = true, apply_thought_coin: bool = false) -> Array:
+func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail: String, refresh_ui: bool = true, apply_thought_coin: bool = false, rpg_xp: int = 0, rpg_stage: String = "", rpg_source: String = "", rep_gain: int = 0, rep_stage: String = "") -> Array:
 	var rules: Dictionary = _rpg_rules_dict()
 	var content: Dictionary = DataStore.rpg_content
 	var coin_bonus: int = 0
@@ -2581,8 +2777,23 @@ func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail:
 	save["karma"] = int(save.get("karma", 0)) + karma
 	save["coins"] = int(save.get("coins", 0)) + coins
 	save["xp"] = int(save.get("xp", 0)) + xp
+	var rep_applied: int = 0
+	if rep_gain != 0 and rep_stage != "":
+		var rep_before: int = RpgSystem.get_reputation(save, rep_stage)
+		var rep_after: int = RpgSystem.add_reputation(save, rep_stage, rep_gain, rules)
+		rep_applied = rep_after - rep_before
 	var new_badges: Array = _check_badges()
-	var new_thoughts: Array = RpgSystem.refresh_thought_unlocks(save, rules, content)
+	var rpg_reports: Array = []
+	if rpg_xp > 0:
+		rpg_reports.append(_award_rpg_xp(rpg_xp, rpg_stage, rpg_source))
+	for brep in _grant_badge_xp(new_badges):
+		rpg_reports.append(brep)
+	var grant: Dictionary = _grant_level_rewards(rpg_reports)
+	var new_thoughts: Array = grant.get("thoughts_unlocked", [])
+	var rpg_xp_total: int = 0
+	for rv in rpg_reports:
+		if typeof(rv) == TYPE_DICTIONARY:
+			rpg_xp_total += int(rv.get("xp_gained", 0))
 	write_save()
 	refresh_header()
 	var items: Array = []
@@ -2592,16 +2803,32 @@ func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail:
 		items.append([("+%d 墨币（含思绪 +%d）" % [coins, coin_bonus]) if coin_bonus > 0 else ("+%d 墨币" % coins), "#ffe08a"])
 	if xp > 0:
 		items.append(["+%d 灵感" % xp, "#8ec8ff"])
+	if rep_applied > 0:
+		items.append(["+%d 声望 · %s" % [rep_applied, _r16_stage_short(rep_stage)], "#ffcf87"])
+	if rpg_xp_total > 0:
+		items.append(["+%d 经验" % rpg_xp_total, "#9fe8c8"])
+	if bool(grant.get("ok", false)):
+		items.append(["升级 Lv.%d" % int(grant.get("new_level", 1)), "#ffd15a"])
+		if str(grant.get("summary", "")) != "":
+			items.append(["Lv.%d 奖励 · %s" % [int(grant.get("new_level", 1)), str(grant.get("summary", ""))], "#ffcf87"])
 	for nb in new_badges:
 		items.append(["★ 新徽章 · " + str(nb.get("name", "")), "#ffd15a"])
 	for ntid in new_thoughts:
 		var td: Dictionary = RpgSystem.thought_def(str(ntid), content)
 		items.append(["✦ 新思绪 · " + str(td.get("name", ntid)), "#ffcf87"])
+	if bool(grant.get("ok", false)):
+		show_toast("升级！Lv.%d · %s" % [int(grant.get("new_level", 1)), str(grant.get("summary", ""))], 3.2)
 	if current_screen == "adventure":
 		_crpg_show_reward(title, detail, items)
 		if refresh_ui:
 			_crpg_refresh_all()
 	return new_badges
+
+func _r16_stage_short(stage_id: String) -> String:
+	for st in DataStore.campaign():
+		if str(st.get("id", "")) == stage_id:
+			return str(st.get("short", st.get("name", stage_id)))
+	return stage_id
 
 func _crpg_state_pill(state: String) -> PanelContainer:
 	match state:
@@ -2825,7 +3052,8 @@ func _crpg_open_dialogue(npc_id: String, fresh: bool = true) -> void:
 			met.append(npc_id)
 			c["met"] = met
 			var rw: Dictionary = DataStore.crpg_rewards()
-			_crpg_apply_rewards(int(rw.get("meet_karma", 1)), int(rw.get("meet_coins", 2)), int(rw.get("meet_xp", 5)), "初识 · " + str(npc.get("full_name", npc.get("name", ""))), "第一次和守望者交谈的见面礼。", false)
+			# R16: meet NPC XP source (+5 base) goes through RPG XP pipeline too
+			_crpg_apply_rewards(int(rw.get("meet_karma", 1)), int(rw.get("meet_coins", 2)), int(rw.get("meet_xp", 5)), "初识 · " + str(npc.get("full_name", npc.get("name", ""))), "第一次和守望者交谈的见面礼。", false, false, 5, str(npc.get("stage", "")), "meet_npc")
 	crpg_dialog_open = true
 	crpg_dialog_npc = npc_id
 	if crpg_world != null:
@@ -2868,7 +3096,11 @@ func _crpg_claim_quest(idx: int) -> void:
 	var rw: Dictionary = DataStore.crpg_rewards()
 	var title: String = "委托完成 · " + str(st.get("short", st.get("name", "")))
 	var detail: String = "%s 收下了你的回帖，奖励已入账。" % str(npc.get("full_name", "守望者"))
-	_crpg_apply_rewards(int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25)), title, detail, true, true)
+	var rules_c: Dictionary = _rpg_rules_dict()
+	var rep_rewards: Dictionary = rules_c.get("reputation", {}).get("rewards", {})
+	var rep_gain: int = int(rep_rewards.get("case_closed", 10))
+	# R16: claim = 结案结算 → +25 RPG XP (quest_xp) + 10 社区声望 + level-up pipeline
+	_crpg_apply_rewards(int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25)), title, detail, true, true, int(rw.get("quest_xp", 25)), str(st.get("id", "")), "case_closed", rep_gain, str(st.get("id", "")))
 
 func _crpg_hide_tooltip() -> void:
 	crpg_hover_id = ""
@@ -2977,7 +3209,8 @@ func _on_crpg_pickup(pid: String) -> void:
 		crpg_world.mark_pickup_taken(pid)
 		crpg_world.stop()
 	var rw: Dictionary = DataStore.crpg_rewards()
-	_crpg_apply_rewards(int(rw.get("page_karma", 2)), int(rw.get("page_coins", 3)), int(rw.get("page_xp", 4)), "拾取 · " + str(pk.get("name", "遗失的书页")), str(pk.get("note", "")), true)
+	# R16: pickup page XP source (+5 base) goes through RPG XP pipeline
+	_crpg_apply_rewards(int(rw.get("page_karma", 2)), int(rw.get("page_coins", 3)), int(rw.get("page_xp", 4)), "拾取 · " + str(pk.get("name", "遗失的书页")), str(pk.get("note", "")), true, false, 5, "", "pickup_page")
 
 func _on_crpg_minimap_click(world_pos: Vector2) -> void:
 	if current_screen != "adventure" or crpg_world == null:
@@ -3026,6 +3259,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_ESCAPE and thought_panel_open:
 			close_thought_cabinet()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_ESCAPE and casebook_panel_open:
+			close_casebook_panel()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_ESCAPE and current_screen == "adventure" and crpg_check_active:
@@ -4093,6 +4330,10 @@ func _submit_studio() -> void:
 	var score: int = int(result.get("score", 0))
 	var idx: int = active_stage_idx
 	var rec: Dictionary = _stage_rec(idx)
+	var post_id: String = str(post.get("id", ""))
+	var stage_id: String = str(stage.get("id", ""))
+	var today: String = today_str()
+	var was_stage_mastered: bool = bool(rec.get("mastered", false))
 	var first_attempt: bool = int(rec.get("attempts", 0)) == 0
 	rec["attempts"] = int(rec.get("attempts", 0)) + 1
 	rec["best"] = maxi(int(rec.get("best", 0)), score)
@@ -4100,8 +4341,8 @@ func _submit_studio() -> void:
 	rec["last_words"] = words
 	rec["last_score"] = score
 	rec["last_mode"] = studio_mode
-	rec["task_id"] = str(post.get("id", ""))
-	rec["updated"] = today_str()
+	rec["task_id"] = post_id
+	rec["updated"] = today
 	var fb: Array = []
 	for it in result.get("issues", []):
 		if fb.size() >= 5:
@@ -4111,10 +4352,13 @@ func _submit_studio() -> void:
 	if score >= 85:
 		rec["mastered"] = true
 		var mq: Array = save.get("mastered_questions", [])
-		if not mq.has(str(post.get("id", ""))):
-			mq.append(str(post.get("id", "")))
+		if not mq.has(post_id):
+			mq.append(post_id)
 		save["mastered_questions"] = mq
 	save.stages[str(idx)] = rec
+	var first_mastery_for_xp: bool = score >= 85 and not was_stage_mastered
+	# R16: per-question casebook progress (attempts / best / 已读) persisted for all 20 questions.
+	RpgSystem.record_question_progress(save, post_id, score, today)
 
 	save["karma"] = int(save.get("karma", 0)) + int(result.get("karma", 0))
 	save["coins"] = int(save.get("coins", 0)) + int(result.get("coins", 0))
@@ -4127,8 +4371,7 @@ func _submit_studio() -> void:
 		stats["warnings"] = int(stats.get("warnings", 0)) + 1
 	save["stats"] = stats
 
-	# streak (capture whether this is the first submission of the calendar day before updating last_day)
-	var today: String = today_str()
+	# streak (today was captured before progress bookkeeping)
 	var last: String = str(save.get("last_day", ""))
 	var first_today: bool = last != today
 	if last != today:
@@ -4167,7 +4410,25 @@ func _submit_studio() -> void:
 	d["mode"] = studio_mode
 	save["studio_draft"] = d
 	var new_badges: Array = _check_badges()
-	save["studio_draft"] = d
+	# ---- R16: full RPG XP pipeline for submissions + new badges + reputation + level rewards
+	var rules16: Dictionary = _rpg_rules_dict()
+	var content16: Dictionary = DataStore.rpg_content
+	var rep_rewards16: Dictionary = rules16.get("reputation", {}).get("rewards", {})
+	var rep_gain16: int = 0
+	if first_mastery_for_xp:
+		var rep_before16: int = RpgSystem.get_reputation(save, stage_id)
+		var rep_after16: int = RpgSystem.add_reputation(save, stage_id, int(rep_rewards16.get("first_mastered", 5)), rules16)
+		rep_gain16 = rep_after16 - rep_before16
+	var rpg_reports16: Array = []
+	var sub_xp_base16: int = RpgSystem.xp_for_submission(score, first_attempt, first_mastery_for_xp, rules16)
+	rpg_reports16.append(_award_rpg_xp(sub_xp_base16, stage_id, "submission"))
+	for brep16 in _grant_badge_xp(new_badges):
+		rpg_reports16.append(brep16)
+	var grant16: Dictionary = _grant_level_rewards(rpg_reports16)
+	var rpg_xp_total16: int = 0
+	for rep16 in rpg_reports16:
+		if typeof(rep16) == TYPE_DICTIONARY:
+			rpg_xp_total16 += int(rep16.get("xp_gained", 0))
 	# R15 thought cabinet effects on submission (reward hints; grading/score itself untouched):
 	# - 先别急着下结论: first submission of this case below 85 returns +1 inspiration.
 	# - 五门常客: first submission of the day grants +5 inspiration.
@@ -4179,14 +4440,19 @@ func _submit_studio() -> void:
 		save["inspiration"] = int(save.get("inspiration", 0)) + 5
 		thought_notes.append("五门常客 · 今日首个案件 +5 灵感")
 	result["thought_notes"] = thought_notes
-	var new_thoughts: Array = RpgSystem.refresh_thought_unlocks(save, _rpg_rules_dict(), DataStore.rpg_content)
-	result["thoughts_unlocked"] = new_thoughts
+	result["thoughts_unlocked"] = grant16.get("thoughts_unlocked", [])
+	result["rpg_xp_gained"] = rpg_xp_total16
+	result["rpg_xp_base"] = sub_xp_base16
+	result["rep_gain"] = rep_gain16
+	result["rep_stage"] = stage_id
+	result["level_grant"] = grant16
 	write_save()
 	refresh_header()
 	# update autosave label behind result modal
 	var saved_label_text: String = "草稿已保存 %s" % Time.get_time_string_from_system().substr(0, 5)
 	if studio_meta_lbl != null:
 		studio_meta_lbl.text = saved_label_text
+	last_submit_result = result.duplicate(true)
 	_show_result(result, stage, post, new_badges)
 
 func _badge_conditions() -> Dictionary:
@@ -4267,6 +4533,22 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 	reward_row.add_child(KQUi.pill("+%d XP" % int(result.get("xp", 0)), KQUi.C_BLUE, Color(0.4, 0.65, 1.0, 0.13), 11))
 	reward_row.add_child(KQUi.pill("+%d 羽毛" % int(result.get("coins", 0)), KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.11), 11))
 	iv.add_child(reward_row)
+
+	# R16: RPG XP / reputation / level rewards row (keeps legacy Karma/XP/羽毛 pills above untouched)
+	var rpg_row := KQUi.hflow(6, 6)
+	var rpg_gain: int = int(result.get("rpg_xp_gained", 0))
+	if rpg_gain > 0:
+		rpg_row.add_child(KQUi.pill("+%d 经验" % rpg_gain, Color("#9fe8c8"), Color(0.25, 0.65, 0.50, 0.16), 11))
+	var rep_gain: int = int(result.get("rep_gain", 0))
+	if rep_gain > 0:
+		rpg_row.add_child(KQUi.pill("+%d 声望 · %s" % [rep_gain, _r16_stage_short(str(result.get("rep_stage", "")))], Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
+	var grant_res: Dictionary = result.get("level_grant", {})
+	if bool(grant_res.get("ok", false)):
+		rpg_row.add_child(KQUi.pill("升级 Lv.%d" % int(grant_res.get("new_level", 1)), Color("#1b1206"), Color("#ffc857"), 11))
+		if str(grant_res.get("summary", "")) != "":
+			rpg_row.add_child(KQUi.pill("Lv.%d 奖励 · %s" % [int(grant_res.get("new_level", 1)), str(grant_res.get("summary", ""))], Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
+	if rpg_row.get_child_count() > 0:
+		iv.add_child(rpg_row)
 
 	if not new_badges.is_empty():
 		var nb_row := KQUi.hflow(6, 6)
@@ -5454,7 +5736,12 @@ func _append_post_clue_card(body: VBoxContainer, unlock_res: Dictionary, clue: D
 			v.add_child(vl_lbl)
 		var lv: Dictionary = unlock_res.get("levelup", {})
 		if int(lv.get("levels_gained", 0)) > 0:
-			v.add_child(KQUi.label("升级！Lv.%d · 等级奖励已发放，可在角色面板分配技能点。" % int(lv.get("new_level", 1)), 12.0, KQUiV4.C_RUST, true))
+			var lv_sum: String = _grant_summary_from_report(lv)
+			var lv_txt: String = "升级！Lv.%d · 等级奖励已发放" % int(lv.get("new_level", 1))
+			if lv_sum != "":
+				lv_txt += "（%s）" % lv_sum
+			lv_txt += "，可在角色面板分配技能点。"
+			v.add_child(KQUi.label(lv_txt, 12.0, KQUiV4.C_RUST, true))
 	else:
 		var h2 := KQUi.hbox(8)
 		h2.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -5469,6 +5756,9 @@ func show_post_modal(post_id: String) -> void:
 	var p: Dictionary = DataStore.get_post(post_id)
 	if p.is_empty():
 		return
+	# R16: opening the original post marks this casebook question as 已读 (persisted once).
+	if RpgSystem.mark_post_read(save, post_id):
+		write_save()
 	var sub: Dictionary = DataStore.get_sub(str(p.get("sub", "")))
 	var accent: Color = _sub_color(str(p.get("sub", "")))
 	var m: Dictionary = _modal_begin(str(p.get("title", "")), 860.0, 690.0, "GAME THREAD · 原帖与评论")
@@ -5866,7 +6156,13 @@ func _crpg_render_check_modal() -> void:
 				lines.append("双 6 大成功：灵感 +%d，本门声望 +3。" % int(r.get("inspiration_gained", 0)))
 			var lv: Dictionary = r.get("levelup", {})
 			if int(lv.get("levels_gained", 0)) > 0:
-				lines.append("升级！Lv.%d —— 等级奖励已发放（角色面板可分配技能点）。" % int(lv.get("new_level", 1)))
+				var lg16: Dictionary = r.get("level_grant", {})
+				var lv_sum: String = str(lg16.get("summary", "")) if not lg16.is_empty() else _grant_summary_from_report(lv)
+				var lv_txt: String = "升级！Lv.%d —— 等级奖励已发放" % int(lv.get("new_level", 1))
+				if lv_sum != "":
+					lv_txt += "（%s）" % lv_sum
+				lv_txt += "（角色面板可分配技能点）。"
+				lines.append(lv_txt)
 		else:
 			if crit_f:
 				lines.append("双 1 必败，但失败也有用：灵感 +%d。" % int(r.get("inspiration_gained", 0)))
@@ -5958,6 +6254,10 @@ func _crpg_roll_check(animate: bool = true, forced_dice: Array = []) -> Dictiona
 	if bool(res.get("success", false)):
 		disc = RpgSystem.discover_clue(save, crpg_check_clue_id, rules, ds.rpg_content)
 	crpg_check_discover = disc
+	# R16: funnel check + clue XP reports through the shared level-reward aggregator.
+	var check_grant16: Dictionary = _grant_level_rewards([res.get("levelup", {}), disc.get("levelup", {})])
+	if bool(check_grant16.get("ok", false)):
+		crpg_check_result["level_grant"] = check_grant16
 	write_save()
 	refresh_header()
 	crpg_check_phase = "rolling"
@@ -6055,6 +6355,8 @@ func show_character_panel() -> void:
 		return
 	if thought_panel_open:
 		_thought_panel_reset_state()
+	if casebook_panel_open:
+		_casebook_panel_reset_state()
 	if char_panel_open:
 		_render_character_panel()
 		return
@@ -6469,6 +6771,8 @@ func show_thought_cabinet() -> void:
 		return
 	if char_panel_open:
 		_char_panel_reset_state()
+	if casebook_panel_open:
+		_casebook_panel_reset_state()
 	thought_panel_open = true
 	if current_screen == "adventure" and crpg_world != null:
 		crpg_world.stop()
@@ -6851,3 +7155,377 @@ func _thought_unequip(thought_id: String) -> void:
 	var td: Dictionary = RpgSystem.thought_def(thought_id, content)
 	var equipped: Array = save.get("rpg", {}).get("thoughts_equipped", [])
 	show_toast("已卸下思绪「%s」 · 槽位 %d/%d" % [str(td.get("name", thought_id)), equipped.size(), RpgSystem.thought_slots_unlocked(save, rules)], 2.8)
+
+# ============================================================ R16 casebook panel (5 gates x 4 questions / 5 reputation bars / level rewards)
+func _casebook_data() -> Dictionary:
+	var ds := get_node_or_null("/root/DataStore")
+	if ds == null:
+		return {"gates": [], "totals": {}}
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var camp: Array = ds.campaign()
+	var titles: Dictionary = {}
+	for st in camp:
+		for tid in st.get("threads", []):
+			var p: Dictionary = ds.get_post(str(tid))
+			if not p.is_empty():
+				titles[str(tid)] = str(p.get("title", tid))
+	return RpgSystem.casebook_data(save, rules, content, camp, titles)
+
+func _casebook_status_color(status: String) -> Color:
+	match status:
+		"mastered":
+			return Color("#1f5c49")
+		"active":
+			return KQUiV4.C_OCHRE_DARK
+		"ready":
+			return KQUiV4.C_RUST
+		"claimed":
+			return Color("#2c7a60")
+		"locked":
+			return Color("#6f6455")
+	return Color("#7d7466")
+
+func _casebook_panel_reset_state() -> void:
+	casebook_panel_open = false
+	casebook_panel_root = null
+	casebook_panel_paper = null
+	casebook_gate_cards = {}
+	casebook_question_widgets = {}
+	casebook_rep_rows = {}
+	casebook_close_btn = null
+	casebook_char_btn = null
+	casebook_thought_btn = null
+	casebook_panel_data = {}
+
+func show_casebook_panel() -> void:
+	if overlay_host == null or crpg_check_active:
+		return
+	if casebook_panel_open:
+		_render_casebook_panel()
+		return
+	if char_panel_open:
+		_char_panel_reset_state()
+	if thought_panel_open:
+		_thought_panel_reset_state()
+	casebook_panel_open = true
+	if current_screen == "adventure" and crpg_world != null:
+		crpg_world.stop()
+		crpg_world.input_locked = true
+		crpg_world.set_nameplates_visible(false)
+		_crpg_hide_tooltip()
+	_render_casebook_panel()
+
+func close_casebook_panel() -> void:
+	if not casebook_panel_open:
+		return
+	_casebook_panel_reset_state()
+	if overlay_host != null:
+		KQUi.clear_children(overlay_host)
+	if crpg_world != null:
+		crpg_world.input_locked = false
+		if current_screen == "adventure":
+			crpg_world.set_nameplates_visible(not crpg_dialog_open)
+			crpg_world.stop()
+		_crpg_hide_tooltip()
+	if current_screen == "adventure":
+		_crpg_refresh_all()
+
+func _casebook_switch_to(which: String) -> void:
+	if not casebook_panel_open:
+		return
+	_casebook_panel_reset_state()
+	if which == "char":
+		show_character_panel()
+	elif which == "thought":
+		show_thought_cabinet()
+
+func _casebook_open_question(gate_idx: int, q_idx: int) -> void:
+	var camp: Array = DataStore.campaign()
+	if gate_idx < 0 or gate_idx >= camp.size():
+		return
+	var st: Dictionary = camp[gate_idx]
+	if not _stage_unlocked(st):
+		show_toast("这道门尚未解锁：需要 Karma ≥ %d（当前 %d）。" % [int(st.get("unlockAt", 0)), int(save.get("karma", 0))])
+		return
+	if casebook_panel_open:
+		close_casebook_panel()
+	_enter_stage(gate_idx, q_idx, false)
+
+func _render_casebook_panel() -> void:
+	if not casebook_panel_open or overlay_host == null:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	RpgSystem.ensure_rpg(save, rules, content)
+	var data: Dictionary = _casebook_data()
+	casebook_panel_data = data
+	casebook_gate_cards = {}
+	casebook_question_widgets = {}
+	casebook_rep_rows = {}
+	casebook_panel_root = null
+	casebook_panel_paper = null
+	casebook_close_btn = null
+	casebook_char_btn = null
+	casebook_thought_btn = null
+	casebook_panel_open = true
+	KQUi.clear_children(overlay_host)
+
+	var c_ink: Color = KQUiV4.C_INK
+	var c_soft: Color = KQUiV4.C_INK_SOFT
+	var c_ochre: Color = KQUiV4.C_OCHRE_DARK
+	var c_green: Color = Color("#2c7a60")
+	var c_rust: Color = KQUiV4.C_RUST
+	var c_locked: Color = Color("#6f6455")
+	var gates: Array = data.get("gates", [])
+	var totals: Dictionary = data.get("totals", {})
+	var prog: Dictionary = RpgSystem.xp_progress(save, rules)
+	var level: int = int(prog.get("level", 1))
+
+	var root := Control.new()
+	root.name = "CasebookPanel"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay_host.add_child(root)
+	casebook_panel_root = root
+	var dim := ColorRect.new()
+	dim.color = Color(0.012, 0.018, 0.018, 0.76)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	var panel: KQPaperPanel = KQUiV4.paper_panel("paper", 30.0, 14.0)
+	panel.name = "CasebookPaper"
+	panel.custom_minimum_size = Vector2(1188, 0)
+	panel.set_meta("v4_skip_subtree", true)
+	center.add_child(panel)
+	casebook_panel_paper = panel
+	var vb := KQUi.vbox(6)
+	vb.custom_minimum_size = Vector2(1128, 0)
+	panel.add_child(vb)
+
+	# ---- top pills + ESC hint
+	var top := KQUi.hbox(7)
+	_thought_add_pill(top, "案件簿 · CASEBOOK", c_ochre, 11)
+	_thought_add_pill(top, "已读 %d/%d" % [int(totals.get("read", 0)), int(totals.get("questions", 0))], c_ink, 11)
+	_thought_add_pill(top, "已掌握 %d/%d" % [int(totals.get("mastered", 0)), int(totals.get("questions", 0))], c_green, 11)
+	_thought_add_pill(top, "可领奖 %d" % int(totals.get("claimable", 0)), (c_rust if int(totals.get("claimable", 0)) > 0 else c_soft), 11)
+	_thought_add_pill(top, "已领 %d" % int(totals.get("claimed", 0)), (c_green if int(totals.get("claimed", 0)) > 0 else c_soft), 11)
+	_thought_add_pill(top, "线索 %d/%d" % [int(totals.get("clues", 0)), int(totals.get("clue_cap", 15))], c_ochre, 11)
+	_thought_add_pill(top, "等级 Lv.%d" % level, c_green, 11)
+	top.add_child(KQUi.spacer(true))
+	top.add_child(KQUi.label("ESC 关闭", 10.5, c_soft, false))
+	vb.add_child(top)
+
+	vb.add_child(KQUi.label("冒险手册升级为案件簿：五门 × 四题（20 题）。每题记录「已读 / 线索 n/3 / 最佳分 / 状态」；结案领奖转「已领」，85+ 分题目标记「已掌握」，五门声望独立累计。点击题目可直达写作台。", 10.8, c_soft, true))
+
+	# ---- 5 gate columns (each: header + rep bar + 4 question rows)
+	var grid := GridContainer.new()
+	grid.name = "CasebookGrid"
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(grid)
+	for gi in range(gates.size()):
+		var g: Dictionary = gates[gi]
+		var stage_id: String = str(g.get("stage_id", ""))
+		var g_status: String = str(g.get("status", "unread"))
+		var g_unlocked: bool = bool(g.get("unlocked", true))
+		var accent: Color = KQUiV4.COMMUNITY_COLORS.get(stage_id, KQUiV4.C_OCHRE_DARK)
+		if not g_unlocked:
+			accent = Color("#7d7466")
+		var st_col: Color = _casebook_status_color(g_status)
+		var sub_def: Dictionary = ds.get_sub(stage_id)
+		var sub_name: String = str(sub_def.get("name", "r/" + stage_id))
+		var card := PanelContainer.new()
+		card.name = "CasebookGate_" + stage_id
+		card.custom_minimum_size = Vector2(215, 0)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.set_meta("v4_skip_subtree", true)
+		var card_bg: Color = Color(0.16, 0.12, 0.08, 0.05)
+		if g_status == "ready":
+			card_bg = Color(0.80, 0.50, 0.22, 0.11)
+		elif g_status == "claimed":
+			card_bg = Color(0.20, 0.45, 0.34, 0.08)
+		elif g_status == "locked":
+			card_bg = Color(0.16, 0.12, 0.08, 0.025)
+		var csb := KQUi.style_flat(card_bg, 10, 9.0, 8.0, Color(accent.r, accent.g, accent.b, 0.55 if g_unlocked else 0.22), 1)
+		csb.border_width_top = 4
+		csb.border_color = Color(accent.r, accent.g, accent.b, 0.90 if g_unlocked else 0.36)
+		card.add_theme_stylebox_override("panel", csb)
+		grid.add_child(card)
+		var cv := KQUi.vbox(4)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cv)
+
+		# gate header row
+		var gh := KQUi.hbox(5)
+		gh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(gh)
+		var gno := KQUi.label("%02d" % (gi + 1), 9.5, (accent if g_unlocked else c_locked), false, true)
+		gno.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		gh.add_child(gno)
+		var gname := KQUi.label(str(g.get("short", stage_id)), 14.5, (c_ink if g_unlocked else c_locked), false, true, true)
+		gname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gname.clip_text = true
+		gname.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gh.add_child(gname)
+		var gpill: PanelContainer = _crpg_paper_pill(str(g.get("status_label", "未读")), st_col, 8.6)
+		gh.add_child(gpill)
+		var gsub_txt: String = sub_name
+		if not g_unlocked:
+			gsub_txt = "未解锁 · 需要 Karma %d" % int(g.get("lock_karma", 0))
+		var gsub := KQUi.label(gsub_txt, 9.0, (c_soft if g_unlocked else c_locked), false)
+		gsub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(gsub)
+
+		# clue + read summary
+		var info := KQUi.hbox(4)
+		info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(info)
+		var clue_col: Color = (c_rust if bool(g.get("clue_complete", false)) else (c_green if int(g.get("clues_found", 0)) > 0 else c_locked))
+		if not g_unlocked:
+			clue_col = c_locked
+		var clbl := KQUi.label(str(g.get("clues_text", "线索 0/3")), 9.4, clue_col, false, true)
+		clbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		info.add_child(clbl)
+		var rst := KQUi.label("已读 %d/4" % int(g.get("read_count", 0)), 9.0, (c_soft if g_unlocked else c_locked), false)
+		rst.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		info.add_child(rst)
+
+		# reputation bar row (all 5 communities)
+		var rh := KQUi.hbox(4)
+		rh.name = "CasebookRep_" + stage_id
+		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.custom_minimum_size.y = 18
+		cv.add_child(rh)
+		var rtag := KQUi.label("声望", 8.8, (c_soft if g_unlocked else c_locked), false, true)
+		rtag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rtag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(rtag)
+		var rep_val: int = int(g.get("rep", 0))
+		var rbar: ProgressBar = KQUi.progress(float(rep_val), 100.0, (accent if g_unlocked else c_locked), 6.0)
+		rbar.add_theme_stylebox_override("background", KQUi.style_flat(Color(0.10, 0.085, 0.06, 0.14), 3, 0.0, 0.0))
+		rbar.add_theme_stylebox_override("fill", KQUi.style_flat((accent if g_unlocked else c_locked), 3, 0.0, 0.0))
+		rbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(rbar)
+		var rval := KQUi.label("%d" % rep_val, 9.2, (c_ink if g_unlocked else c_locked), false, true)
+		rval.custom_minimum_size.x = 20
+		rval.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		rval.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rval.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(rval)
+		var rtier := KQUi.label(str(g.get("rep_tier", "陌生访客")), 8.4, (c_soft if g_unlocked else c_locked), false, true)
+		rtier.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rtier.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(rtier)
+		casebook_rep_rows[stage_id] = {"row": rh, "bar": rbar, "value_lbl": rval, "tier_lbl": rtier}
+
+		# separator
+		var sep := ColorRect.new()
+		sep.color = Color(0.35, 0.28, 0.18, 0.20)
+		sep.custom_minimum_size.y = 1
+		sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(sep)
+
+		# 4 question rows
+		var qs: Array = g.get("questions", [])
+		for qi in range(qs.size()):
+			var q: Dictionary = qs[qi]
+			var pid: String = str(q.get("post_id", ""))
+			var q_status: String = str(q.get("status", "unread"))
+			var q_col: Color = _casebook_status_color(q_status)
+			var qrow := PanelContainer.new()
+			qrow.name = "CasebookQ_" + pid
+			qrow.custom_minimum_size.y = 50
+			qrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			qrow.mouse_filter = Control.MOUSE_FILTER_STOP
+			qrow.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if g_unlocked else Control.CURSOR_ARROW
+			qrow.tooltip_text = ("点击直达写作台：第 %d 题 · %s" % [int(q.get("q_no", qi + 1)), str(q.get("title", pid))]) if g_unlocked else ("未解锁：需要 Karma ≥ %d" % int(g.get("lock_karma", 0)))
+			qrow.set_meta("v4_skip_subtree", true)
+			var qbg: Color = Color(0.16, 0.12, 0.08, 0.035)
+			if q_status == "mastered":
+				qbg = Color(0.16, 0.48, 0.37, 0.11)
+			elif q_status == "ready":
+				qbg = Color(0.80, 0.50, 0.22, 0.10)
+			elif q_status == "active":
+				qbg = Color(0.62, 0.43, 0.16, 0.08)
+			elif q_status == "claimed":
+				qbg = Color(0.20, 0.45, 0.34, 0.06)
+			elif not g_unlocked:
+				qbg = Color(0.16, 0.12, 0.08, 0.02)
+			var qsb := KQUi.style_flat(qbg, 7, 6.0, 4.0, Color(q_col.r, q_col.g, q_col.b, 0.42 if g_unlocked else 0.18), 1)
+			qsb.border_width_left = 3
+			qsb.border_color = Color(q_col.r, q_col.g, q_col.b, 0.84 if g_unlocked else 0.30)
+			qrow.add_theme_stylebox_override("panel", qsb)
+			cv.add_child(qrow)
+			var qv := KQUi.vbox(1)
+			qv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			qrow.add_child(qv)
+			var qh := KQUi.hbox(4)
+			qh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			qv.add_child(qh)
+			var qno := KQUi.label("Q%d" % int(q.get("q_no", qi + 1)), 8.6, (q_col if g_unlocked else c_locked), false, true)
+			qno.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			qno.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			qh.add_child(qno)
+			var qtitle_raw: String = str(q.get("title", pid))
+			var qtitle: String = qtitle_raw if qtitle_raw.length() <= 20 else (qtitle_raw.substr(0, 19).strip_edges() + "…")
+			var qt := KQUi.label(qtitle, 10.0, (c_ink if g_unlocked else c_locked), false, true, true)
+			qt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			qt.clip_text = true
+			qt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			qh.add_child(qt)
+			var qpill: PanelContainer = _crpg_paper_pill(str(q.get("status_label", "未读")), q_col, 8.4)
+			qh.add_child(qpill)
+			var meta := KQUi.label("%s · %s · %s" % [str(q.get("read_label", "未读")), str(q.get("clues_text", "线索 0/3")), str(q.get("best_text", "最佳 —"))], 8.8, (c_soft if g_unlocked else c_locked), false)
+			meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			meta.clip_text = true
+			qv.add_child(meta)
+			_panel_click(qrow, _casebook_open_question.bind(gi, qi))
+			_mouse_ignore_descendants(qrow)
+			casebook_question_widgets[pid] = {
+				"row": qrow, "q_no": int(q.get("q_no", qi + 1)), "post_id": pid,
+				"gate_idx": gi, "q_idx": qi, "gate_id": stage_id,
+				"title_lbl": qt, "meta_lbl": meta, "status_lbl": qpill.get_child(0) as Label,
+				"status": q_status, "status_label": str(q.get("status_label", "未读")),
+				"read": bool(q.get("read", false)), "best": int(q.get("best", 0)), "clues_text": str(q.get("clues_text", ""))
+			}
+		casebook_gate_cards[stage_id] = {
+			"card": card, "index": gi, "status": g_status, "status_lbl": gpill.get_child(0) as Label,
+			"clues_text": str(g.get("clues_text", "")), "rep": int(g.get("rep", 0)),
+			"rep_tier": str(g.get("rep_tier", "")), "unlocked": g_unlocked, "q_widgets": qs.size()
+		}
+
+	# ---- footer
+	var foot := KQUi.hbox(8)
+	vb.add_child(foot)
+	var fl := KQUi.label("点击题目直达写作台 · 打开原帖即记录「已读」· 85+ 分标记「已掌握」· 结案领奖 +10 声望并结算等级奖励", 10.2, c_soft, false, true)
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(fl)
+	casebook_char_btn = KQUiV4.ink_button("角色面板 →", "secondary", true)
+	casebook_char_btn.name = "CasebookCharBtn"
+	casebook_char_btn.tooltip_text = "切到角色面板（4 属性 / 6 技能 / 经验条 / 五门声望）"
+	casebook_char_btn.pressed.connect(_casebook_switch_to.bind("char"))
+	foot.add_child(casebook_char_btn)
+	casebook_thought_btn = KQUiV4.ink_button("思维阁 →", "secondary", true)
+	casebook_thought_btn.name = "CasebookThoughtBtn"
+	casebook_thought_btn.tooltip_text = "切到思维阁（8 条思绪 · 按等级解锁槽位）"
+	casebook_thought_btn.pressed.connect(_casebook_switch_to.bind("thought"))
+	foot.add_child(casebook_thought_btn)
+	casebook_close_btn = KQUiV4.ink_button("关闭 ×", "secondary", true)
+	casebook_close_btn.name = "CasebookCloseBtn"
+	casebook_close_btn.pressed.connect(close_casebook_panel)
+	foot.add_child(casebook_close_btn)
