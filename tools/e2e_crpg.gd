@@ -528,6 +528,94 @@ func _initialize() -> void:
 		await _frames(6)
 	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R14 header 冒险 returns cleanly to adventure")
 
+	# ============ 16. R15 thought cabinet (real clicks)
+	print("[e2e] ---- R15 thought cabinet ----")
+	var ds15 = game.get_node("/root/DataStore")
+	var rules15: Dictionary = ds15.rpg_rules()
+	var content15: Dictionary = ds15.rpg_content
+	var prev_path15: String = game.save_path
+	game.save_path = "res://.cache/e2e_r15_save.json"
+	var tmp15_abs: String = ProjectSettings.globalize_path("res://.cache/e2e_r15_save.json")
+	game.save.rpg["xp"] = 360
+	game.save.rpg["level"] = 4
+	game.save.rpg["rewards_claimed_level"] = 4
+	game.save.rpg["thoughts_equipped"] = []
+	game.save.rpg["thoughts_unlocked"] = []
+	var nu15: Array = RpgSystem.refresh_thought_unlocks(game.save, rules15, content15)
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _frames(8)
+	print("[e2e] R15 unlocked=", str(nu15), " badges=", str(game.save.get("badges", [])))
+	var h_th15: Button = _find_header_button("思维阁")
+	_check(h_th15 != null, "R15 header 思维阁 button present")
+	if h_th15 != null:
+		await _click_control(h_th15)
+		await _frames(8)
+	_check(game.thought_panel_open and game.current_screen == "adventure" and game.overlay_host.get_child_count() == 1 and game.thought_panel_paper != null, "R15 real click header 思维阁 opens cabinet over adventure")
+	_check(game.crpg_world.input_locked and not game.crpg_world.nameplates_enabled, "R15 cabinet locks world input and hides nameplates")
+	_check(game.thought_cards.size() == 8, "R15 cabinet renders 8 thought cards (got %d)" % game.thought_cards.size())
+	_check(_find_label(game.overlay_host, "铁证如山") != null and _find_label(game.overlay_host, "梗是历史的回声") != null and _find_label(game.overlay_host, "夜航灯") != null and _find_label(game.overlay_host, "不耻下问") != null, "R15 thought names render on the 8 cards")
+	_check(_find_label(game.overlay_host, "锁定条件 · 获得徽章 Meme Archivist") != null and _find_label(game.overlay_host, "锁定条件 · 首次掌握启蒙门") != null, "R15 two locked cards show exact unlock conditions")
+	_check(game.thought_slot_widgets.size() == 3 and game.thought_slots_pill_lbl.text == "槽位 0/3" and game.thought_unlocked_pill_lbl.text == "已解锁 6/8", "R15 slot strip + pills show 槽位 0/3 + 已解锁 6/8")
+	_check(game.thought_cards["meme_echo"].btn.disabled and game.thought_cards["meme_echo"].btn.text == "未解锁" and not game.thought_cards["iron_evidence"].btn.disabled and game.thought_cards["iron_evidence"].btn.text == "装备", "R15 locked button shows 未解锁; unlocked button shows enabled 装备")
+	var paper_rect15: Rect2 = game.thought_panel_paper.get_global_rect()
+	var card_first15: Rect2 = game.thought_cards["iron_evidence"]["card"].get_global_rect()
+	var card_last15: Rect2 = game.thought_cards["unashamed_question"]["card"].get_global_rect()
+	print("[e2e] R15 paper=", paper_rect15, " card_first=", card_first15, " card_last=", card_last15)
+	_check(paper_rect15.position.x >= 0.0 and paper_rect15.end.x <= 1440.0 and paper_rect15.position.y >= 64.0 and paper_rect15.end.y <= 860.0, "R15 cabinet paper fits inside 1440x860")
+	_check(card_first15.size.x >= 240.0 and card_first15.size.y >= 190.0 and card_last15.end.x <= paper_rect15.end.x and card_last15.end.y <= paper_rect15.end.y, "R15 8 cards (4x2) readable and fully inside paper")
+	# real click: equip iron_evidence -> 1/3
+	await _click_control(game.thought_cards["iron_evidence"].btn)
+	await _frames(8)
+	_check(RpgSystem.thought_equipped(game.save, "iron_evidence") and game.thought_slots_pill_lbl.text == "槽位 1/3" and str(game.thought_slot_widgets[0].name_lbl.text).contains("「铁证如山」") and str(game.thought_cards["iron_evidence"].btn.text) == "卸下", "R15 real click 装备 iron_evidence fills slot 1/3 and flips button to 卸下")
+	_check(game.toast_label.text.begins_with("已装备思绪「铁证如山」 · 槽位 1/3") and game.thought_summary_lbl.text.contains("考据检定 +1"), "R15 equip toast + active effect summary show iron_evidence")
+	# real click: equip warm_rhetoric -> 2/3
+	await _click_control(game.thought_cards["warm_rhetoric"].btn)
+	await _frames(8)
+	_check(RpgSystem.thought_equipped(game.save, "warm_rhetoric") and game.thought_slots_pill_lbl.text == "槽位 2/3" and game.thought_summary_lbl.text.contains("墨币奖励 +10%") and RpgSystem.bonus_coin_pct(game.save, rules15, content15) == 10, "R15 real click 装备 warm_rhetoric fills slot 2/3 (+10% coin effect active)")
+	# real click: equip night_lamp -> 3/3 full + hotspot radius 77.5
+	await _click_control(game.thought_cards["night_lamp"].btn)
+	await _frames(8)
+	_check(RpgSystem.thought_equipped(game.save, "night_lamp") and game.thought_slots_pill_lbl.text == "槽位 3/3" and game.thought_summary_lbl.text.contains("热点高亮半径 +25%"), "R15 real click 装备 night_lamp fills slot 3/3 + summary")
+	_check(abs(game.crpg_world.hotspot_screen_radius - 77.5) < 0.01, "R15 night_lamp widens world hotspot radius to 77.5 (+25%%) in real window")
+	_check(game.thought_cards["hold_conclusion"].btn.disabled and str(game.thought_cards["hold_conclusion"].btn.text) == "槽位已满" and game.thought_cards["five_gates_regular"].btn.disabled and str(game.thought_cards["five_gates_regular"].btn.text) == "槽位已满", "R15 with 3/3 equipped remaining unlocked cards show disabled 槽位已满")
+	# real click: unequip iron_evidence -> 2/3 + hole appears + hold_conclusion re-enabled
+	await _click_control(game.thought_cards["iron_evidence"].btn)
+	await _frames(8)
+	_check((game.save.rpg.thoughts_equipped as Array) == ["warm_rhetoric", "night_lamp"] and game.thought_slots_pill_lbl.text == "槽位 2/3" and str(game.thought_slot_widgets[2].name_lbl.text).contains("空槽"), "R15 real click 卸下 iron_evidence frees slot -> 2/3 with empty slot 3")
+	_check(not game.thought_cards["hold_conclusion"].btn.disabled and str(game.thought_cards["hold_conclusion"].btn.text) == "装备" and not game.thought_summary_lbl.text.contains("考据检定 +1") and game.toast_label.text.begins_with("已卸下思绪「铁证如山」 · 槽位 2/3"), "R15 unequip updates summary, re-enables 装备, shows 卸下 toast")
+	var d15: Dictionary = {}
+	if FileAccess.file_exists(tmp15_abs):
+		var parsed15 = JSON.parse_string(FileAccess.get_file_as_string(tmp15_abs))
+		d15 = parsed15 if typeof(parsed15) == TYPE_DICTIONARY else {}
+	_check((d15.get("rpg", {}).get("thoughts_equipped", []) as Array) == ["warm_rhetoric", "night_lamp"], "R15 equip/unequip state persisted to disk save")
+	# real click close -> world restored
+	var close_th15: Button = _find_button(game.overlay_host, "关闭")
+	_check(close_th15 != null, "R15 cabinet has 关闭 button")
+	if close_th15 != null:
+		await _click_control(close_th15)
+		await _frames(8)
+	_check(not game.thought_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled, "R15 closing cabinet unlocks world + restores nameplates")
+	# character panel footer entry: 思维阁 · 2/3 -> back to cabinet with equipped state kept
+	var h_char15: Button = _find_header_button("角色")
+	if h_char15 != null:
+		await _click_control(h_char15)
+		await _frames(8)
+	var ct_b15: Button = _find_button(game.overlay_host, "思维阁 · 2/3")
+	_check(game.char_panel_open and ct_b15 != null, "R15 character panel footer shows 思维阁 · 2/3 (equipped state kept)")
+	if ct_b15 != null:
+		await _click_control(ct_b15)
+		await _frames(8)
+	_check(game.thought_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 1 and (game.save.rpg.thoughts_equipped as Array).size() == 2, "R15 real click 思维阁 · 2/3 in character panel returns to cabinet with 2 equipped")
+	var close_th15b: Button = _find_button(game.overlay_host, "关闭")
+	if close_th15b != null:
+		await _click_control(close_th15b)
+		await _frames(8)
+	if FileAccess.file_exists(tmp15_abs):
+		DirAccess.remove_absolute(tmp15_abs)
+	game.save_path = prev_path15
+	_check(game.current_screen == "adventure" and not game.thought_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp15_abs), "R15 cabinet closed cleanly, temp save removed")
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
 

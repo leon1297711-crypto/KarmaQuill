@@ -710,6 +710,11 @@ static func discover_clue(save: Dictionary, clue_id: String, rules: Dictionary =
 	var base: int = _to_int(_as_dict(src.get("clue_discover", {})).get("xp", 8), 8)
 	var eff: Dictionary = collect_effects(save, rules, content)
 	var pct: int = _to_int(eff.get("xp_bonus_pct", 0), 0) + _to_int(eff.get("clue_xp_bonus_pct", 0), 0)
+	# R15: a stage-specific XP thought (meme_echo → HistoryMemes +20%) also applies to that gate's clues.
+	var clue_stage: String = str(def.get("stage", ""))
+	var stage_xp_map: Dictionary = _as_dict(eff.get("stage_xp_bonus_pct", {}))
+	if clue_stage != "" and stage_xp_map.has(clue_stage):
+		pct += _to_int(stage_xp_map[clue_stage], 0)
 	var total_xp: int = int(floor(float(base) * (1.0 + float(pct) / 100.0)))
 	var add: Dictionary = add_xp(save, total_xp, rules, content)
 	return {

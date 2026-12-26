@@ -128,6 +128,18 @@ var char_hint_lbl: Label = null
 var char_reset_btn: Button = null
 var char_close_btn: Button = null
 
+# ---- R15 thought cabinet (8 thoughts / 3 slots by level / equip-unequip)
+var thought_panel_open: bool = false
+var thought_panel_root: Control = null
+var thought_panel_paper: KQPaperPanel = null
+var thought_cards: Dictionary = {}
+var thought_slot_widgets: Array = []
+var thought_summary_lbl: Label = null
+var thought_slots_pill_lbl: Label = null
+var thought_unlocked_pill_lbl: Label = null
+var thought_close_btn: Button = null
+var thought_panel_newly_unlocked: Array = []
+
 const CRPG_PORTAL_POS := [[-2.65, -5.15], [3.85, -4.72], [6.02, -0.30], [-4.15, 4.05], [4.15, 4.18]]
 const CRPG_QUALITY_ORDER := ["low", "medium", "high", "ultra"]
 const CRPG_QUALITY_NAMES := {"low": "低", "medium": "中", "high": "高（默认）", "ultra": "极致"}
@@ -428,6 +440,7 @@ func _build_header_contents() -> void:
 
 	# help + graphics settings buttons (compact, always reachable)
 	hb.add_child(_make_tool_btn("角色", "角色面板：4 属性 / 6 技能 / 经验条 / 五门声望", show_character_panel, 54.0))
+	hb.add_child(_make_tool_btn("思维阁", "思维阁：8 条思绪 · 3 槽位（按等级解锁）· 装备 / 卸下", show_thought_cabinet, 64.0))
 	hb.add_child(_make_tool_btn("?", "玩法指南 · 4 步教程", show_tutorial, 34.0))
 	hb.add_child(_make_tool_btn("画质", "画面与画质设置", show_settings_modal, 56.0))
 
@@ -500,6 +513,12 @@ func _set_active_nav(key: String) -> void:
 func show_screen(name: String, arg: Dictionary = {}) -> void:
 	if char_panel_open:
 		_char_panel_reset_state()
+		if crpg_world != null:
+			crpg_world.input_locked = false
+		if overlay_host != null:
+			KQUi.clear_children(overlay_host)
+	if thought_panel_open:
+		_thought_panel_reset_state()
 		if crpg_world != null:
 			crpg_world.input_locked = false
 		if overlay_host != null:
@@ -1675,6 +1694,8 @@ func _feature_card(num: String, title: String, desc: String, cta: String, accent
 func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.0, kicker_text: String = "") -> Dictionary:
 	if char_panel_open:
 		close_character_panel()
+	if thought_panel_open:
+		close_thought_cabinet()
 	KQUi.clear_children(overlay_host)
 	var dim := ColorRect.new()
 	dim.color = Color(0.008, 0.014, 0.026, 0.80)
@@ -2362,6 +2383,10 @@ func _crpg_sync_world_state() -> void:
 	for cl in DataStore.rpg_clues():
 		hstates[str(cl.get("id", ""))] = _crpg_hotspot_state_for(cl)
 	crpg_world.set_hotspot_states(hstates)
+	# R15 thought 「夜航灯」: hotspot hover/click radius + visible ring scale
+	if crpg_world.has_method("set_hotspot_radius_pct"):
+		var rpct: int = RpgSystem.hotspot_radius_pct(save, _rpg_rules_dict(), DataStore.rpg_content)
+		crpg_world.set_hotspot_radius_pct(rpct)
 
 func _crpg_refresh_all() -> void:
 	if current_screen != "adventure":
@@ -2543,22 +2568,35 @@ func _crpg_show_reward(title: String, detail: String, items: Array) -> void:
 	var tw: Tween = crpg_reward_banner.create_tween()
 	tw.tween_property(crpg_reward_banner, "modulate:a", 1.0, 0.18)
 
-func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail: String, refresh_ui: bool = true) -> Array:
+func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail: String, refresh_ui: bool = true, apply_thought_coin: bool = false) -> Array:
+	var rules: Dictionary = _rpg_rules_dict()
+	var content: Dictionary = DataStore.rpg_content
+	var coin_bonus: int = 0
+	if apply_thought_coin and coins > 0:
+		var total_coins: int = RpgSystem.coin_reward_with_bonus(save, coins, rules, content)
+		coin_bonus = total_coins - coins
+		if coin_bonus <= 0 and RpgSystem.bonus_coin_pct(save, rules, content) > 0:
+			coin_bonus = 1  # 「修辞的体温」: small rewards still gain at least +1 墨币
+		coins += coin_bonus
 	save["karma"] = int(save.get("karma", 0)) + karma
 	save["coins"] = int(save.get("coins", 0)) + coins
 	save["xp"] = int(save.get("xp", 0)) + xp
 	var new_badges: Array = _check_badges()
+	var new_thoughts: Array = RpgSystem.refresh_thought_unlocks(save, rules, content)
 	write_save()
 	refresh_header()
 	var items: Array = []
 	if karma > 0:
 		items.append(["+%d Karma" % karma, "#ffc57d"])
 	if coins > 0:
-		items.append(["+%d 墨币" % coins, "#ffe08a"])
+		items.append([("+%d 墨币（含思绪 +%d）" % [coins, coin_bonus]) if coin_bonus > 0 else ("+%d 墨币" % coins), "#ffe08a"])
 	if xp > 0:
 		items.append(["+%d 灵感" % xp, "#8ec8ff"])
 	for nb in new_badges:
 		items.append(["★ 新徽章 · " + str(nb.get("name", "")), "#ffd15a"])
+	for ntid in new_thoughts:
+		var td: Dictionary = RpgSystem.thought_def(str(ntid), content)
+		items.append(["✦ 新思绪 · " + str(td.get("name", ntid)), "#ffcf87"])
 	if current_screen == "adventure":
 		_crpg_show_reward(title, detail, items)
 		if refresh_ui:
@@ -2830,7 +2868,7 @@ func _crpg_claim_quest(idx: int) -> void:
 	var rw: Dictionary = DataStore.crpg_rewards()
 	var title: String = "委托完成 · " + str(st.get("short", st.get("name", "")))
 	var detail: String = "%s 收下了你的回帖，奖励已入账。" % str(npc.get("full_name", "守望者"))
-	_crpg_apply_rewards(int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25)), title, detail, true)
+	_crpg_apply_rewards(int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25)), title, detail, true, true)
 
 func _crpg_hide_tooltip() -> void:
 	crpg_hover_id = ""
@@ -2984,6 +3022,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE and char_panel_open:
 			close_character_panel()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_ESCAPE and thought_panel_open:
+			close_thought_cabinet()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_ESCAPE and current_screen == "adventure" and crpg_check_active:
@@ -3955,6 +3997,9 @@ func _render_studio_commentary() -> void:
 		elif src == "check":
 			tag_txt = "实时点评"
 			tag_col = Color("#d8ccb6")
+			if str(ent.get("thought_bonus", "")) == "breath_punctuation":
+				tag_txt = "思绪 · 结构早现"
+				tag_col = Color("#ffcf87")
 		else:
 			tag_txt = "起笔提示" if empty_draft else "下一步"
 			tag_col = Color("#b8a48c")
@@ -4048,6 +4093,7 @@ func _submit_studio() -> void:
 	var score: int = int(result.get("score", 0))
 	var idx: int = active_stage_idx
 	var rec: Dictionary = _stage_rec(idx)
+	var first_attempt: bool = int(rec.get("attempts", 0)) == 0
 	rec["attempts"] = int(rec.get("attempts", 0)) + 1
 	rec["best"] = maxi(int(rec.get("best", 0)), score)
 	rec["last_text"] = text
@@ -4081,9 +4127,10 @@ func _submit_studio() -> void:
 		stats["warnings"] = int(stats.get("warnings", 0)) + 1
 	save["stats"] = stats
 
-	# streak
+	# streak (capture whether this is the first submission of the calendar day before updating last_day)
 	var today: String = today_str()
 	var last: String = str(save.get("last_day", ""))
+	var first_today: bool = last != today
 	if last != today:
 		var yday: String = Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) - 86400)
 		if last == yday:
@@ -4121,6 +4168,19 @@ func _submit_studio() -> void:
 	save["studio_draft"] = d
 	var new_badges: Array = _check_badges()
 	save["studio_draft"] = d
+	# R15 thought cabinet effects on submission (reward hints; grading/score itself untouched):
+	# - 先别急着下结论: first submission of this case below 85 returns +1 inspiration.
+	# - 五门常客: first submission of the day grants +5 inspiration.
+	var thought_notes: Array = []
+	if RpgSystem.thought_equipped(save, "hold_conclusion") and first_attempt and score < 85:
+		save["inspiration"] = int(save.get("inspiration", 0)) + 1
+		thought_notes.append("先别急着下结论 · 每案首次未达 85 分，返还 1 灵感")
+	if RpgSystem.thought_equipped(save, "five_gates_regular") and first_today:
+		save["inspiration"] = int(save.get("inspiration", 0)) + 5
+		thought_notes.append("五门常客 · 今日首个案件 +5 灵感")
+	result["thought_notes"] = thought_notes
+	var new_thoughts: Array = RpgSystem.refresh_thought_unlocks(save, _rpg_rules_dict(), DataStore.rpg_content)
+	result["thoughts_unlocked"] = new_thoughts
 	write_save()
 	refresh_header()
 	# update autosave label behind result modal
@@ -4219,6 +4279,18 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 		for ph in result.get("added_cards", []):
 			card_row.add_child(KQUi.pill("+ " + str(ph), KQUi.C_PURPLE, Color(0.69, 0.55, 1.0, 0.13), 11))
 		body.add_child(card_row)
+
+	# R15 thought notes (inspiration bonuses) + newly unlocked thoughts
+	var t_notes: Array = result.get("thought_notes", [])
+	var t_unlocked: Array = result.get("thoughts_unlocked", [])
+	if not t_notes.is_empty() or not t_unlocked.is_empty():
+		var trow := KQUi.hflow(6, 6)
+		for note in t_notes:
+			trow.add_child(KQUi.pill("✦ 思绪 · " + str(note), Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.18), 11))
+		for tid in t_unlocked:
+			var td: Dictionary = DataStore.rpg_thought(str(tid))
+			trow.add_child(KQUi.pill("新思绪 · 「%s」" % str(td.get("name", tid)), Color("#bff0dc"), Color(0.25, 0.65, 0.50, 0.16), 11))
+		body.add_child(trow)
 
 	body.add_child(KQUi.line_sep())
 	var cols := KQUi.hbox(12)
@@ -5981,6 +6053,8 @@ func _char_color(hex: String, fallback: Color) -> Color:
 func show_character_panel() -> void:
 	if overlay_host == null or crpg_check_active:
 		return
+	if thought_panel_open:
+		_thought_panel_reset_state()
 	if char_panel_open:
 		_render_character_panel()
 		return
@@ -6295,6 +6369,11 @@ func _render_character_panel() -> void:
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(fl)
+	var th_btn: KQInkButton = KQUiV4.ink_button("思维阁 · %d/%d" % [(rpg.get("thoughts_equipped", []) as Array).size(), RpgSystem.thought_slots_unlocked(save, rules)], "secondary", true)
+	th_btn.name = "CharThoughtBtn"
+	th_btn.tooltip_text = "打开思维阁：装备 / 卸下思绪（按等级解锁 1/2/3 槽）"
+	th_btn.pressed.connect(show_thought_cabinet)
+	foot.add_child(th_btn)
 	char_close_btn = KQUiV4.ink_button("关闭 ×", "secondary")
 	char_close_btn.name = "CharCloseBtn"
 	char_close_btn.pressed.connect(close_character_panel)
@@ -6368,3 +6447,407 @@ func _char_reset_skills() -> void:
 	_crpg_refresh_all()
 	_render_character_panel()
 	show_toast("已重置技能：返还 %d 技能点，花费 %d 墨币。" % [int(res.get("refunded", 0)), int(res.get("cost", 20))])
+
+# ============================================================ R15 thought cabinet (8 thoughts / slots by level / equip-unequip)
+func _thought_panel_reset_state() -> void:
+	thought_panel_open = false
+	thought_panel_root = null
+	thought_panel_paper = null
+	thought_cards = {}
+	thought_slot_widgets = []
+	thought_summary_lbl = null
+	thought_slots_pill_lbl = null
+	thought_unlocked_pill_lbl = null
+	thought_close_btn = null
+	thought_panel_newly_unlocked = []
+
+func show_thought_cabinet() -> void:
+	if overlay_host == null or crpg_check_active:
+		return
+	if thought_panel_open:
+		_render_thought_cabinet()
+		return
+	if char_panel_open:
+		_char_panel_reset_state()
+	thought_panel_open = true
+	if current_screen == "adventure" and crpg_world != null:
+		crpg_world.stop()
+		crpg_world.input_locked = true
+		crpg_world.set_nameplates_visible(false)
+		_crpg_hide_tooltip()
+	_render_thought_cabinet()
+
+func close_thought_cabinet() -> void:
+	if not thought_panel_open:
+		return
+	_thought_panel_reset_state()
+	if overlay_host != null:
+		KQUi.clear_children(overlay_host)
+	if crpg_world != null:
+		crpg_world.input_locked = false
+		if current_screen == "adventure":
+			crpg_world.set_nameplates_visible(not crpg_dialog_open)
+			crpg_world.stop()
+		_crpg_hide_tooltip()
+	if current_screen == "adventure":
+		_crpg_refresh_all()
+
+func _thought_add_pill(parent: Control, text: String, fg: Color, font_size: int = 11) -> Label:
+	var p: PanelContainer = _crpg_paper_pill(text, fg, font_size)
+	parent.add_child(p)
+	return p.get_child(0) as Label
+
+func _render_thought_cabinet() -> void:
+	if not thought_panel_open or overlay_host == null:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	RpgSystem.ensure_rpg(save, rules, content)
+	var newly: Array = RpgSystem.refresh_thought_unlocks(save, rules, content)
+	thought_panel_newly_unlocked = newly
+	if not newly.is_empty():
+		write_save()
+		refresh_header()
+	thought_cards = {}
+	thought_slot_widgets = []
+	thought_summary_lbl = null
+	thought_slots_pill_lbl = null
+	thought_unlocked_pill_lbl = null
+	thought_close_btn = null
+	KQUi.clear_children(overlay_host)
+
+	var c_ink: Color = KQUiV4.C_INK
+	var c_soft: Color = KQUiV4.C_INK_SOFT
+	var c_ochre: Color = KQUiV4.C_OCHRE_DARK
+	var c_green: Color = Color("#2c7a60")
+	var c_rust: Color = KQUiV4.C_RUST
+	var c_locked: Color = Color("#6f6455")
+	var rpg: Dictionary = save.get("rpg", {})
+	var prog: Dictionary = RpgSystem.xp_progress(save, rules)
+	var level: int = int(prog.get("level", 1))
+	var slots: int = RpgSystem.thought_slots_unlocked(save, rules)
+	var equipped: Array = rpg.get("thoughts_equipped", [])
+	var unlocked: Array = rpg.get("thoughts_unlocked", [])
+	var thoughts: Array = ds.rpg_thoughts()
+	var slots_full: bool = equipped.size() >= slots
+
+	var root := Control.new()
+	root.name = "ThoughtCabinet"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay_host.add_child(root)
+	thought_panel_root = root
+	var dim := ColorRect.new()
+	dim.color = Color(0.012, 0.018, 0.018, 0.76)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	var panel: KQPaperPanel = KQUiV4.paper_panel("paper", 30.0, 14.0)
+	panel.name = "ThoughtPaper"
+	panel.custom_minimum_size = Vector2(1160, 0)
+	panel.set_meta("v4_skip_subtree", true)
+	center.add_child(panel)
+	thought_panel_paper = panel
+	var vb := KQUi.vbox(6)
+	vb.custom_minimum_size = Vector2(1100, 0)
+	panel.add_child(vb)
+
+	# ---- top pills + ESC hint
+	var top := KQUi.hbox(8)
+	_thought_add_pill(top, "思维阁 · THOUGHT CABINET", c_ochre, 11)
+	_thought_add_pill(top, "等级 Lv.%d" % level, c_green, 11)
+	thought_slots_pill_lbl = _thought_add_pill(top, "槽位 %d/%d" % [equipped.size(), slots], (c_rust if slots_full else c_ochre), 11)
+	thought_unlocked_pill_lbl = _thought_add_pill(top, "已解锁 %d/%d" % [unlocked.size(), thoughts.size()], (c_green if unlocked.size() >= thoughts.size() else c_soft), 11)
+	top.add_child(KQUi.spacer(true))
+	top.add_child(KQUi.label("ESC 关闭", 10.5, c_soft, false))
+	vb.add_child(top)
+
+	vb.add_child(KQUi.label("把念头请进阁楼：装备的思绪会改造检定、奖励与写作/现场提示。槽位按等级解锁（Lv.1 1 槽 · Lv.2 2 槽 · Lv.4 3 槽），可随时卸下。", 11.0, c_soft, true))
+
+	# ---- slots strip (dark ink-green plate; 3 slot cards)
+	var strip: KQPaperPanel = KQUiV4.paper_panel("dark", 14.0, 6.0)
+	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.set_meta("v4_skip_subtree", true)
+	vb.add_child(strip)
+	var sh := KQUi.hbox(8)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_child(sh)
+	var slot_unlock_levels := [1, 2, 4]
+	for si in range(3):
+		var slot_no: int = si + 1
+		var slot_on: bool = si < slots
+		var filled_id: String = ""
+		if slot_on and si < equipped.size():
+			filled_id = str(equipped[si])
+		var filled_def: Dictionary = RpgSystem.thought_def(filled_id, content) if filled_id != "" else {}
+		var sc := PanelContainer.new()
+		sc.name = "ThoughtSlot_%d" % slot_no
+		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sc.set_meta("v4_skip_subtree", true)
+		var sbg: Color = Color(0.12, 0.16, 0.13, 0.58) if slot_on else Color(0.07, 0.08, 0.075, 0.40)
+		var sbcol: Color = Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.72) if filled_id != "" else (Color(KQUiV4.C_PAPER.r, KQUiV4.C_PAPER.g, KQUiV4.C_PAPER.b, 0.28) if slot_on else Color(0.5, 0.5, 0.48, 0.18))
+		var ssb := KQUi.style_flat(sbg, 8, 10.0, 5.0, sbcol, 1)
+		ssb.border_width_left = 3
+		ssb.border_color = sbcol
+		sc.add_theme_stylebox_override("panel", ssb)
+		sh.add_child(sc)
+		var sv := KQUi.vbox(0)
+		sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sc.add_child(sv)
+		var title_txt: String = ("槽位 %d · 已开启" % slot_no) if slot_on else ("槽位 %d · Lv.%d 解锁" % [slot_no, int(slot_unlock_levels[si])])
+		var tl := KQUi.label(title_txt, 9.5, (Color("#ffcf87") if filled_id != "" else Color(0.85, 0.80, 0.72, 0.62 if slot_on else 0.36)), false, true)
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sv.add_child(tl)
+		var main_txt: String = ""
+		var main_col: Color = KQUiV4.C_PAPER_LIGHT
+		if filled_id != "":
+			main_txt = "「%s」 · 已装备" % str(filled_def.get("name", filled_id))
+			main_col = KQUiV4.C_PAPER_LIGHT
+		elif slot_on:
+			main_txt = "空槽 · 从下方选一条装备"
+			main_col = Color(0.88, 0.84, 0.76, 0.72)
+		else:
+			main_txt = "未开启 · 达到 Lv.%d 解锁" % int(slot_unlock_levels[si])
+			main_col = Color(0.78, 0.78, 0.76, 0.42)
+		var ml := KQUi.label(main_txt, 12.0, main_col, false, true)
+		ml.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ml.clip_text = true
+		sv.add_child(ml)
+		thought_slot_widgets.append({"panel": sc, "title_lbl": tl, "name_lbl": ml, "slot": slot_no, "unlocked": slot_on})
+
+	# ---- active effects summary strip
+	var sum_p := PanelContainer.new()
+	sum_p.name = "ThoughtEffectSummary"
+	var sum_sb := KQUi.style_flat(Color(0.12, 0.10, 0.07, 0.06), 8, 10.0, 5.0, Color(0.35, 0.28, 0.18, 0.24), 1)
+	sum_sb.border_width_left = 3
+	sum_sb.border_color = Color(0.55, 0.38, 0.18, 0.55)
+	sum_p.add_theme_stylebox_override("panel", sum_sb)
+	sum_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(sum_p)
+	var sum_h := KQUi.hbox(8)
+	sum_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sum_p.add_child(sum_h)
+	var sum_tag := KQUi.label("当前生效", 11.0, c_ochre, false, true)
+	sum_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sum_h.add_child(sum_tag)
+	var active_lines: Array = []
+	for tid_v in equipped:
+		var td_a: Dictionary = RpgSystem.thought_def(str(tid_v), content)
+		if td_a.is_empty():
+			continue
+		for ln_v in td_a.get("effect_lines", []):
+			var lns: String = str(ln_v)
+			if lns != "" and not active_lines.has(lns):
+				active_lines.append(lns)
+	var sum_txt: String = "尚未装备思绪 · 检定、奖励与提示保持原样。" if active_lines.is_empty() else "  ｜  ".join(active_lines)
+	thought_summary_lbl = KQUi.label(sum_txt, 11.2, (c_soft if active_lines.is_empty() else c_ink), true, active_lines.size() > 0)
+	thought_summary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	thought_summary_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thought_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sum_h.add_child(thought_summary_lbl)
+
+	# ---- 8 thought cards (4 x 2)
+	var grid := GridContainer.new()
+	grid.name = "ThoughtGrid"
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	vb.add_child(grid)
+	for i in range(thoughts.size()):
+		if typeof(thoughts[i]) != TYPE_DICTIONARY:
+			continue
+		var td: Dictionary = thoughts[i]
+		var tid: String = str(td.get("id", ""))
+		var tname: String = str(td.get("name", tid))
+		var is_eq: bool = equipped.has(tid)
+		var is_un: bool = unlocked.has(tid)
+		var card := PanelContainer.new()
+		card.name = "ThoughtCard_" + tid
+		card.custom_minimum_size = Vector2(263, 206)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.set_meta("v4_skip_subtree", true)
+		var card_bg: Color
+		var card_bd: Color
+		if is_eq:
+			card_bg = Color(0.80, 0.50, 0.22, 0.13)
+			card_bd = Color(0.55, 0.35, 0.14, 0.78)
+		elif is_un:
+			card_bg = Color(0.16, 0.12, 0.08, 0.06)
+			card_bd = Color(0.17, 0.48, 0.38, 0.52)
+		else:
+			card_bg = Color(0.16, 0.12, 0.08, 0.025)
+			card_bd = Color(0.35, 0.28, 0.18, 0.20)
+		var csb := KQUi.style_flat(card_bg, 10, 11.0, 8.0, card_bd, 1)
+		csb.border_width_left = 4
+		csb.border_color = card_bd
+		card.add_theme_stylebox_override("panel", csb)
+		grid.add_child(card)
+		var cv := KQUi.vbox(3)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(cv)
+		var ch := KQUi.hbox(5)
+		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(ch)
+		var no_l := KQUi.label("%02d" % (i + 1), 9.0, (c_ochre if not is_eq else c_rust), false, true)
+		no_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ch.add_child(no_l)
+		var name_l := KQUi.label(tname, 15.0, (c_ink if is_un else c_locked), false, true, true)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.clip_text = true
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch.add_child(name_l)
+		var st_txt: String = "已装备" if is_eq else ("可装备" if is_un else "未解锁")
+		var st_col: Color = (c_green if is_eq else (c_ochre if is_un else c_locked))
+		var st_pill: PanelContainer = _crpg_paper_pill(st_txt, st_col, 9)
+		st_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch.add_child(st_pill)
+		var en_l := KQUi.label(str(td.get("en", "")), 8.5, Color(0.34, 0.27, 0.18, 0.62 if is_un else 0.36), false)
+		en_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(en_l)
+		var tag_l := KQUi.label(str(td.get("tagline", "")), 10.2, (c_soft if is_un else c_locked), true)
+		tag_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(tag_l)
+		var desc_l := KQUi.label(str(td.get("desc", "")), 9.6, (Color(0.33, 0.26, 0.17, 0.78) if is_un else Color(0.42, 0.37, 0.31, 0.55)), true)
+		desc_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(desc_l)
+		for ln_v in td.get("effect_lines", []):
+			var el := KQUi.label("◆ " + str(ln_v), 10.6, (c_ochre if is_eq else (c_ink if is_un else Color(0.42, 0.37, 0.31, 0.66))), true, true)
+			el.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cv.add_child(el)
+		var cond_l: Label = null
+		if not is_un:
+			cond_l = KQUi.label("锁定条件 · " + str(td.get("unlock", {}).get("label", "")), 9.8, Color("#7a4c3e"), false, true)
+			cond_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cv.add_child(cond_l)
+		var vsp := Control.new()
+		vsp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vsp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(vsp)
+		var brow := KQUi.hbox(5)
+		brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(brow)
+		var hint_txt: String = ""
+		var hint_col: Color = c_soft
+		if is_eq:
+			var eidx: int = equipped.find(tid)
+			hint_txt = ("生效中 · 槽位 %d" % (eidx + 1)) if eidx >= 0 and eidx < slots else "生效中"
+			hint_col = c_green
+		elif is_un:
+			if slots_full:
+				hint_txt = "槽位已满 · 先卸下"
+				hint_col = c_rust
+			else:
+				hint_txt = "可装备 · 空闲 %d 槽" % maxi(0, slots - equipped.size())
+				hint_col = c_green
+		else:
+			hint_txt = "满足条件后自动解锁"
+			hint_col = c_locked
+		var hint_l := KQUi.label(hint_txt, 9.8, hint_col, false, true)
+		hint_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hint_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hint_l.clip_text = true
+		hint_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brow.add_child(hint_l)
+		var btn: KQInkButton
+		if not is_un:
+			btn = KQUiV4.ink_button("未解锁", "ghost", true)
+			btn.disabled = true
+			btn.tooltip_text = "锁定条件 · " + str(td.get("unlock", {}).get("label", ""))
+		elif is_eq:
+			btn = KQUiV4.ink_button("卸下", "secondary", true)
+			btn.pressed.connect(_thought_unequip.bind(tid))
+			btn.tooltip_text = "卸下「%s」，空出 1 个思维槽" % tname
+		elif slots_full:
+			btn = KQUiV4.ink_button("槽位已满", "ghost", true)
+			btn.disabled = true
+			btn.tooltip_text = "思维槽已满（%d/%d）：先卸下一条已装备的思绪" % [equipped.size(), slots]
+		else:
+			btn = KQUiV4.ink_button("装备", "primary", true)
+			btn.pressed.connect(_thought_equip.bind(tid))
+			btn.tooltip_text = "装备「%s」，占用 1 个思维槽" % tname
+		btn.name = "ThoughtEquip_" + tid
+		btn.custom_minimum_size = Vector2(78, 28)
+		btn.add_theme_font_size_override("font_size", 10.8)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		brow.add_child(btn)
+		thought_cards[tid] = {"card": card, "btn": btn, "status_lbl": st_pill.get_child(0) as Label, "condition_lbl": cond_l, "hint_lbl": hint_l, "name_lbl": name_l}
+
+	# ---- footer
+	var foot := KQUi.hbox(10)
+	vb.add_child(foot)
+	var fl := KQUi.label("装备 / 卸下即时生效并写入存档 · 检定、奖励、写作与现场提示都会随思绪改变", 10.8, c_soft, false, true)
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(fl)
+	var char_b: KQInkButton = KQUiV4.ink_button("角色面板 →", "secondary", true)
+	char_b.name = "ThoughtCharBtn"
+	char_b.tooltip_text = "切回角色面板（4 属性 / 6 技能 / 声望）"
+	char_b.pressed.connect(show_character_panel)
+	foot.add_child(char_b)
+	thought_close_btn = KQUiV4.ink_button("关闭 ×", "secondary", true)
+	thought_close_btn.name = "ThoughtCloseBtn"
+	thought_close_btn.pressed.connect(close_thought_cabinet)
+	foot.add_child(thought_close_btn)
+
+	if not newly.is_empty():
+		var nnames: Array = []
+		for ntid_v in newly:
+			var ntd: Dictionary = RpgSystem.thought_def(str(ntid_v), content)
+			nnames.append(str(ntd.get("name", ntid_v)))
+		var show_n: Array = nnames.slice(0, mini(3, nnames.size()))
+		var tail: String = "…" if nnames.size() > 3 else ""
+		show_toast("解锁新思绪 ×%d：%s%s" % [newly.size(), "、".join(show_n), tail], 3.2)
+
+func _thought_equip(thought_id: String) -> void:
+	if not thought_panel_open:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var res: Dictionary = RpgSystem.equip_thought(save, thought_id, rules, content)
+	if not bool(res.get("ok", false)):
+		var why: String = str(res.get("reason", ""))
+		var td0: Dictionary = RpgSystem.thought_def(thought_id, content)
+		if why == "no_slot":
+			show_toast("思维槽已满（%d/%d）：先卸下一条已装备的思绪。" % [int(res.get("slots_used", 0)), int(res.get("slots", 1))])
+		elif why == "locked":
+			show_toast("这条思绪尚未解锁：%s。" % str(td0.get("unlock", {}).get("label", "")))
+		else:
+			show_toast("无法装备这条思绪。")
+		return
+	write_save()
+	refresh_header()
+	_crpg_refresh_all()
+	_render_thought_cabinet()
+	var td: Dictionary = RpgSystem.thought_def(thought_id, content)
+	var el: Array = td.get("effect_lines", [])
+	var eff_txt: String = (" · " + str(el[0])) if not el.is_empty() else ""
+	show_toast("已装备思绪「%s」 · 槽位 %d/%d%s" % [str(td.get("name", thought_id)), int(res.get("slots_used", 0)), int(res.get("slots", 1)), eff_txt], 2.8)
+
+func _thought_unequip(thought_id: String) -> void:
+	if not thought_panel_open:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	var content: Dictionary = ds.rpg_content if ds != null else {}
+	var rules: Dictionary = ds.rpg_rules() if ds != null else {}
+	if not RpgSystem.unequip_thought(save, thought_id):
+		return
+	write_save()
+	refresh_header()
+	_crpg_refresh_all()
+	_render_thought_cabinet()
+	var td: Dictionary = RpgSystem.thought_def(thought_id, content)
+	var equipped: Array = save.get("rpg", {}).get("thoughts_equipped", [])
+	show_toast("已卸下思绪「%s」 · 槽位 %d/%d" % [str(td.get("name", thought_id)), equipped.size(), RpgSystem.thought_slots_unlocked(save, rules)], 2.8)

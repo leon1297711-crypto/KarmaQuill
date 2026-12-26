@@ -266,6 +266,9 @@ func _initialize() -> void:
 	# ---- R14: read-post thread clue unlock + archive notebook clue notes
 	await _run_r14_tests(game, ds)
 
+	# ---- R15: thought cabinet UI (8 thoughts / 3 slots by level / equip-unequip) + applied thought effects
+	await _run_r15_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -1551,3 +1554,364 @@ func _label_contains(node: Node, needle: String) -> bool:
 		if _label_contains(c, needle):
 			return true
 	return false
+
+# ============================================================ R15 thought cabinet tests
+func _r15_make_save(game: Node, rules: Dictionary, content: Dictionary, level: int, unlocked: Array, equipped: Array) -> Dictionary:
+	var s: Dictionary = game._default_save()
+	s["karma"] = 0
+	s["coins"] = 0
+	s["inspiration"] = 0
+	s["badges"] = []
+	s["last_day"] = ""
+	s["mastered_questions"] = []
+	s["rpg"] = RpgSystem.default_rpg(rules)
+	RpgSystem.ensure_rpg(s, rules, content)
+	s["rpg"]["level"] = level
+	s["rpg"]["xp"] = RpgSystem.total_xp_to_level(level, rules)
+	s["rpg"]["rewards_claimed_level"] = level
+	s["rpg"]["thoughts_unlocked"] = unlocked.duplicate()
+	s["rpg"]["thoughts_equipped"] = equipped.duplicate()
+	return s
+
+func _r15_read_disk_save(abs_path: String) -> Dictionary:
+	if not FileAccess.file_exists(abs_path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(abs_path))
+	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+
+func _run_r15_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R15 thought cabinet UI + applied thought effects ----")
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var keep_save: Dictionary = game.save.duplicate(true)
+	var keep_path: String = game.save_path
+	var tmp_path: String = "res://.cache/r15_thought_test.json"
+	var tmp_abs: String = ProjectSettings.globalize_path(tmp_path)
+	var all_ids: Array = ["iron_evidence", "warm_rhetoric", "hold_conclusion", "meme_echo", "five_gates_regular", "breath_punctuation", "night_lamp", "unashamed_question"]
+	var thoughts: Array = ds.rpg_thoughts()
+
+	# ---- 1) definitions & unlock conditions
+	_check(thoughts.size() == 8, "r15 content has 8 thoughts")
+	var defs_ok: bool = thoughts.size() == 8 and (content.get("thoughts", []) as Array).size() == 8
+	var seen_ids: Array = []
+	for td in thoughts:
+		if typeof(td) != TYPE_DICTIONARY:
+			defs_ok = false
+			continue
+		seen_ids.append(str(td.get("id", "")))
+		for k in ["id", "name", "en", "tagline", "desc", "unlock", "effects", "effect_lines"]:
+			if not td.has(k):
+				defs_ok = false
+		if (td.get("effect_lines", []) as Array).is_empty() or str(td.get("unlock", {}).get("label", "")) == "":
+			defs_ok = false
+	_check(defs_ok and seen_ids == all_ids, "r15 all 8 thought defs have name/tagline/desc/unlock.label/effects (ids in data order)")
+	_check(RpgSystem.thought_slots_for_level(1, rules) == 1 and RpgSystem.thought_slots_for_level(2, rules) == 2 and RpgSystem.thought_slots_for_level(3, rules) == 2 and RpgSystem.thought_slots_for_level(4, rules) == 3, "r15 thought slots by level: Lv1=1, Lv2=2, Lv3=2, Lv4=3")
+
+	var s_l2: Dictionary = _r15_make_save(game, rules, content, 2, [], [])
+	var nu_l2: Array = RpgSystem.refresh_thought_unlocks(s_l2, rules, content)
+	_check(nu_l2.size() == 2 and nu_l2.has("iron_evidence") and nu_l2.has("night_lamp"), "r15 Lv2 unlock condition unlocks iron_evidence + night_lamp only")
+	var s_l3: Dictionary = _r15_make_save(game, rules, content, 3, [], [])
+	var nu_l3: Array = RpgSystem.refresh_thought_unlocks(s_l3, rules, content)
+	_check(nu_l3.size() == 3 and nu_l3.has("hold_conclusion"), "r15 Lv3 unlock condition adds hold_conclusion")
+	var s_all: Dictionary = _r15_make_save(game, rules, content, 4, [], [])
+	s_all["badges"] = ["first_reply", "historian", "meme_archivist"]
+	s_all["stages"]["0"]["mastered"] = true
+	s_all["stages"]["3"]["mastered"] = true
+	var nu_all: Array = RpgSystem.refresh_thought_unlocks(s_all, rules, content)
+	_check(nu_all.size() == 8 and RpgSystem.thought_equipped(s_all, "warm_rhetoric") == false, "r15 badge + first_clear conditions reach all 8 unlockable thoughts")
+
+	# ---- 2) pure effects & equip/unequip slot enforcement
+	var s_eff: Dictionary = _r15_make_save(game, rules, content, 4, all_ids, ["iron_evidence"])
+	var mods_ev: Dictionary = RpgSystem.collect_modifiers(s_eff, "evidence", rules, content, {"stage": "askhistorians"})
+	_check(int(mods_ev.get("bonus", 0)) == 1 and int(mods_ev.get("total", 0)) == 3 and str((mods_ev.get("breakdown", []) as Array)[1].get("source", "")) == "thought", "r15 blood-thought iron_evidence applies +1 evidence in collect_modifiers")
+	s_eff["rpg"]["thoughts_equipped"] = ["hold_conclusion"]
+	_check(RpgSystem.collect_modifiers(s_eff, "composure", rules, content).get("total", 0) == 3 and RpgSystem.effect_int(s_eff, "first_fail_inspiration", rules, content) == 1, "r15 hold_conclusion gives composure +1 and first_fail_inspiration=1")
+	s_eff["rpg"]["thoughts_equipped"] = ["night_lamp"]
+	_check(RpgSystem.hotspot_radius_pct(s_eff, rules, content) == 25, "r15 night_lamp hotspot_radius_pct == 25")
+	s_eff["rpg"]["thoughts_equipped"] = ["five_gates_regular"]
+	_check(RpgSystem.effect_int(s_eff, "daily_first_case_inspiration", rules, content) == 5, "r15 five_gates_regular daily_first_case_inspiration == 5")
+	s_eff["rpg"]["thoughts_equipped"] = ["breath_punctuation"]
+	_check(RpgSystem.effect_int(s_eff, "draft_structure_early", rules, content) == 1, "r15 breath_punctuation draft_structure_early == 1")
+
+	# meme_echo stage XP +20% now includes HistoryMemes clues (R15 RpgSystem extension)
+	var s_meme: Dictionary = _r15_make_save(game, rules, content, 4, all_ids, ["meme_echo"])
+	var xp_before_meme: int = int(s_meme.rpg.xp)
+	var dc_meme: Dictionary = RpgSystem.discover_clue(s_meme, "clue_historymemes_npc", rules, content)
+	var dc_other: Dictionary = RpgSystem.discover_clue(s_meme, "clue_askhistorians_npc", rules, content)
+	_check(int(dc_meme.get("bonus_pct", 0)) == 20 and int(dc_meme.get("xp_gained", 0)) == 9 and int(dc_other.get("bonus_pct", -1)) == 0 and int(dc_other.get("xp_gained", 0)) == 8 and int(s_meme.rpg.xp) == xp_before_meme + 17, "r15 meme_echo: HistoryMemes clue 8 XP +20% -> 9 XP; other gate clue stays 8 XP (delta 17)")
+	_check(RpgSystem.bonus_xp_pct(s_meme, "historymemes", rules, content) == 20 and RpgSystem.bonus_xp_pct(s_meme, "askhistorians", rules, content) == 0, "r15 meme_echo stage XP bonus scoped to historymemes")
+
+	# slot enforcement: Lv1 1 slot / Lv4 3 slots / locked rejected / duplicate idempotent
+	var s_slot: Dictionary = _r15_make_save(game, rules, content, 1, ["iron_evidence", "night_lamp"], [])
+	var eq_a: Dictionary = RpgSystem.equip_thought(s_slot, "iron_evidence", rules, content)
+	var eq_b: Dictionary = RpgSystem.equip_thought(s_slot, "night_lamp", rules, content)
+	_check(bool(eq_a.get("ok", false)) and not bool(eq_b.get("ok", true)) and str(eq_b.get("reason", "")) == "no_slot", "r15 Lv1 thought slots reject 2nd equip with no_slot")
+	_check(RpgSystem.unequip_thought(s_slot, "iron_evidence") and bool(RpgSystem.equip_thought(s_slot, "night_lamp", rules, content).get("ok", false)) and (s_slot.rpg.thoughts_equipped as Array) == ["night_lamp"], "r15 unequip frees slot then equip works (1/1)")
+	var s_slot4: Dictionary = _r15_make_save(game, rules, content, 4, all_ids, [])
+	var eq3_ok: bool = true
+	for tid_e in ["iron_evidence", "warm_rhetoric", "hold_conclusion"]:
+		if not bool(RpgSystem.equip_thought(s_slot4, tid_e, rules, content).get("ok", false)):
+			eq3_ok = false
+	var eq4: Dictionary = RpgSystem.equip_thought(s_slot4, "night_lamp", rules, content)
+	_check(eq3_ok and not bool(eq4.get("ok", true)) and str(eq4.get("reason", "")) == "no_slot" and (s_slot4.rpg.thoughts_equipped as Array).size() == 3, "r15 Lv4 allows 3 equipped thoughts and rejects 4th")
+	var s_lock: Dictionary = _r15_make_save(game, rules, content, 4, ["iron_evidence"], [])
+	var eq_locked: Dictionary = RpgSystem.equip_thought(s_lock, "meme_echo", rules, content)
+	_check(not bool(eq_locked.get("ok", true)) and str(eq_locked.get("reason", "")) == "locked", "r15 locked thought cannot be equipped")
+
+	# ---- 3) thought cabinet UI: auto-unlock on open, 8 cards, locked conditions, slots, summary
+	var ui_save: Dictionary = _r15_make_save(game, rules, content, 4, [], [])
+	ui_save["badges"] = ["first_reply", "historian"]
+	ui_save["stages"]["0"]["mastered"] = true
+	ui_save["karma"] = 820
+	ui_save["coins"] = 46
+	ui_save["inspiration"] = 3
+	game.save = ui_save
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	game.show_thought_cabinet()
+	await _step()
+	_check(game.thought_panel_open and game.overlay_host.get_child_count() == 1 and game.thought_panel_root != null, "r15 header 思维阁 opens thought cabinet overlay")
+	_check(game.crpg_world.input_locked and not game.crpg_world.nameplates_enabled, "r15 thought cabinet locks world input + hides nameplates")
+	_check(game.thought_cards.size() == 8, "r15 thought cabinet builds 8 thought cards (got %d)" % game.thought_cards.size())
+	var names_ok: bool = true
+	for td in thoughts:
+		if _find_label_exact(game.overlay_host, str(td.get("name", ""))) == null:
+			names_ok = false
+	_check(names_ok and _find_label_exact(game.overlay_host, "思维阁 · THOUGHT CABINET") != null, "r15 all 8 thought names + 思维阁 title rendered")
+	var unlocked_now: Array = game.save.rpg.thoughts_unlocked
+	_check(unlocked_now.size() == 6 and unlocked_now.has("iron_evidence") and unlocked_now.has("warm_rhetoric") and unlocked_now.has("hold_conclusion") and unlocked_now.has("five_gates_regular") and unlocked_now.has("night_lamp") and unlocked_now.has("unashamed_question") and not unlocked_now.has("meme_echo") and not unlocked_now.has("breath_punctuation"), "r15 opening cabinet auto-unlocks 6 eligible thoughts (2 still locked)")
+	_check(game.thought_panel_newly_unlocked.size() == 6 and game.toast_label.text.contains("解锁新思绪 ×6") and game.toast_label.text.contains("铁证如山"), "r15 auto-unlock shows 解锁新思绪 toast")
+	var disk1: Dictionary = _r15_read_disk_save(tmp_abs)
+	_check((disk1.get("rpg", {}).get("thoughts_unlocked", []) as Array).size() == 6, "r15 auto-unlocked thoughts persisted to disk immediately")
+	_check(game.thought_slots_pill_lbl.text == "槽位 0/3" and game.thought_unlocked_pill_lbl.text == "已解锁 6/8", "r15 header pills show 槽位 0/3 + 已解锁 6/8 (got %s / %s)" % [game.thought_slots_pill_lbl.text, game.thought_unlocked_pill_lbl.text])
+	_check(game.thought_summary_lbl.text.contains("尚未装备思绪"), "r15 active effects summary shows empty state before equipping")
+	_check(game.thought_slot_widgets.size() == 3 and str(game.thought_slot_widgets[0].title_lbl.text) == "槽位 1 · 已开启" and str(game.thought_slot_widgets[1].title_lbl.text) == "槽位 2 · 已开启" and str(game.thought_slot_widgets[2].title_lbl.text) == "槽位 3 · 已开启", "r15 Lv4 renders 3 opened slot cards")
+	_check(str(game.thought_slot_widgets[0].name_lbl.text).contains("空槽") and str(game.thought_slot_widgets[2].name_lbl.text).contains("空槽"), "r15 all three slot cards show 空槽 before equipping")
+	_check(game.thought_cards["meme_echo"].btn.disabled and game.thought_cards["meme_echo"].btn.text == "未解锁" and game.thought_cards["meme_echo"].condition_lbl.text == "锁定条件 · 获得徽章 Meme Archivist", "r15 locked meme_echo card shows 未解锁 button + exact badge condition")
+	_check(game.thought_cards["breath_punctuation"].btn.disabled and game.thought_cards["breath_punctuation"].btn.text == "未解锁" and game.thought_cards["breath_punctuation"].condition_lbl.text == "锁定条件 · 首次掌握启蒙门", "r15 locked breath_punctuation card shows 未解锁 button + exact first_clear condition")
+	_check(not game.thought_cards["iron_evidence"].btn.disabled and game.thought_cards["iron_evidence"].btn.text == "装备" and game.thought_cards["iron_evidence"].condition_lbl == null and game.thought_cards["iron_evidence"].status_lbl.text == "可装备", "r15 unlocked iron_evidence card shows 装备 button + 可装备 pill and no lock condition")
+	_check(_label_contains(game.overlay_host, "先把材料坐实，再让结论开口。") and _label_contains(game.overlay_host, "考据检定 +1") and _label_contains(game.overlay_host, "墨币奖励 +10%"), "r15 cards show tagline + effect lines")
+	var ui_snap: String = JSON.stringify(game.save)
+	game._render_thought_cabinet()
+	await _step()
+	_check(JSON.stringify(game.save) == ui_snap and game.thought_panel_newly_unlocked.is_empty(), "r15 re-rendering cabinet does not mutate save or re-unlock")
+
+	# ---- 4) equip / slot full / unequip via UI buttons, applied to modifiers + world hotspot radius
+	game.thought_cards["iron_evidence"].btn.pressed.emit()
+	await _step()
+	_check((game.save.rpg.thoughts_equipped as Array) == ["iron_evidence"] and game.thought_slots_pill_lbl.text == "槽位 1/3", "r15 click 装备 iron_evidence equips into slot 1/3")
+	_check(str(game.thought_slot_widgets[0].name_lbl.text).contains("「铁证如山」") and game.thought_summary_lbl.text.contains("考据检定 +1") and game.thought_cards["iron_evidence"].btn.text == "卸下" and game.thought_cards["iron_evidence"].status_lbl.text == "已装备", "r15 equipped card flips to 卸下/已装备; slot 1 + summary show iron_evidence")
+	_check(game.toast_label.text.begins_with("已装备思绪「铁证如山」 · 槽位 1/3"), "r15 equip toast shows thought name + slot (got %s)" % game.toast_label.text)
+	_check(int(RpgSystem.collect_modifiers(game.save, "evidence", rules, content, {"stage": "askhistorians"}).get("bonus", 0)) == 1, "r15 equipping via UI applies +1 evidence modifier immediately")
+	var disk2: Dictionary = _r15_read_disk_save(tmp_abs)
+	_check((disk2.get("rpg", {}).get("thoughts_equipped", []) as Array) == ["iron_evidence"], "r15 equipped thought persisted to disk save")
+
+	game.thought_cards["warm_rhetoric"].btn.pressed.emit()
+	await _step()
+	_check((game.save.rpg.thoughts_equipped as Array) == ["iron_evidence", "warm_rhetoric"] and game.thought_slots_pill_lbl.text == "槽位 2/3", "r15 click 装备 warm_rhetoric fills slot 2/3")
+	_check(str(game.thought_slot_widgets[1].name_lbl.text).contains("「修辞的体温」") and game.thought_summary_lbl.text.contains("修辞检定 +1") and game.thought_summary_lbl.text.contains("墨币奖励 +10%"), "r15 slot 2 + summary show warm_rhetoric effects")
+	_check(RpgSystem.bonus_coin_pct(game.save, rules, content) == 10 and int(RpgSystem.collect_modifiers(game.save, "rhetoric", rules, content).get("bonus", 0)) == 1, "r15 equip warm_rhetoric applies rhetoric +1 and coin +10%")
+
+	game.thought_cards["night_lamp"].btn.pressed.emit()
+	await _step()
+	_check((game.save.rpg.thoughts_equipped as Array) == ["iron_evidence", "warm_rhetoric", "night_lamp"] and game.thought_slots_pill_lbl.text == "槽位 3/3", "r15 click 装备 night_lamp fills slot 3/3")
+	_check(game.thought_summary_lbl.text.contains("热点高亮半径 +25%"), "r15 summary lists 热点高亮半径 +25%")
+	_check(abs(game.crpg_world.hotspot_screen_radius - 77.5) < 0.01, "r15 night_lamp widens world hotspot radius 62 -> 77.5 (+25%%)")
+	var ring_ok: bool = false
+	for hrec in game.crpg_world.hotspots:
+		if typeof(hrec) == TYPE_DICTIONARY and hrec.get("ring", null) != null:
+			ring_ok = abs(float(hrec["ring"].scale.x) - 1.25) < 0.01
+			break
+	_check(ring_ok, "r15 night_lamp scales hotspot ring x1.25")
+	_check(game.thought_cards["hold_conclusion"].btn.disabled and game.thought_cards["hold_conclusion"].btn.text == "槽位已满" and str(game.thought_cards["hold_conclusion"].hint_lbl.text).contains("槽位已满"), "r15 when 3/3 equipped remaining unlocked cards show disabled 槽位已满")
+	var eq_snap: String = JSON.stringify(game.save.rpg.thoughts_equipped)
+	game._thought_equip("hold_conclusion")
+	await _step()
+	_check(JSON.stringify(game.save.rpg.thoughts_equipped) == eq_snap and game.toast_label.text.contains("思维槽已满（3/3）"), "r15 equip beyond slots is rejected with 思维槽已满 toast, state unchanged")
+
+	game.thought_cards["iron_evidence"].btn.pressed.emit()
+	await _step()
+	_check((game.save.rpg.thoughts_equipped as Array) == ["warm_rhetoric", "night_lamp"] and game.thought_slots_pill_lbl.text == "槽位 2/3", "r15 click 卸下 iron_evidence frees slot -> 2/3")
+	_check(str(game.thought_slot_widgets[0].name_lbl.text).contains("「修辞的体温」") and str(game.thought_slot_widgets[2].name_lbl.text).contains("空槽") and not game.thought_summary_lbl.text.contains("考据检定 +1") and game.thought_summary_lbl.text.contains("墨币奖励 +10%") and not game.thought_cards["hold_conclusion"].btn.disabled and game.thought_cards["hold_conclusion"].btn.text == "装备", "r15 unequip removes iron_evidence, frees 1 slot (2/3), updates summary and re-enables 装备 on hold_conclusion")
+	_check(int(RpgSystem.collect_modifiers(game.save, "evidence", rules, content, {"stage": "askhistorians"}).get("bonus", 0)) == 0 and abs(game.crpg_world.hotspot_screen_radius - 77.5) < 0.01, "r15 unequip removes evidence bonus while night_lamp radius remains")
+	_check(game.toast_label.text.begins_with("已卸下思绪「铁证如山」 · 槽位 2/3"), "r15 unequip toast shows name + slots (got %s)" % game.toast_label.text)
+	var disk3: Dictionary = _r15_read_disk_save(tmp_abs)
+	_check((disk3.get("rpg", {}).get("thoughts_equipped", []) as Array) == ["warm_rhetoric", "night_lamp"], "r15 unequip persisted to disk save")
+
+	# ---- 5) cabinet <-> character panel switch + close restores world
+	var to_char_b: Button = _find_button(game.overlay_host, "角色面板")
+	_check(to_char_b != null, "r15 thought cabinet has 角色面板 → switch button")
+	if to_char_b != null:
+		to_char_b.pressed.emit()
+		await _step()
+	_check(game.char_panel_open and not game.thought_panel_open and game.overlay_host.get_child_count() == 1 and game.char_panel_paper != null, "r15 switching to character panel closes thought cabinet cleanly")
+	var char_th_b: Button = _find_button(game.overlay_host, "思维阁 · 2/3")
+	_check(char_th_b != null, "r15 character panel footer shows 思维阁 · 2/3 button")
+	if char_th_b != null:
+		char_th_b.pressed.emit()
+		await _step()
+	_check(game.thought_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 1 and (game.save.rpg.thoughts_equipped as Array).size() == 2, "r15 思维阁 footer button returns to cabinet with equipped state kept")
+	game.close_thought_cabinet()
+	await _step()
+	_check(not game.thought_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled, "r15 closing cabinet clears overlay + unlocks world + restores nameplates")
+
+	# ---- 6) slots by level UI: Lv1 1 slot + locked slot labels; Lv2 unlocks 2nd slot
+	game.save.rpg.level = 1
+	game.save.rpg.xp = 0
+	game.save.rpg.rewards_claimed_level = 1
+	game.save.rpg.thoughts_equipped = []
+	game.save.rpg.thoughts_unlocked = ["iron_evidence", "night_lamp", "hold_conclusion"]
+	game.show_thought_cabinet()
+	await _step()
+	_check(game.thought_slots_pill_lbl.text == "槽位 0/1" and len(game.thought_slot_widgets) == 3, "r15 Lv1 cabinet shows 槽位 0/1 with 3 slot widgets")
+	_check(str(game.thought_slot_widgets[0].title_lbl.text) == "槽位 1 · 已开启" and str(game.thought_slot_widgets[1].title_lbl.text) == "槽位 2 · Lv.2 解锁" and str(game.thought_slot_widgets[2].title_lbl.text) == "槽位 3 · Lv.4 解锁" and not bool(game.thought_slot_widgets[1].unlocked) and not bool(game.thought_slot_widgets[2].unlocked), "r15 Lv1 slot strip labels locked slots 槽位 2 · Lv.2 解锁 / 槽位 3 · Lv.4 解锁")
+	_check(str(game.thought_slot_widgets[1].name_lbl.text).contains("未开启") and str(game.thought_slot_widgets[2].name_lbl.text).contains("达到 Lv.4 解锁"), "r15 locked slot cards show 未开启 + required level")
+	game.thought_cards["iron_evidence"].btn.pressed.emit()
+	await _step()
+	_check(game.thought_slots_pill_lbl.text == "槽位 1/1" and game.thought_cards["night_lamp"].btn.disabled and game.thought_cards["night_lamp"].btn.text == "槽位已满", "r15 Lv1 equipping one thought fills the only slot; other cards disabled 槽位已满")
+	game.save.rpg.level = 2
+	game.save.rpg.xp = 80
+	game._render_thought_cabinet()
+	await _step()
+	_check(game.thought_slots_pill_lbl.text == "槽位 1/2" and str(game.thought_slot_widgets[1].title_lbl.text) == "槽位 2 · 已开启" and str(game.thought_slot_widgets[2].title_lbl.text) == "槽位 3 · Lv.4 解锁" and not game.thought_cards["night_lamp"].btn.disabled and game.thought_cards["night_lamp"].btn.text == "装备", "r15 Lv2 opens slot 2 and re-enables 装备 on night_lamp")
+	game.thought_cards["night_lamp"].btn.pressed.emit()
+	await _step()
+	_check(game.thought_slots_pill_lbl.text == "槽位 2/2" and str(game.thought_slot_widgets[1].name_lbl.text).contains("「夜航灯」"), "r15 Lv2 equipping night_lamp fills slot 2/2")
+	game.close_thought_cabinet()
+	await _step()
+
+	# ---- 7) submission thought bonuses on a real submit path
+	var poor_text: String = "I think the post is very good because it is interesting. Many people say this and I agree with them. It is nice to read."
+	var sub_save: Dictionary = _r15_make_save(game, rules, content, 4, ["hold_conclusion", "five_gates_regular"], ["hold_conclusion", "five_gates_regular"])
+	sub_save["last_day"] = "2000-01-01"
+	game.save = sub_save
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _step()
+	game.editor_ref.text = poor_text
+	game._on_editor_changed()
+	await _step()
+	game._submit_studio()
+	await _step()
+	var rec0: Dictionary = game.save.stages["0"]
+	_check(int(rec0.get("attempts", 0)) == 1 and int(rec0.get("last_score", 100)) < 85, "r15 poor 25-word submit gets first attempt score < 85 (score=%s)" % str(rec0.get("last_score", "?")))
+	# result fields can be checked from save/result dict exposed on game; grab via modal helper result variable
+	_check(int(game.save.inspiration) == 6, "r15 hold_conclusion (+1) + five_gates_regular (+5) give +6 inspiration on first submission of the day (got %d)" % int(game.save.inspiration))
+	_check(_label_contains(game.overlay_host, "先别急着下结论 · 每案首次未达 85 分，返还 1 灵感") and _label_contains(game.overlay_host, "五门常客 · 今日首个案件 +5 灵感"), "r15 result modal shows both thought bonus notes")
+	_check(_label_contains(game.overlay_host, "新思绪 · 「修辞的体温」") and _find_button(game.overlay_host, "再改一版") != null and _label_contains(game.overlay_host, "逐条修改建议"), "r15 result modal shows newly unlocked thought pill + old feedback/buttons preserved")
+	_check(str(game.save.last_day) == game.today_str() and (game.save.rpg.thoughts_unlocked as Array).has("warm_rhetoric"), "r15 first submission updates last_day and unlock refresh adds warm_rhetoric (first_reply badge)")
+	game._modal_close()
+	await _step()
+	game._submit_studio()
+	await _step()
+	_check(int(game.save.stages["0"].attempts) == 2 and int(game.save.inspiration) == 6, "r15 second submission same day yields no more thought inspiration (stays 6)")
+	_check(not _label_contains(game.overlay_host, "先别急着下结论 · 每案首次未达 85 分") and not _label_contains(game.overlay_host, "五门常客 · 今日首个案件"), "r15 result modal omits thought notes when no bonus applies")
+	game._modal_close()
+	await _step()
+	game.save.last_day = "2000-01-02"
+	game._submit_studio()
+	await _step()
+	_check(int(game.save.stages["0"].attempts) == 3 and int(game.save.inspiration) == 11 and _label_contains(game.overlay_host, "五门常客 · 今日首个案件 +5 灵感") and not _label_contains(game.overlay_host, "先别急着下结论 · 每案首次未达 85 分"), "r15 next day first submission gets five_gates +5 only (6 -> 11), not hold_conclusion repeat")
+	game._modal_close()
+	await _step()
+
+	# no thought equipped -> no submission bonuses at all
+	var sub_plain: Dictionary = _r15_make_save(game, rules, content, 4, [], [])
+	sub_plain["last_day"] = "2000-01-01"
+	game.save = sub_plain
+	game.refresh_header()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _step()
+	game.editor_ref.text = poor_text
+	game._on_editor_changed()
+	game._submit_studio()
+	await _step()
+	_check(int(game.save.inspiration) == 0 and int(game.save.stages["0"].last_score) < 85 and not _label_contains(game.overlay_host, "✦ 思绪 ·"), "r15 without equipped thoughts submission grants 0 thought inspiration and no 思绪 note")
+	game._modal_close()
+	await _step()
+
+	# ---- 8) studio commentary: breath_punctuation makes structure remark arrive earlier (same checks)
+	var short_text: String = "Cities were crowded but guilds kept streets cleaner than we think today."
+	var s_plain_c: Dictionary = _r15_make_save(game, rules, content, 4, all_ids, [])
+	var s_breath_c: Dictionary = _r15_make_save(game, rules, content, 4, all_ids, ["breath_punctuation"])
+	var sc_script = load("res://scripts/StudioCommentary.gd")
+	var c_plain: Array = sc_script.build(s_plain_c, content, "askhistorians", "askhistorians", "History Answer", short_text)
+	var c_breath: Array = sc_script.build(s_breath_c, content, "askhistorians", "askhistorians", "History Answer", short_text)
+	var plain_idx: int = -1
+	for i_p in range(c_plain.size()):
+		if str(c_plain[i_p].get("issue_key", "")) == "structure":
+			plain_idx = i_p
+	var breath_idx: int = -1
+	var breath_ent: Dictionary = {}
+	for i_b in range(c_breath.size()):
+		if str(c_breath[i_b].get("issue_key", "")) == "structure":
+			breath_idx = i_b
+			breath_ent = c_breath[i_b]
+	_check(plain_idx >= 2 and breath_idx == 0 and str(breath_ent.get("thought_bonus", "")) == "breath_punctuation", "r15 breath_punctuation surfaces structure remark earlier: 12-word draft moves structure from #%d to #%d with thought_bonus tag" % [plain_idx + 1, breath_idx + 1])
+	game.save = s_breath_c
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _step()
+	game.editor_ref.text = short_text
+	game._on_editor_changed()
+	await _step()
+	_check(game.studio_commentary_root != null and _label_contains(game.studio_commentary_box, "思绪 · 结构早现"), "r15 studio inner-voice strip tags early structure remark 思绪 · 结构早现")
+	game.show_screen("adventure", {"fresh": true})
+	await _step()
+
+	# ---- 9) check modal: iron_evidence modifier + unashamed_question white-fail inspiration
+	var chk_save: Dictionary = _r15_make_save(game, rules, content, 4, ["iron_evidence", "unashamed_question"], ["iron_evidence", "unashamed_question"])
+	game.save = chk_save
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	game._crpg_start_clue_check("clue_askhistorians_npc", "npc")
+	await _step()
+	_check(game.crpg_check_active and _label_contains(game.overlay_host, "2d6 + 3  ≥  难度 8") and _label_contains(game.overlay_host, "额外修正 · 铁证如山 +1（思绪）"), "r15 check modal applies iron_evidence: 2d6 + 3 vs 8 with 额外修正 · 铁证如山 +1（思绪）")
+	var chk_res: Dictionary = game._crpg_roll_check(false, [1, 2])
+	await _step()
+	_check(not bool(chk_res.get("success", true)) and int(chk_res.get("total", 0)) == 6 and int(chk_res.get("inspiration_gained", 0)) == 2 and int(game.save.inspiration) == 2, "r15 unashamed_question white failure 1+2+3=6<8 grants +2 inspiration")
+	_check(_label_contains(game.overlay_host, "补偿：灵感 +2。") and _label_contains(game.overlay_host, "白检定失败可重试"), "r15 failed check modal shows 补偿：灵感 +2 + retry copy")
+	game._modal_close()
+	await _step()
+
+	# ---- 10) quest reward coin +10% (small reward rounds up to at least +1 墨币)
+	var coin_save: Dictionary = _r15_make_save(game, rules, content, 4, ["warm_rhetoric"], ["warm_rhetoric"])
+	coin_save["stages"]["0"]["mastered"] = true
+	coin_save["coins"] = 0
+	game.save = coin_save
+	game.save_path = tmp_path
+	game.refresh_header()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	game._crpg_claim_quest(0)
+	await _step()
+	_check(int(game.save.coins) == 9 and _label_contains(game.crpg_reward_box, "+9 墨币（含思绪 +1）"), "r15 warm_rhetoric quest reward 8 -> 9 墨币 (+1) and reward banner shows 含思绪 +1")
+	_check(int(game.save.karma) == 15 and int(game.save.xp) == 25 and _label_contains(game.crpg_reward_box, "+15 Karma") and _label_contains(game.crpg_reward_box, "+25 灵感"), "r15 quest reward keeps old +15 Karma / +25 灵感 alongside thought coin bonus")
+
+	# ---- 11) restore
+	game._modal_close()
+	game._crpg_close_dialogue()
+	game.close_thought_cabinet()
+	game.close_character_panel()
+	game.save = keep_save
+	game.save_path = keep_path
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not game.thought_panel_open and not game.char_panel_open and not FileAccess.file_exists(tmp_abs), "r15 state restored (adventure, no overlay, temp save removed)")
+	print("[smoke] ---- R15 done ----")

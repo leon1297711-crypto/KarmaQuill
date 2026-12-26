@@ -118,7 +118,9 @@ static func build(save: Dictionary, content: Dictionary, stage_id: String, sub_i
 		return entries.slice(0, 4)
 
 	# ---- 3) evaluate the draft with the unchanged grader checks
-	var issues: Array = _detect_issues(trimmed, words, sub_id, mode, keywords)
+	# R15 thought 「标点的呼吸」: draft structure remarks arrive earlier (same grader checks, no score change).
+	var structure_early: bool = RpgSystem.thought_equipped(save, "breath_punctuation")
+	var issues: Array = _detect_issues(trimmed, words, sub_id, mode, keywords, structure_early)
 	var target: int = 3
 	if clue_count >= 1 or issues.size() >= 2:
 		target = 4
@@ -143,6 +145,8 @@ static func build(save: Dictionary, content: Dictionary, stage_id: String, sub_i
 			used_voices[vid] = true
 			ent["source"] = "check"
 			ent["issue_key"] = key
+			if structure_early and key == "structure":
+				ent["thought_bonus"] = "breath_punctuation"
 			entries.append(ent)
 
 	# fill remaining slots with next-step tips (good drafts still get 2-4 remarks)
@@ -172,7 +176,7 @@ static func build(save: Dictionary, content: Dictionary, stage_id: String, sub_i
 
 
 ## Collect failed/weak Grader checks and direct text signals into priority-sorted issue keys.
-static func _detect_issues(text: String, words: int, sub_id: String, mode: String, keywords: Array) -> Array:
+static func _detect_issues(text: String, words: int, sub_id: String, mode: String, keywords: Array, structure_early: bool = false) -> Array:
 	var cand: Dictionary = {}
 	var lower: String = text.to_lower()
 	var paras: int = 0
@@ -183,7 +187,10 @@ static func _detect_issues(text: String, words: int, sub_id: String, mode: Strin
 
 	if words < 100:
 		_consider(cand, "word_count", 0 if words < 20 else (1 if words < 60 else 2))
-	if words >= 25 and paras < 2:
+	if structure_early:
+		if words >= 8 and paras < 2:
+			_consider(cand, "structure", 0 if words >= 12 else 1)
+	elif words >= 25 and paras < 2:
 		_consider(cand, "structure", 1 if words >= 50 else 2)
 	if words >= 20 and transitions == 0:
 		_consider(cand, "causal", 2)

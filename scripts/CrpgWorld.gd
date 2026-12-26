@@ -51,6 +51,8 @@ var interact_radius: float = 1.65
 var npc_screen_radius: float = 84.0
 var pickup_screen_radius: float = 56.0
 var hotspot_screen_radius: float = 62.0
+var hotspot_screen_radius_base: float = 62.0
+var hotspot_radius_pct: int = 0
 # Ground model for the painted five-gates town: raised cobble plaza + lower lanes + obstacles.
 var ground_y: float = 0.045
 var plaza_y: float = 0.130
@@ -1495,6 +1497,19 @@ func _apply_all_hotspot_states() -> void:
 		if bool(h.get("world_obj", false)):
 			_apply_hotspot_state(str(h["id"]), str(hotspot_states.get(str(h["id"]), "available")))
 
+## R15 thought 「夜航灯」: widen both the hotspot hover/click capture radius and the visible ring.
+func set_hotspot_radius_pct(pct: int) -> void:
+	hotspot_radius_pct = maxi(0, pct)
+	var scale_f: float = 1.0 + float(hotspot_radius_pct) / 100.0
+	hotspot_screen_radius = hotspot_screen_radius_base * scale_f
+	for h in hotspots:
+		if typeof(h) != TYPE_DICTIONARY:
+			continue
+		var ring = h.get("ring", null)
+		if ring != null and is_instance_valid(ring):
+			ring.scale = Vector3.ONE * scale_f
+
+
 func _build_one_hotspot(rec: Dictionary, kind: String, col: Color, gpos: Vector3) -> void:
 	var root := Node3D.new()
 	root.name = "Hotspot_" + str(rec["id"])
@@ -1562,4 +1577,5 @@ func _build_one_hotspot(rec: Dictionary, kind: String, col: Color, gpos: Vector3
 	rec["gem"] = gem
 	rec["gem_mat"] = gem_mat
 	rec["ring_mat"] = ring_mat
+	rec["ring"] = ring
 	rec["light"] = light
