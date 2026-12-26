@@ -15,6 +15,8 @@ const GOLD: Color = Color("#ffc857")
 const GREEN: Color = Color("#5fe0a5")
 const BLUE: Color = Color("#7fb4ff")
 const GRAY: Color = Color("#8a93a6")
+const SCHOLARS_MODEL_PATH := "res://assets/models/scholars_painted.glb"
+const SCHOLAR_SCALE := 0.98
 
 var scene3d: Node = null
 var camera: Camera3D = null
@@ -76,6 +78,9 @@ var _move_t: float = 0.0
 var _hover_id: String = ""
 var _hover_kind: String = ""
 var _light_warm: OmniLight3D = null
+var _scholars_scene: PackedScene = null
+var nameplate_layer: CanvasLayer = null
+var nameplate_root: Control = null
 
 func _ready() -> void:
 	set_process(true)
@@ -89,6 +94,8 @@ func enter(scene: Node, cam: Camera3D) -> void:
 		_build_all()
 	active = true
 	visible = true
+	if nameplate_root != null:
+		nameplate_root.visible = true
 	has_target = false
 	pending_npc = ""
 	pending_pickup = ""
@@ -102,6 +109,8 @@ func enter(scene: Node, cam: Camera3D) -> void:
 func exit() -> void:
 	active = false
 	visible = false
+	if nameplate_root != null:
+		nameplate_root.visible = false
 	_clear_hover()
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
@@ -146,13 +155,17 @@ func _apply_npc_state(id: String, state: String) -> void:
 	var ring: StandardMaterial3D = rec["ring_mat"]
 	var n_col: Color = rec.get("color", GOLD)
 	var marker: Node3D = rec["marker"]
-	var gl: Label3D = rec.get("marker_glyph")
+	var gl: Node3D = rec.get("marker_glyph")
+	var gl_mat: StandardMaterial3D = rec.get("marker_glyph_mat")
+	var badge: MeshInstance3D = rec.get("marker_badge")
+	var badge_mat: StandardMaterial3D = rec.get("marker_badge_mat")
+	var gl_col := GOLD
+	var badge_col := Color("#141b18")
 	match state:
 		"locked":
 			marker.visible = false
 			if gl != null:
 				gl.visible = false
-				gl.text = "锁"
 			ring.albedo_color = Color(0.20, 0.22, 0.28, 1.0)
 			ring.emission = Color(0.0, 0.0, 0.0)
 			ring.emission_energy_multiplier = 0.0
@@ -161,8 +174,7 @@ func _apply_npc_state(id: String, state: String) -> void:
 			marker.visible = true
 			if gl != null:
 				gl.visible = true
-				gl.text = "!"
-				gl.modulate = GOLD
+			gl_col = GOLD
 			mat.albedo_color = Color(0.24, 0.16, 0.04)
 			mat.emission = n_col.lerp(GOLD, 0.5)
 			mat.emission_energy_multiplier = 2.4
@@ -174,8 +186,8 @@ func _apply_npc_state(id: String, state: String) -> void:
 			marker.visible = true
 			if gl != null:
 				gl.visible = true
-				gl.text = "!"
-				gl.modulate = BLUE.lerp(Color.WHITE, 0.25)
+			gl_col = BLUE.lerp(Color.WHITE, 0.25)
+			badge_col = Color("#0e1722")
 			mat.albedo_color = Color(0.06, 0.10, 0.20)
 			mat.emission = BLUE
 			mat.emission_energy_multiplier = 2.2
@@ -187,8 +199,8 @@ func _apply_npc_state(id: String, state: String) -> void:
 			marker.visible = true
 			if gl != null:
 				gl.visible = true
-				gl.text = "!"
-				gl.modulate = GOLD
+			gl_col = GOLD
+			badge_col = Color("#251a0a")
 			mat.albedo_color = Color(0.30, 0.20, 0.04)
 			mat.emission = GOLD
 			mat.emission_energy_multiplier = 3.4
@@ -199,9 +211,8 @@ func _apply_npc_state(id: String, state: String) -> void:
 		"claimed":
 			marker.visible = true
 			if gl != null:
-				gl.visible = true
-				gl.text = "✓"
-				gl.modulate = GREEN.lerp(Color.WHITE, 0.2)
+				gl.visible = false
+			badge_col = Color("#0e2119")
 			mat.albedo_color = Color(0.05, 0.16, 0.11)
 			mat.emission = GREEN
 			mat.emission_energy_multiplier = 1.6
@@ -213,6 +224,13 @@ func _apply_npc_state(id: String, state: String) -> void:
 			marker.visible = state != "locked"
 			if gl != null:
 				gl.visible = state != "locked"
+	if gl_mat != null:
+		gl_mat.albedo_color = gl_col
+		gl_mat.emission = gl_col
+	if badge != null:
+		badge.visible = state != "locked"
+	if badge_mat != null:
+		badge_mat.albedo_color = badge_col
 
 # ============================================================ public controls
 func move_to_world(p: Vector2) -> void:
@@ -517,7 +535,7 @@ func _pick_screen(sp: Vector2) -> Dictionary:
 	# npcs
 	for n in npc_data:
 		var id: String = str(n["id"])
-		var wp2: Vector3 = n["pos"] + Vector3(0.0, 1.05, 0.0)
+		var wp2: Vector3 = n["pos"] + Vector3(0.0, 1.25, 0.0)
 		if cam.is_position_behind(wp2):
 			continue
 		var sc2: Vector2 = cam.unproject_position(wp2)
@@ -595,6 +613,7 @@ func _process(delta: float) -> void:
 	_process_marker(delta)
 	_process_npcs(delta)
 	_process_pickups(delta)
+	_process_ui_labels()
 	_update_hover()
 
 func _process_player(delta: float) -> void:
@@ -665,15 +684,19 @@ func _process_npcs(delta: float) -> void:
 		var vis: Node3D = rec["vis"]
 		var prop: String = rec["prop"]
 		var st: String = str(npc_states.get(id, "available"))
-		vis.position.y = sin(_t * 1.7 + phase) * 0.035
-		vis.rotation.y = sin(_t * 0.8 + phase) * 0.20
+		vis.position.y = sin(_t * 1.7 + phase) * 0.018
+		vis.rotation.y = sin(_t * 0.8 + phase) * 0.085
+		var hd: Node3D = rec.get("head")
+		if hd != null:
+			hd.rotation.z = sin(_t * 1.15 + phase) * 0.04
+			hd.rotation.y = sin(_t * 0.56 + phase) * 0.06
 		var extra: Node3D = rec["extra"]
 		if extra != null:
 			extra.position.y = float(rec["extra_base_y"]) + sin(_t * 1.9 + phase * 1.4) * 0.055
 			extra.rotation.y += delta * (0.55 if prop == "book" or prop == "quill" else 0.9)
 		var marker: Node3D = rec["marker"]
 		if marker != null:
-			marker.position.y = 1.92 + sin(_t * 2.3 + phase) * 0.075
+			marker.position.y = float(rec.get("marker_base_y", 3.24)) + sin(_t * 2.3 + phase) * 0.08
 			marker.rotation.y += delta * 1.7
 			if st == "ready":
 				var pul: float = 1.0 + 0.16 * sin(_t * 5.0 + phase)
@@ -726,8 +749,85 @@ func _build_all() -> void:
 	world_root.add_child(_light_warm)
 	_build_marker()
 	_build_player()
+	_build_nameplate_layer()
 	_build_npcs()
 	_build_pickups()
+
+# ============================================================ build: 2D nameplates above the oil-paint filter
+## Painterly post-process (CanvasLayer 0) smears small Label3D text. Nameplates are therefore
+## drawn on a CanvasLayer(1) that sits above the filter but below the main UI CanvasLayer(1)
+## (Scene3D -> CrpgWorld -> UI tree order), and projected from each NPC's head every frame.
+func _build_nameplate_layer() -> void:
+	if nameplate_layer != null:
+		return
+	nameplate_layer = CanvasLayer.new()
+	nameplate_layer.name = "CrpgNameplateLayer"
+	nameplate_layer.layer = 1
+	add_child(nameplate_layer)
+	nameplate_root = Control.new()
+	nameplate_root.name = "CrpgNameplates"
+	nameplate_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nameplate_layer.add_child(nameplate_root)
+	nameplate_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func _process_ui_labels() -> void:
+	if nameplate_root == null:
+		return
+	if not active or not visible or camera == null or not is_instance_valid(camera):
+		nameplate_root.visible = false
+		return
+	nameplate_root.visible = true
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	for id in npc_nodes.keys():
+		var rec: Dictionary = npc_nodes[id]
+		var plate: PanelContainer = rec.get("ui_plate")
+		if plate == null:
+			continue
+		var root: Node3D = rec["root"]
+		var wy: float = float(rec.get("label_world_y", 3.02))
+		var wp: Vector3 = Vector3(root.position.x, root.position.y + wy, root.position.z)
+		if camera.is_position_behind(wp):
+			plate.visible = false
+			continue
+		var sp: Vector2 = camera.unproject_position(wp)
+		if sp.x < -80.0 or sp.y < -20.0 or sp.x > vp_size.x + 80.0 or sp.y > vp_size.y + 20.0:
+			plate.visible = false
+			continue
+		var ul: Label = rec.get("ui_label")
+		var st: String = str(npc_states.get(id, "available"))
+		var hovered: bool = (_hover_id == id)
+		var font_col := Color("#f6ecd4")
+		var border_col: Color = rec.get("color", GOLD)
+		var bg_col := Color(0.062, 0.078, 0.072, 0.86)
+		var pad := Vector2(18.0, 6.0)
+		match st:
+			"locked":
+				font_col = Color("#9aa5b2")
+				border_col = Color(0.45, 0.49, 0.53, 0.65)
+				bg_col = Color(0.055, 0.065, 0.068, 0.74)
+			"active":
+				font_col = Color("#e4efff")
+			"ready":
+				font_col = Color("#ffe4a3")
+				border_col = GOLD
+				bg_col = Color(0.10, 0.082, 0.04, 0.90)
+			"claimed":
+				font_col = Color("#dfeee2")
+				border_col = GREEN.lerp(border_col, 0.45)
+		if hovered:
+			font_col = Color("#fff6db")
+			border_col = Color("#ffd37a")
+			bg_col = Color(0.11, 0.09, 0.055, 0.94)
+			pad = Vector2(22.0, 8.0)
+		ul.add_theme_color_override("font_color", font_col)
+		var sb: StyleBoxFlat = rec.get("ui_style")
+		if sb != null:
+			sb.bg_color = bg_col
+			sb.border_color = border_col
+		var psz: Vector2 = ul.get_minimum_size() + pad
+		plate.size = psz
+		plate.position = Vector2(sp.x - psz.x * 0.5, sp.y - psz.y)
+		plate.visible = true
 
 # ============================================================ build: materials & primitives
 func _mat(color: Color, rough: float = 0.68, metal: float = 0.0) -> StandardMaterial3D:
@@ -835,7 +935,55 @@ func _build_marker() -> void:
 	gem.add_child(gm)
 	marker.visible = false
 
-# ============================================================ build: player scholar cat
+# ============================================================ build: painted scholar actors (R08)
+func _load_scholars_scene() -> PackedScene:
+	if _scholars_scene == null and ResourceLoader.exists(SCHOLARS_MODEL_PATH):
+		_scholars_scene = load(SCHOLARS_MODEL_PATH) as PackedScene
+	return _scholars_scene
+
+func _scholar_key(avatar: String) -> String:
+	return KQPortraitRig.actor_key_for_avatar(avatar)
+
+## Take one character root out of the 6-character `scholars_painted.glb` scene.
+## The GLB roots (writer/historian/mod/clerk/teacher/meme) carry staging offsets,
+## so we zero their transform and mount them under the actor parent at scale.
+func _spawn_scholar(key: String, parent: Node3D, scale_factor: float = SCHOLAR_SCALE) -> Node3D:
+	var ps: PackedScene = _load_scholars_scene()
+	if ps == null:
+		return null
+	var inst: Node3D = ps.instantiate()
+	var target: Node3D = null
+	for ch in inst.get_children():
+		if ch is Node3D and str(ch.name) == key + "_root":
+			target = ch
+			break
+	if target == null:
+		inst.free()
+		return null
+	inst.remove_child(target)
+	inst.free()
+	target.position = Vector3.ZERO
+	target.rotation = Vector3.ZERO
+	target.scale = Vector3(scale_factor, scale_factor, scale_factor)
+	parent.add_child(target)
+	return target
+
+## Primitive fallback only used if the painted GLB is missing / fails to load.
+func _build_fallback_scholar(parent: Node3D, col: Color, key: String) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "FallbackActor"
+	parent.add_child(holder)
+	var robe_col: Color = col.lerp(Color("#141a2a"), 0.45)
+	var fur := _mat(Color("#e8894a") if key == "writer" else Color("#e8c99d"), 0.85)
+	holder.add_child(_cyl(0.24, 0.44, 1.15, _mat(robe_col, 0.80), Vector3(0.0, 0.58, 0.0), 20))
+	holder.add_child(_sphere(0.31, fur, Vector3(0.0, 1.55, 0.02), 20, 10))
+	for sx in [-1.0, 1.0]:
+		var ear := _cone(0.11, 0.22, fur, Vector3(0.19 * sx, 1.86, 0.0), 12)
+		ear.rotation = Vector3(0.0, 0.0, -0.28 * sx)
+		holder.add_child(ear)
+	holder.add_child(_sphere(0.13, _mat(Color("#fff0d8"), 0.86), Vector3(0.0, 1.47, 0.27), 14, 7))
+	return holder
+
 func _build_player() -> void:
 	player = Node3D.new()
 	player.name = "CrpgPlayer"
@@ -843,8 +991,8 @@ func _build_player() -> void:
 	player.position = spawn_pos
 	player.rotation = Vector3(0.0, PI, 0.0)
 
-	# soft blob shadow
-	player_shadow = _cyl(0.38, 0.38, 0.008, _mat_shadow(0.36), Vector3(0.0, 0.012, 0.0), 24)
+	# soft blob shadow (wider for the painted scholar's coat/feet)
+	player_shadow = _cyl(0.48, 0.48, 0.008, _mat_shadow(0.40), Vector3(0.0, 0.022, 0.0), 28)
 	player_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	player.add_child(player_shadow)
 
@@ -852,161 +1000,17 @@ func _build_player() -> void:
 	player_model.name = "Model"
 	player.add_child(player_model)
 
-	var fur := _mat(Color("#e8894a"), 0.82)
-	var fur_dark := _mat(Color("#c96b34"), 0.82)
-	var cream := _mat(Color("#ffe8c8"), 0.86)
-	var ink := _mat(Color("#1b1c22"), 0.35)
-	var pink := _mat(Color("#ef9a9a"), 0.75)
-	var white := _mat(Color("#fff8ec"), 0.55)
-	var scarf := _mat(Color("#c0392b"), 0.70)
-	var scarf_dark := _mat(Color("#8f2a20"), 0.72)
-	var gold := _mat(Color("#e2ae52"), 0.32, 0.65)
-	var cap_mat := _mat(Color("#2b3350"), 0.68)
-	var quill := _mat(Color("#fff3dc"), 0.60)
-
-	# paws
-	player_model.add_child(_sphere(0.095, cream, Vector3(-0.135, 0.085, 0.075), 12, 6))
-	player_model.add_child(_sphere(0.095, cream, Vector3(0.135, 0.085, 0.075), 12, 6))
-	# body
-	var body := _sphere(0.30, fur, Vector3(0.0, 0.46, 0.0), 20, 10)
-	body.scale = Vector3(0.98, 1.12, 0.92)
-	player_model.add_child(body)
-	# belly
-	var belly := _sphere(0.215, cream, Vector3(0.0, 0.42, 0.155), 16, 8)
-	belly.scale = Vector3(0.88, 1.06, 0.55)
-	player_model.add_child(belly)
-	# scarf
-	var sc := _torus(0.185, 0.285, scarf, Vector3(0.0, 0.705, 0.0))
-	player_model.add_child(sc)
-	var sc_tail := _box(Vector3(0.10, 0.30, 0.045), scarf_dark, Vector3(0.17, 0.56, 0.215))
-	sc_tail.rotation = Vector3(0.15, 0.0, -0.18)
-	player_model.add_child(sc_tail)
-	var sc_end := _sphere(0.065, scarf, Vector3(0.195, 0.40, 0.235), 10, 5)
-	player_model.add_child(sc_end)
-
-	# tail (wagging group)
-	player_tail = Node3D.new()
-	player_tail.name = "Tail"
-	player_tail.position = Vector3(0.0, 0.30, -0.22)
-	player_model.add_child(player_tail)
-	var tail_pts := [Vector3(0.0, 0.0, -0.10), Vector3(0.0, 0.06, -0.26), Vector3(0.0, 0.20, -0.38), Vector3(0.0, 0.36, -0.42), Vector3(0.0, 0.48, -0.38)]
-	var tail_rs := [0.085, 0.080, 0.072, 0.062, 0.050]
-	for i in range(tail_pts.size()):
-		var seg_mat: Material = cream if i == tail_pts.size() - 1 else fur
-		player_tail.add_child(_sphere(tail_rs[i], seg_mat, tail_pts[i], 12, 6))
-
-	# head
-	player_head = Node3D.new()
-	player_head.name = "Head"
-	player_head.position = Vector3(0.0, 1.02, 0.03)
-	player_model.add_child(player_head)
-	var head_mesh := _sphere(0.315, fur, Vector3.ZERO, 22, 11)
-	head_mesh.scale = Vector3(1.0, 0.95, 0.96)
-	player_head.add_child(head_mesh)
-	# forehead stripes
-	player_head.add_child(_box(Vector3(0.05, 0.015, 0.15), fur_dark, Vector3(-0.075, 0.285, 0.06)))
-	player_head.add_child(_box(Vector3(0.05, 0.015, 0.17), fur_dark, Vector3(0.0, 0.295, 0.06)))
-	player_head.add_child(_box(Vector3(0.05, 0.015, 0.15), fur_dark, Vector3(0.075, 0.285, 0.06)))
-	# ears (pivot groups so they can twitch)
-	player_ear_l = Node3D.new()
-	player_ear_l.position = Vector3(-0.19, 0.25, 0.0)
-	player_ear_l.rotation = Vector3(0.0, 0.0, 0.34)
-	player_head.add_child(player_ear_l)
-	var el := _cone(0.105, 0.20, fur, Vector3(0.0, 0.07, 0.0), 14)
-	el.scale = Vector3(1.0, 1.0, 0.55)
-	player_ear_l.add_child(el)
-	var el_in := _cone(0.058, 0.12, pink, Vector3(0.0, 0.055, 0.03), 12)
-	el_in.scale = Vector3(1.0, 1.0, 0.45)
-	player_ear_l.add_child(el_in)
-	player_ear_r = Node3D.new()
-	player_ear_r.position = Vector3(0.19, 0.25, 0.0)
-	player_ear_r.rotation = Vector3(0.0, 0.0, -0.34)
-	player_head.add_child(player_ear_r)
-	var er := _cone(0.105, 0.20, fur, Vector3(0.0, 0.07, 0.0), 14)
-	er.scale = Vector3(1.0, 1.0, 0.55)
-	player_ear_r.add_child(er)
-	var er_in := _cone(0.058, 0.12, pink, Vector3(0.0, 0.055, 0.03), 12)
-	er_in.scale = Vector3(1.0, 1.0, 0.45)
-	player_ear_r.add_child(er_in)
-	# muzzle + cheeks
-	var muzzle := _sphere(0.175, cream, Vector3(0.0, -0.075, 0.235), 16, 8)
-	muzzle.scale = Vector3(1.05, 0.78, 0.72)
-	player_head.add_child(muzzle)
-	player_head.add_child(_sphere(0.036, pink, Vector3(0.0, -0.03, 0.365), 10, 5))
-	# cheeks blush
-	var bl := _sphere(0.065, pink, Vector3(-0.205, -0.04, 0.215), 10, 5)
-	bl.scale = Vector3(1.0, 0.65, 0.4)
-	player_head.add_child(bl)
-	var br := _sphere(0.065, pink, Vector3(0.205, -0.04, 0.215), 10, 5)
-	br.scale = Vector3(1.0, 0.65, 0.4)
-	player_head.add_child(br)
-	# eyes
-	for sx in [-1.0, 1.0]:
-		var eye := _sphere(0.060, ink, Vector3(0.122 * sx, 0.055, 0.262), 12, 6)
-		eye.scale = Vector3(1.0, 1.12, 0.62)
-		player_head.add_child(eye)
-		player_head.add_child(_sphere(0.021, white, Vector3(0.104 * sx, 0.082, 0.300), 8, 4))
-		player_head.add_child(_sphere(0.010, white, Vector3(0.138 * sx, 0.038, 0.302), 8, 4))
-	# round gold glasses
-	for sx in [-1.0, 1.0]:
-		var rim := _torus(0.072, 0.090, gold, Vector3(0.122 * sx, 0.055, 0.305))
-		rim.rotation = Vector3(PI * 0.5, 0.0, 0.0)
-		player_head.add_child(rim)
-	player_head.add_child(_box(Vector3(0.085, 0.016, 0.016), gold, Vector3(0.0, 0.062, 0.315)))
-	# whiskers
-	for sx in [-1.0, 1.0]:
-		for k in range(2):
-			var wh := _box(Vector3(0.19, 0.010, 0.010), white, Vector3((0.24 + 0.0) * sx, -0.065 - k * 0.045, 0.27))
-			wh.rotation = Vector3(0.0, 0.35 * sx, 0.10 * sx * (1.0 if k == 0 else -1.0))
-			player_head.add_child(wh)
-
-	# scholar cap (flat mortarboard-style with gold band + feather quill)
-	var cap := Node3D.new()
-	cap.name = "Cap"
-	cap.position = Vector3(0.0, 0.29, -0.025)
-	cap.rotation = Vector3(-0.10, 0.0, -0.09)
-	player_head.add_child(cap)
-	var cap_brim := _cyl(0.335, 0.335, 0.028, cap_mat, Vector3(0.0, 0.0, 0.0), 24)
-	cap.add_child(cap_brim)
-	var cap_brim_rim := _torus(0.315, 0.345, gold, Vector3(0.0, 0.0, 0.0))
-	cap.add_child(cap_brim_rim)
-	var cap_crown := _cyl(0.18, 0.205, 0.16, cap_mat, Vector3(0.0, 0.09, 0.0), 16)
-	cap.add_child(cap_crown)
-	cap.add_child(_torus(0.185, 0.215, gold, Vector3(0.0, 0.03, 0.0)))
-	cap.add_child(_sphere(0.035, gold, Vector3(0.0, 0.185, 0.0), 10, 5))
-	# feather quill tucked in the cap
-	var qf := Node3D.new()
-	qf.position = Vector3(0.18, 0.13, -0.05)
-	qf.rotation = Vector3(0.1, 0.0, -0.62)
-	cap.add_child(qf)
-	var feather := _box(Vector3(0.055, 0.34, 0.014), quill, Vector3(0.0, 0.14, 0.0))
-	qf.add_child(feather)
-	qf.add_child(_box(Vector3(0.030, 0.20, 0.020), gold, Vector3(0.0, 0.05, 0.004)))
-	qf.add_child(_cyl(0.010, 0.010, 0.18, gold, Vector3(0.0, -0.05, 0.0), 8))
-
-	# satchel with a tiny scroll on the back
-	var satchel := _sphere(0.13, _mat(Color("#6d4a2c"), 0.75), Vector3(-0.23, 0.44, -0.12), 12, 6)
-	satchel.scale = Vector3(0.85, 0.95, 0.65)
-	player_model.add_child(satchel)
-	var scroll := _cyl(0.035, 0.035, 0.20, cream, Vector3(-0.28, 0.57, -0.12), 10)
-	scroll.rotation = Vector3(0.0, 0.0, 0.35)
-	player_model.add_child(scroll)
+	# Player = orange scholar-cat writer (`writer_root`, 11.5k tris) from scholars_painted.glb.
+	var actor: Node3D = _spawn_scholar("writer", player_model)
+	if actor != null:
+		player_head = actor.get_node_or_null("writer_head") as Node3D
+	else:
+		_build_fallback_scholar(player_model, Color("#e8894a"), "writer")
+	player_tail = null
+	player_ear_l = null
+	player_ear_r = null
 
 # ============================================================ build: NPCs
-func _fur_palette(avatar: String) -> Dictionary:
-	match avatar:
-		"npc_historian":
-			return {"fur": Color("#f3e3c6"), "dark": Color("#c9ab80"), "muzzle": Color("#fff7ea"), "ear": Color("#f2b8b2")}
-		"npc_mod":
-			return {"fur": Color("#9aa6b8"), "dark": Color("#687383"), "muzzle": Color("#eef2f7"), "ear": Color("#e7b4b8")}
-		"npc_everyday":
-			return {"fur": Color("#f5efe6"), "dark": Color("#d98a4a"), "muzzle": Color("#fffaf2"), "ear": Color("#f2b2aa")}
-		"npc_teacher":
-			return {"fur": Color("#d9bb8f"), "dark": Color("#6a4b33"), "muzzle": Color("#fff1da"), "ear": Color("#d99c95")}
-		"npc_memeuser":
-			return {"fur": Color("#333744"), "dark": Color("#1c1f28"), "muzzle": Color("#cfd6e2"), "ear": Color("#e59aa2")}
-	return {"fur": Color("#e8894a"), "dark": Color("#c96b34"), "muzzle": Color("#ffe8c8"), "ear": Color("#ef9a9a")}
-
 func _build_npcs() -> void:
 	npc_data.clear()
 	npc_by_id.clear()
@@ -1025,253 +1029,169 @@ func _build_one_npc(n: Dictionary, idx: int) -> void:
 	var col := Color(str(n.get("color", "#ff8a3d")))
 	var pos: Vector3 = n["pos"]
 	var avatar: String = str(n.get("avatar", "npc_historian"))
-	var pal: Dictionary = _fur_palette(avatar)
+	var key: String = _scholar_key(avatar)
 	var root := Node3D.new()
 	root.name = "NPC_" + id
 	root.position = pos
-	# face the centre of the plaza
+	# face the centre of the plaza (+Z is the scholar model's front)
 	root.rotation = Vector3(0.0, atan2(-pos.x, -pos.z), 0.0)
 	world_root.add_child(root)
 
-	# pedestal + glowing ring (ring stays horizontal in world space; root yaw doesn't matter for a circle)
-	var stone := _mat(Color("#2c3242"), 0.85)
-	var stone_top := _mat(Color("#3a4358"), 0.78)
-	root.add_child(_cyl(0.47, 0.51, 0.10, stone, Vector3(0.0, 0.05, 0.0), 24))
-	root.add_child(_cyl(0.42, 0.45, 0.035, stone_top, Vector3(0.0, 0.11, 0.0), 24))
-	root.add_child(_torus(0.455, 0.49, _mat(Color("#c69b4c"), 0.35, 0.65), Vector3(0.0, 0.105, 0.0)))
+	# Painted ground rings: bronze rim + faction-coloured glow ring (kept from v3.1 CRPG).
 	var ring_mat := _mat_glow(col, 1.6)
-	var ring := _torus(0.52, 0.575, ring_mat, Vector3(0.0, 0.118, 0.0))
+	var ring := _torus(0.50, 0.565, ring_mat, Vector3(0.0, 0.045, 0.0))
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
-	# a second thin inner ring
-	var ring2 := _torus(0.34, 0.36, ring_mat, Vector3(0.0, 0.132, 0.0))
+	var ring2 := _torus(0.33, 0.355, ring_mat, Vector3(0.0, 0.050, 0.0))
 	ring2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring2)
+	var bronze := _torus(0.575, 0.615, _mat(Color("#c69b4c"), 0.42, 0.55), Vector3(0.0, 0.036, 0.0))
+	bronze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(bronze)
+	var shadow := _cyl(0.43, 0.43, 0.008, _mat_shadow(0.36), Vector3(0.0, 0.026, 0.0), 24)
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(shadow)
 
 	var vis := Node3D.new()
 	vis.name = "Vis"
-	vis.position = Vector3(0.0, 0.13, 0.0)
 	root.add_child(vis)
+	# NPC = matching painted scholar cat from scholars_painted.glb (historian/mod/clerk/teacher/meme).
+	var actor: Node3D = _spawn_scholar(key, vis)
+	if actor == null:
+		_build_fallback_scholar(vis, col, key)
+	var head_node: Node3D = null
+	if actor != null:
+		head_node = actor.get_node_or_null(key + "_head") as Node3D
 
-	var fur := _mat(pal["fur"], 0.84)
-	var fur_dark := _mat(pal["dark"], 0.84)
-	var muzzle_m := _mat(pal["muzzle"], 0.86)
-	var ear_in := _mat(pal["ear"], 0.78)
-	var ink := _mat(Color("#15161c"), 0.32)
-	var white := _mat(Color("#fff9f0"), 0.55)
-	var pink := _mat(Color("#e98f93"), 0.72)
-	var gold := _mat(Color("#e2ae52"), 0.32, 0.65)
-	var robe_col: Color = col.lerp(Color("#141a2a"), 0.52)
-	robe_col = Color(clampf(robe_col.r, 0.08, 0.75), clampf(robe_col.g, 0.08, 0.75), clampf(robe_col.b, 0.08, 0.75), 1.0)
-	var robe := _mat(robe_col, 0.78)
-	var robe_trim := _mat(col.lerp(Color("#f4d08a"), 0.45), 0.55)
-
-	# robe body
-	var body := _cyl(0.185, 0.36, 0.60, robe, Vector3(0.0, 0.36, 0.0), 20)
-	vis.add_child(body)
-	vis.add_child(_torus(0.345, 0.385, robe_trim, Vector3(0.0, 0.09, 0.0)))
-	vis.add_child(_torus(0.205, 0.245, robe_trim, Vector3(0.0, 0.43, 0.0)))
-	# arms
-	vis.add_child(_sphere(0.095, robe, Vector3(-0.26, 0.46, 0.10), 12, 6))
-	vis.add_child(_sphere(0.095, robe, Vector3(0.26, 0.46, 0.10), 12, 6))
-	vis.add_child(_sphere(0.075, fur, Vector3(-0.29, 0.37, 0.18), 10, 5))
-	vis.add_child(_sphere(0.075, fur, Vector3(0.29, 0.37, 0.18), 10, 5))
-
-	# head
-	var head_pos := Vector3(0.0, 0.86, 0.02)
-	var head := _sphere(0.255, fur, head_pos, 20, 10)
-	head.scale = Vector3(1.0, 0.95, 0.96)
-	vis.add_child(head)
-	# ears
-	for sx in [-1.0, 1.0]:
-		var ear := _cone(0.088, 0.17, fur, head_pos + Vector3(0.155 * sx, 0.215, -0.01), 12)
-		ear.rotation = Vector3(0.0, 0.0, -0.30 * sx)
-		ear.scale = Vector3(1.0, 1.0, 0.55)
-		vis.add_child(ear)
-		var ear_i := _cone(0.048, 0.10, ear_in, head_pos + Vector3(0.152 * sx, 0.20, 0.02), 10)
-		ear_i.rotation = Vector3(0.0, 0.0, -0.30 * sx)
-		ear_i.scale = Vector3(1.0, 1.0, 0.45)
-		vis.add_child(ear_i)
-	# muzzle
-	var mz := _sphere(0.145, muzzle_m, head_pos + Vector3(0.0, -0.06, 0.19), 14, 7)
-	mz.scale = Vector3(1.02, 0.78, 0.72)
-	vis.add_child(mz)
-	vis.add_child(_sphere(0.028, pink, head_pos + Vector3(0.0, -0.022, 0.305), 8, 4))
-	# eyes
-	for sx in [-1.0, 1.0]:
-		var eye := _sphere(0.048, ink, head_pos + Vector3(0.098 * sx, 0.045, 0.212), 10, 5)
-		eye.scale = Vector3(1.0, 1.12, 0.62)
-		vis.add_child(eye)
-		vis.add_child(_sphere(0.016, white, head_pos + Vector3(0.083 * sx, 0.067, 0.242), 8, 4))
-		var cheek := _sphere(0.052, pink, head_pos + Vector3(0.168 * sx, -0.035, 0.172), 10, 5)
-		cheek.scale = Vector3(1.0, 0.62, 0.4)
-		vis.add_child(cheek)
-	# whiskers
-	for sx in [-1.0, 1.0]:
-		for k in range(2):
-			var wh := _box(Vector3(0.16, 0.009, 0.009), white, head_pos + Vector3(0.20 * sx, -0.055 - k * 0.038, 0.215))
-			wh.rotation = Vector3(0.0, 0.35 * sx, 0.10 * sx * (1.0 if k == 0 else -1.0))
-			vis.add_child(wh)
-
-	# per-NPC outfit + floating prop
-	var extra := Node3D.new()
-	extra.name = "Extra"
-	vis.add_child(extra)
-	var prop: String = str(n.get("prop", "book"))
-	match prop:
-		"book":
-			# scholar flat hat
-			vis.add_child(_cyl(0.30, 0.30, 0.026, _mat(Color("#243457"), 0.7), head_pos + Vector3(0.0, 0.225, -0.01), 22))
-			vis.add_child(_torus(0.285, 0.312, gold, head_pos + Vector3(0.0, 0.225, -0.01)))
-			vis.add_child(_cyl(0.155, 0.175, 0.14, _mat(Color("#243457"), 0.7), head_pos + Vector3(0.0, 0.30, -0.01), 16))
-			vis.add_child(_torus(0.16, 0.188, gold, head_pos + Vector3(0.0, 0.245, -0.01)))
-			# floating book
-			extra.position = Vector3(0.46, 0.92, 0.16)
-			var book := _box(Vector3(0.28, 0.06, 0.21), _mat(Color("#3d6fc4"), 0.5), Vector3.ZERO)
-			book.rotation = Vector3(0.18, 0.25, -0.12)
-			extra.add_child(book)
-			var pages := _box(Vector3(0.25, 0.046, 0.185), _mat(Color("#fff2d8"), 0.8), Vector3(0.0, -0.008, 0.012))
-			pages.rotation = Vector3(0.18, 0.25, -0.12)
-			extra.add_child(pages)
-			var mark := _box(Vector3(0.03, 0.07, 0.02), _mat(Color("#e04f4f"), 0.6), Vector3(0.11, 0.0, -0.17))
-			mark.rotation = Vector3(0.18, 0.25, -0.12)
-			extra.add_child(mark)
-		"gavel":
-			# blue stole + medallion
-			var stole := _box(Vector3(0.13, 0.46, 0.035), _mat(Color("#2f5fb8"), 0.72), Vector3(0.0, 0.35, 0.225))
-			stole.rotation = Vector3(-0.30, 0.0, 0.0)
-			vis.add_child(stole)
-			vis.add_child(_torus(0.13, 0.16, gold, Vector3(0.0, 0.53, 0.245)))
-			var med := _box(Vector3(0.10, 0.10, 0.03), gold, Vector3(0.0, 0.43, 0.26))
-			med.rotation = Vector3(0.0, 0.0, PI * 0.25)
-			vis.add_child(med)
-			# floating gavel
-			extra.position = Vector3(0.48, 0.95, 0.18)
-			var handle := _cyl(0.026, 0.030, 0.36, _mat(Color("#8a5a2c"), 0.62), Vector3(0.0, 0.0, 0.0), 10)
-			handle.rotation = Vector3(0.0, 0.0, 0.55)
-			extra.add_child(handle)
-			var head_b := _box(Vector3(0.17, 0.11, 0.11), _mat(Color("#c99b52"), 0.38, 0.5), Vector3(0.115, 0.155, 0.0))
-			head_b.rotation = Vector3(0.0, 0.0, 0.55)
-			extra.add_child(head_b)
-		"quill":
-			# judge wig: fluffy white lobes around the head
-			var wig := _mat(Color("#f4efe4"), 0.85)
-			vis.add_child(_sphere(0.16, wig, head_pos + Vector3(-0.225, 0.03, -0.06), 12, 6))
-			vis.add_child(_sphere(0.16, wig, head_pos + Vector3(0.225, 0.03, -0.06), 12, 6))
-			vis.add_child(_sphere(0.17, wig, head_pos + Vector3(0.0, 0.20, -0.06), 12, 6))
-			vis.add_child(_sphere(0.13, wig, head_pos + Vector3(-0.14, 0.17, 0.02), 12, 6))
-			vis.add_child(_sphere(0.13, wig, head_pos + Vector3(0.14, 0.17, 0.02), 12, 6))
-			# big floating quill
-			extra.position = Vector3(0.50, 0.92, 0.18)
-			extra.rotation = Vector3(0.0, 0.0, -0.35)
-			extra.add_child(_box(Vector3(0.07, 0.42, 0.016), _mat(Color("#fff4df"), 0.6), Vector3(0.0, 0.12, 0.0)))
-			extra.add_child(_box(Vector3(0.036, 0.24, 0.022), gold, Vector3(0.0, 0.02, 0.006)))
-			extra.add_child(_cyl(0.012, 0.016, 0.22, _mat(Color("#d9b98a"), 0.6), Vector3(0.0, -0.16, 0.0), 8))
-		"blocks":
-			# mortarboard + round glasses
-			vis.add_child(_cyl(0.29, 0.29, 0.028, _mat(Color("#2a2f44"), 0.66), head_pos + Vector3(0.0, 0.235, 0.0), 22))
-			var top := _box(Vector3(0.34, 0.03, 0.34), _mat(Color("#2a2f44"), 0.66), head_pos + Vector3(0.0, 0.252, 0.0))
-			top.rotation = Vector3(0.0, PI * 0.25, 0.0)
-			vis.add_child(top)
-			vis.add_child(_sphere(0.03, gold, head_pos + Vector3(0.0, 0.285, 0.0), 8, 4))
-			for sx in [-1.0, 1.0]:
-				var rim := _torus(0.058, 0.075, gold, head_pos + Vector3(0.098 * sx, 0.045, 0.252))
-				rim.rotation = Vector3(PI * 0.5, 0.0, 0.0)
-				vis.add_child(rim)
-			# floating letter blocks
-			extra.position = Vector3(0.47, 0.90, 0.16)
-			var b1 := _box(Vector3(0.125, 0.125, 0.125), _mat(Color("#e0564f"), 0.6), Vector3(-0.06, 0.02, 0.0))
-			b1.rotation = Vector3(0.2, 0.4, 0.1)
-			extra.add_child(b1)
-			var b2 := _box(Vector3(0.115, 0.115, 0.115), _mat(Color("#3d8fd6"), 0.6), Vector3(0.10, -0.03, 0.03))
-			b2.rotation = Vector3(-0.15, 0.5, -0.1)
-			extra.add_child(b2)
-			extra.add_child(_box(Vector3(0.065, 0.065, 0.132), _mat(Color("#ffcf6a"), 0.6), Vector3(0.02, 0.115, -0.01)))
-		"controller":
-			# backwards cap
-			vis.add_child(_cyl(0.24, 0.265, 0.11, _mat(Color("#c0392b"), 0.68), head_pos + Vector3(0.0, 0.21, -0.01), 20))
-			vis.add_child(_torus(0.24, 0.275, gold, head_pos + Vector3(0.0, 0.165, -0.01)))
-			var brim := _cyl(0.17, 0.17, 0.022, _mat(Color("#c0392b"), 0.68), head_pos + Vector3(0.0, 0.165, -0.25), 16)
-			brim.scale = Vector3(1.0, 1.0, 0.8)
-			vis.add_child(brim)
-			# headphones
-			vis.add_child(_torus(0.255, 0.295, _mat(Color("#232733"), 0.6), head_pos + Vector3(0.0, 0.075, -0.01)))
-			vis.add_child(_sphere(0.085, _mat(Color("#e0564f"), 0.55), head_pos + Vector3(-0.27, 0.03, 0.0), 12, 6))
-			vis.add_child(_sphere(0.085, _mat(Color("#e0564f"), 0.55), head_pos + Vector3(0.27, 0.03, 0.0), 12, 6))
-			# floating gamepad
-			extra.position = Vector3(0.48, 0.90, 0.18)
-			extra.add_child(_box(Vector3(0.27, 0.075, 0.15), _mat(Color("#2a2e3c"), 0.55), Vector3.ZERO))
-			extra.add_child(_sphere(0.072, _mat(Color("#2a2e3c"), 0.55), Vector3(-0.15, -0.02, 0.0), 10, 5))
-			extra.add_child(_sphere(0.072, _mat(Color("#2a2e3c"), 0.55), Vector3(0.15, -0.02, 0.0), 10, 5))
-			extra.add_child(_sphere(0.022, _mat(Color("#ffd15a"), 0.5), Vector3(0.075, 0.045, 0.03), 8, 4))
-			extra.add_child(_sphere(0.022, _mat(Color("#6bd0ff"), 0.5), Vector3(-0.075, 0.045, 0.03), 8, 4))
-			extra.add_child(_sphere(0.020, _mat(Color("#ff6b6b"), 0.5), Vector3(0.035, 0.045, 0.045), 8, 4))
-		_:
-			pass
-
-	# floating nameplate
+	# floating nameplate (kept, raised above the taller painted scholar)
+	var label_y: float = 3.10 if (key == "teacher" or key == "meme") else 2.92
 	var lbl := Label3D.new()
 	lbl.text = str(n.get("full_name", n.get("name", "")))
 	lbl.font = KQUi.font_bold()
-	lbl.font_size = 42
-	lbl.pixel_size = 0.0038
-	lbl.outline_size = 12
-	lbl.outline_modulate = Color(0.02, 0.03, 0.05, 0.95)
+	lbl.font_size = 54
+	lbl.pixel_size = 0.0068
+	lbl.outline_size = 10
+	lbl.outline_modulate = Color(0.025, 0.032, 0.038, 0.95)
 	lbl.modulate = Color(1.0, 0.95, 0.86, 1.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
 	lbl.shaded = false
 	lbl.double_sided = true
 	lbl.fixed_size = false
-	lbl.position = Vector3(0.0, 1.62, 0.0)
+	lbl.position = Vector3(0.0, label_y, 0.0)
 	lbl.render_priority = 5
 	root.add_child(lbl)
+	lbl.visible = false  # 3D labels get smeared by the painterly filter; crisp 2D plate is drawn below
+	var plate := PanelContainer.new()
+	plate.name = "Plate_" + id
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.062, 0.078, 0.072, 0.86)
+	sb.border_color = Color(col.r, col.g, col.b, 0.80)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 9.0
+	sb.content_margin_right = 9.0
+	sb.content_margin_top = 2.0
+	sb.content_margin_bottom = 2.0
+	plate.add_theme_stylebox_override("panel", sb)
+	var ul := Label.new()
+	ul.text = lbl.text
+	ul.add_theme_font_override("font", KQUi.font_bold())
+	ul.add_theme_font_size_override("font_size", 12)
+	ul.add_theme_color_override("font_color", Color("#f6ecd4"))
+	ul.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(ul)
+	nameplate_root.add_child(plate)
+	plate.visible = false
 
-	# floating quest marker (octahedron look via 4x2 sphere) + big "!" glyph so it reads from the iso camera
+	# floating quest marker: dark painted diamond medallion + state-coloured glyph
 	var marker_mat := _mat_glow(col, 2.4)
-	var mk := _sphere(0.14, marker_mat, Vector3.ZERO, 4, 2)
+	marker_mat.no_depth_test = true
+	var mk := _sphere(0.20, marker_mat, Vector3.ZERO, 4, 2)
 	mk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mk.scale = Vector3(0.9, 1.45, 0.9)
 	var mk_pivot := Node3D.new()
 	mk_pivot.name = "MarkerPivot"
-	mk_pivot.position = Vector3(0.0, 1.96, 0.0)
+	mk_pivot.position = Vector3(0.0, label_y + 2.05, 0.0)
 	root.add_child(mk_pivot)
-	mk.position = Vector3.ZERO
 	mk_pivot.add_child(mk)
-	var glyph := Label3D.new()
-	glyph.name = "MarkerGlyph"
-	glyph.text = "!"
-	glyph.font = KQUi.font_bold()
-	glyph.font_size = 96
-	glyph.pixel_size = 0.0046
-	glyph.outline_size = 20
-	glyph.outline_modulate = Color(0.05, 0.03, 0.01, 0.96)
-	glyph.modulate = GOLD
-	glyph.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	glyph.no_depth_test = true
-	glyph.shaded = false
-	glyph.double_sided = true
-	glyph.fixed_size = false
-	glyph.position = Vector3(0.0, 2.34, 0.0)
-	glyph.render_priority = 8
-	glyph.outline_render_priority = 7
-	root.add_child(glyph)
+	# Exclamation mark built from meshes (Label3D ASCII "!" is dropped by the system font / painterly pass).
+	# Dark diamond medallion + emissive gold bar & dot reads clearly above the town roofs.
+	var glyph_mat := StandardMaterial3D.new()
+	glyph_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glyph_mat.albedo_color = GOLD
+	glyph_mat.emission_enabled = true
+	glyph_mat.emission = GOLD
+	glyph_mat.emission_energy_multiplier = 1.15
+	glyph_mat.no_depth_test = true
+	glyph_mat.render_priority = 11
+	var glyph_root := Node3D.new()
+	glyph_root.name = "MarkerGlyph"
+	glyph_root.position = Vector3(0.0, label_y + 2.05, 0.0)
+	root.add_child(glyph_root)
+	# Dark ink diamond medallion behind the exclamation mark (mesh, so no font/painterly drop-out).
+	var badge_mat := StandardMaterial3D.new()
+	badge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	badge_mat.albedo_color = Color("#141b18")
+	badge_mat.no_depth_test = true
+	badge_mat.render_priority = 9
+	var badge_mesh := BoxMesh.new()
+	badge_mesh.size = Vector3(0.88, 0.88, 0.04)
+	badge_mesh.material = badge_mat
+	var badge := MeshInstance3D.new()
+	badge.name = "MarkerBadge"
+	badge.mesh = badge_mesh
+	badge.rotation = Vector3(0.0, 0.0, PI * 0.25)
+	badge.position = Vector3(0.0, 0.0, 0.0)
+	badge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glyph_root.add_child(badge)
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(0.17, 0.58, 0.06)
+	bar_mesh.material = glyph_mat
+	var bar := MeshInstance3D.new()
+	bar.name = "Bar"
+	bar.mesh = bar_mesh
+	bar.position = Vector3(0.0, 0.17, 0.045)
+	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glyph_root.add_child(bar)
+	var dot_mesh := SphereMesh.new()
+	dot_mesh.radius = 0.115
+	dot_mesh.height = 0.23
+	dot_mesh.radial_segments = 12
+	dot_mesh.rings = 6
+	dot_mesh.material = glyph_mat
+	var dot := MeshInstance3D.new()
+	dot.name = "Dot"
+	dot.mesh = dot_mesh
+	dot.position = Vector3(0.0, -0.33, 0.045)
+	dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glyph_root.add_child(dot)
 
 	npc_nodes[id] = {
 		"root": root,
 		"vis": vis,
-		"extra": extra,
+		"actor": actor,
+		"head": head_node,
+		"extra": null,
 		"marker": mk_pivot,
-		"marker_glyph": glyph,
+		"marker_glyph": glyph_root,
+		"marker_glyph_mat": glyph_mat,
+		"marker_badge": badge,
+		"marker_badge_mat": badge_mat,
 		"marker_mat": marker_mat,
+		"ui_plate": plate,
+		"ui_label": ul,
+		"ui_style": sb,
+		"label_world_y": label_y + 0.08,
 		"ring_mat": ring_mat,
 		"label": lbl,
 		"phase": float(idx) * 1.37 + 0.4,
-		"prop": prop,
+		"prop": key,
 		"color": col,
-		"extra_base_y": extra.position.y,
+		"extra_base_y": 0.0,
+		"marker_base_y": label_y + 2.05,
 	}
-
 # ============================================================ build: collectible pages
 func _build_pickups() -> void:
 	pickups.clear()

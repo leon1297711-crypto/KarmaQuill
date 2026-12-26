@@ -58,6 +58,7 @@ var crpg_dialog: PanelContainer = null
 var crpg_dialog_open: bool = false
 var crpg_dialog_npc: String = ""
 var crpg_dialog_box: VBoxContainer = null
+var crpg_portrait_rig = null
 var crpg_plate_lv: Label = null
 var crpg_plate_karma: Label = null
 var crpg_plate_coins: Label = null
@@ -437,6 +438,7 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	crpg_dialog_npc = ""
 	crpg_dialog_box = null
 	crpg_dialog = null
+	crpg_portrait_rig = null
 	crpg_hud_root = null
 	crpg_minimap = null
 	crpg_tooltip = null
@@ -2464,6 +2466,9 @@ func _crpg_add_choice(parent: VBoxContainer, text: String, primary: bool, cb: Ca
 func _crpg_render_dialogue() -> void:
 	if crpg_dialog == null:
 		return
+	# Keep the live-portrait rig alive across re-renders (e.g. 问问写作技巧): detach before clearing.
+	if crpg_portrait_rig != null and is_instance_valid(crpg_portrait_rig) and crpg_portrait_rig.get_parent() != null:
+		crpg_portrait_rig.get_parent().remove_child(crpg_portrait_rig)
 	KQUi.clear_children(crpg_dialog)
 	var npc: Dictionary = DataStore.crpg_npc(crpg_dialog_npc)
 	if npc.is_empty():
@@ -2481,13 +2486,22 @@ func _crpg_render_dialogue() -> void:
 	var pcol := KQUi.vbox(6)
 	pcol.custom_minimum_size.x = 122
 	h.add_child(pcol)
+	# R08: live SubViewport oil-painted portrait of the same scholar cat 3D model.
+	if crpg_portrait_rig == null or not is_instance_valid(crpg_portrait_rig):
+		crpg_portrait_rig = KQPortraitRig.new()
+		crpg_portrait_rig.name = "DialoguePortraitRig"
+		crpg_portrait_rig.custom_minimum_size = Vector2(132, 146)
 	var av_p := PanelContainer.new()
 	var av_sb := KQUi.style_flat(Color(ncol.r * 0.22, ncol.g * 0.22, ncol.b * 0.22, 0.88), 24, 3.0, 3.0, Color(ncol.r, ncol.g, ncol.b, 0.85), 2)
 	KQUi.shadow(av_sb, Color(0, 0, 0, 0.42), 10, Vector2(0, 4))
 	av_p.add_theme_stylebox_override("panel", av_sb)
 	av_p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	av_p.add_child(_avatar_tex(str(npc.get("avatar", "npc_historian")), 100))
+	av_p.add_child(crpg_portrait_rig)
 	pcol.add_child(av_p)
+	crpg_portrait_rig.set_character(str(npc.get("avatar", "npc_historian")), ncol)
+	var live_lbl := KQUi.label("LIVE · 实时油画肖像", 9.0, Color("#d6c6a4"), false, false)
+	live_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pcol.add_child(live_lbl)
 	var gate_pill := KQUi.pill("第 %d 门" % (idx + 1), ncol, Color(ncol.r, ncol.g, ncol.b, 0.16), 11)
 	gate_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pcol.add_child(gate_pill)
