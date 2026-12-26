@@ -252,6 +252,9 @@ func _initialize() -> void:
 	# ---- R11: clue hotspots + 2d6 check modal (real game.save, fixed dice / seeded rng)
 	await _run_r11_tests(game, ds)
 
+	# ---- R12: character panel + legacy-save on-disk migration regression
+	await _run_r12_tests(game, ds)
+
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
 	quit(1 if failures > 0 else 0)
@@ -785,6 +788,278 @@ func _run_r11_tests(game: Node, ds: Node) -> void:
 	await _step()
 	_check(int(game.save.get("karma", 0)) == keep_karma and w.hotspot_state("clue_explainlikeimfive_spot") == "locked", "r11 temporary karma restored for following tests")
 	print("[smoke] ---- R11 done ----")
+
+
+func _run_r12_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R12 character panel & legacy save migration ----")
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var keep_save: Dictionary = game.save.duplicate(true)
+	var keep_path: String = game.save_path
+	game.show_screen("adventure")
+	await _step()
+	var w = game.crpg_world
+
+	# ---- entry from header
+	var h_char: Button = _find_button(game.header, "角色")
+	_check(h_char != null, "r12 header has 角色 button")
+	if h_char != null:
+		h_char.pressed.emit()
+		await _step()
+	_check(game.char_panel_open and game.overlay_host.get_child_count() == 1, "r12 header click opens character panel overlay")
+	_check(game.char_panel_root != null and game.char_panel_paper != null and game.char_panel_paper.name == "CharacterPaper", "r12 character panel root + paper built")
+	_check(bool(w.input_locked) and not w.nameplates_enabled, "r12 world locked + nameplates hidden behind character panel")
+
+	# ---- structure: 4 attributes, 6 skills, XP bar, 5 reputation rows
+	var attr_ids: Array = rules.get("attribute_order", [])
+	var skill_ids: Array = rules.get("skill_order", [])
+	_check(game.char_attr_rows.size() == 4 and attr_ids.size() == 4, "r12 4 attribute rows built (got %d)" % game.char_attr_rows.size())
+	var attrs_ok: bool = true
+	for aid_v in attr_ids:
+		var aid: String = str(aid_v)
+		var adef: Dictionary = rules.get("attributes", {}).get(aid, {})
+		if not game.char_attr_rows.has(aid) or _find_label_exact(game.overlay_host, str(adef.get("name", ""))) == null:
+			attrs_ok = false
+	_check(attrs_ok, "r12 all 4 attributes shown (智识/共情/表达/定力)")
+	_check(game.char_skill_rows.size() == 6 and skill_ids.size() == 6, "r12 6 skill rows built (got %d)" % game.char_skill_rows.size())
+	var skills_ok: bool = true
+	for sid_v in skill_ids:
+		var sid: String = str(sid_v)
+		var sdef: Dictionary = rules.get("skills", {}).get(sid, {})
+		var srow = game.char_skill_rows.get(sid)
+		if srow == null or not (srow is KQSkillRow) or srow.title_cn != str(sdef.get("name", "")) or srow.get_value() != int(game.save.rpg.skills.get(sid, 0)):
+			skills_ok = false
+	_check(skills_ok, "r12 all 6 skills shown with live values (考据/逻辑/修辞/共情/辩才/淡定)")
+	var exp_prog: Dictionary = RpgSystem.xp_progress(game.save, rules)
+	_check(game.char_xp_bar != null and game.char_xp_bar.level == int(exp_prog.level) and game.char_xp_bar.xp == int(exp_prog.into_level), "r12 XP bar shows RPG level + into-level XP (Lv%d %d/%d)" % [int(exp_prog.level), int(exp_prog.into_level), int(exp_prog.need)])
+	_check(game.char_xp_bar != null and game.char_xp_bar.xp_needed == maxi(1, int(exp_prog.need)), "r12 XP bar xp_needed matches xp_progress")
+	_check(game.char_xp_info_lbl != null and (game.char_xp_info_lbl.text.contains("XP") or game.char_xp_info_lbl.text.contains("满级")), "r12 XP caption present (%s)" % (game.char_xp_info_lbl.text if game.char_xp_info_lbl != null else ""))
+	_check(game.char_rep_rows.size() == 5, "r12 5 reputation rows built (got %d)" % game.char_rep_rows.size())
+	var rep_ok: bool = true
+	for stage_v in RpgSystem.STAGE_ORDER:
+		var stage: String = str(stage_v)
+		var rinfo: Dictionary = ds.rpg_reputation_info(stage)
+		var repv: int = RpgSystem.get_reputation(game.save, stage)
+		var tier: String = str(RpgSystem.reputation_tier(repv, content).get("label", ""))
+		var rrow = game.char_rep_rows.get(stage)
+		if rrow == null or _find_label_exact(rrow, str(rinfo.get("name", ""))) == null or _find_label_exact(rrow, str(repv)) == null or _find_label_exact(rrow, tier) == null:
+			rep_ok = false
+	_check(rep_ok, "r12 reputation rows show 5 gates with value + tier label")
+	_check(game.char_skill_points_lbl != null and game.char_skill_points_lbl.text.begins_with("技能点 "), "r12 skill points caption present")
+	_check(game.char_attr_points_lbl != null and game.char_attr_points_lbl.text.begins_with("属性点 "), "r12 attribute points caption present")
+
+	# ---- skill point allocation (real KQSkillRow + button)
+	game.save.rpg["skill_points"] = 1
+	game.save.rpg["skills"]["evidence"] = 2
+	game.save.rpg["attributes"]["intellect"] = 1
+	game.save.rpg["attr_points"] = 0
+	game.save.rpg["skill_points_spent"] = 0
+	game._render_character_panel()
+	await _step()
+	var erow = game.char_skill_rows.get("evidence")
+	_check(erow != null and erow.is_plus_visible(), "r12 skill row offers + when a skill point is available")
+	if erow != null:
+		erow.press_plus()
+		await _step()
+	_check(int(game.save.rpg.skills.evidence) == 3 and int(game.save.rpg.skill_points) == 0, "r12 pressing + spends 1 point: evidence 2 -> 3")
+	_check(int(game.save.rpg.skill_points_spent) == 1, "r12 skill_points_spent increments")
+	var erow2 = game.char_skill_rows.get("evidence")
+	_check(erow2 != null and erow2.get_value() == 3 and not erow2.is_plus_visible(), "r12 rebuilt skill row shows value 3 and hides + at 0 points")
+	_check(game.char_skill_points_lbl.text == "技能点 0", "r12 skill points caption updates to 0")
+	_check(game.toast_label.visible and game.toast_label.text.contains("技能点已分配"), "r12 allocation shows toast (%s)" % game.toast_label.text)
+	var disk_ok: bool = false
+	if game.save_path != "" and FileAccess.file_exists(game.save_path):
+		var disk_parsed = JSON.parse_string(FileAccess.get_file_as_string(game.save_path))
+		if typeof(disk_parsed) == TYPE_DICTIONARY:
+			disk_ok = int(disk_parsed.get("rpg", {}).get("skills", {}).get("evidence", 0)) == 3
+	_check(disk_ok, "r12 skill allocation persisted to disk immediately")
+	game._char_spend_skill("logic")
+	await _step()
+	_check(int(game.save.rpg.skills.logic) == 2 and game.toast_label.text.contains("没有可分配"), "r12 spending with 0 points is rejected with toast")
+	game.save.rpg["skill_points"] = 2
+	game.save.rpg["skills"]["oratory"] = 6
+	game._render_character_panel()
+	await _step()
+	var orow = game.char_skill_rows.get("oratory")
+	_check(orow != null and orow.get_max_value() == 6 and not orow.is_plus_visible(), "r12 skill at cap 6 hides + despite points available")
+	game._char_spend_skill("oratory")
+	await _step()
+	_check(int(game.save.rpg.skills.oratory) == 6 and int(game.save.rpg.skill_points) == 2 and game.toast_label.text.contains("上限"), "r12 skill at cap rejects allocation with cap toast")
+
+	# ---- attribute point allocation + skill cap unlock 6 -> 7
+	game.save.rpg["attr_points"] = 1
+	game.save.rpg["attributes"]["intellect"] = 1
+	game.save.rpg["skills"]["evidence"] = 2
+	game.save.rpg["skills"]["logic"] = 2
+	game.save.rpg["skill_points"] = 0
+	game._render_character_panel()
+	await _step()
+	var abtn = game.char_attr_plus.get("intellect")
+	_check(abtn != null and abtn.visible and not abtn.disabled, "r12 attribute row shows enabled + when an attribute point is available")
+	if abtn != null:
+		abtn.pressed.emit()
+		await _step()
+	_check(int(game.save.rpg.attributes.intellect) == 2 and int(game.save.rpg.attr_points) == 0, "r12 pressing + spends 1 attribute point: intellect 1 -> 2")
+	_check(RpgSystem.attribute_modifier(2, rules) == 1 and RpgSystem.skill_cap(game.save.rpg, "evidence", rules) == 7, "r12 intellect 2 gives +1 modifier and unlocks governed skill cap 7")
+	var erow3 = game.char_skill_rows.get("evidence")
+	_check(erow3 != null and erow3.get_max_value() == 7, "r12 rebuilt skill row reflects unlocked cap 7")
+	_check(_find_label_exact(game.char_attr_rows["intellect"], "修正 +1") != null, "r12 attribute row shows 修正 +1")
+	_check(game.char_attr_plus["intellect"].visible == false and _label_contains(game.toast_label, "属性提升"), "r12 attribute toast + hidden + after 0 points")
+	var disk_attr_ok: bool = false
+	if game.save_path != "" and FileAccess.file_exists(game.save_path):
+		var disk_parsed2 = JSON.parse_string(FileAccess.get_file_as_string(game.save_path))
+		if typeof(disk_parsed2) == TYPE_DICTIONARY:
+			disk_attr_ok = int(disk_parsed2.get("rpg", {}).get("attributes", {}).get("intellect", 0)) == 2
+	_check(disk_attr_ok, "r12 attribute allocation persisted to disk immediately")
+	game.save.rpg["attr_points"] = 3
+	game.save.rpg["attributes"]["intellect"] = 3
+	game._render_character_panel()
+	await _step()
+	var acap = game.char_attr_plus.get("intellect")
+	_check(acap != null and acap.visible and acap.disabled, "r12 attribute at cap 3 shows disabled +")
+	game._char_spend_attr("intellect")
+	await _step()
+	_check(int(game.save.rpg.attributes.intellect) == 3 and int(game.save.rpg.attr_points) == 3 and game.toast_label.text.contains("上限"), "r12 attribute at cap rejects allocation with cap toast")
+
+	# ---- reset skills (20 coins -> refund all spent points)
+	game.save["coins"] = 25
+	game.save.rpg["attributes"]["intellect"] = 1
+	game.save.rpg["skills"]["evidence"] = 3
+	game.save.rpg["skills"]["logic"] = 5
+	game.save.rpg["skill_points"] = 0
+	game.save.rpg["skill_points_spent"] = 3
+	game.save.rpg["reset_count"] = 0
+	game._render_character_panel()
+	await _step()
+	var rb: Button = _find_button(game.overlay_host, "重置技能")
+	_check(rb != null and not rb.disabled, "r12 reset-skills button enabled with 25 coins and 3 spent points")
+	if rb != null:
+		rb.pressed.emit()
+		await _step()
+	_check(int(game.save.get("coins", 0)) == 5 and int(game.save.rpg.skills.evidence) == 2 and int(game.save.rpg.skills.logic) == 2, "r12 reset restores all skills to base 2 and charges 20 coins")
+	_check(int(game.save.rpg.skill_points) == 3 and int(game.save.rpg.skill_points_spent) == 0 and int(game.save.rpg.reset_count) == 1, "r12 reset refunds 3 skill points and increments reset_count")
+	_check(game.char_skill_points_lbl.text == "技能点 3" and game.toast_label.text.contains("已重置技能"), "r12 reset updates panel caption and toast")
+	_check(game.char_reset_btn != null and game.char_reset_btn.disabled, "r12 reset button disabled again after spent=0 / coins=5")
+	game.save["coins"] = 5
+	game.save.rpg["skills"]["evidence"] = 4
+	game.save.rpg["skill_points"] = 0
+	game.save.rpg["skill_points_spent"] = 2
+	game._render_character_panel()
+	await _step()
+	_check(game.char_reset_btn != null and game.char_reset_btn.disabled, "r12 reset button disabled when coins < 20")
+	game._char_reset_skills()
+	await _step()
+	_check(int(game.save.get("coins", 0)) == 5 and int(game.save.rpg.skills.evidence) == 4 and game.toast_label.text.contains("墨币不足"), "r12 reset with <20 coins rejected with coin toast")
+
+	# ---- close button, ESC, home entry, show_screen cleanup
+	var cbtn: Button = _find_button(game.overlay_host, "关闭")
+	_check(cbtn != null, "r12 close button present")
+	if cbtn != null:
+		cbtn.pressed.emit()
+		await _step()
+	_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0, "r12 close button closes panel and clears overlay")
+	_check(not bool(w.input_locked) and w.nameplates_enabled, "r12 closing restores world input + nameplates")
+	game.show_character_panel()
+	await _step()
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	game._unhandled_key_input(esc)
+	await _step()
+	_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0 and not bool(w.input_locked), "r12 ESC closes character panel and unlocks world")
+	game.show_screen("home")
+	await _step()
+	var home_btn: Button = _find_button(game, "角色面板")
+	_check(home_btn != null, "r12 home has 角色面板 entry button")
+	if home_btn != null:
+		home_btn.pressed.emit()
+		await _step()
+	_check(game.char_panel_open and game.overlay_host.get_child_count() == 1 and _find_label_exact(game.overlay_host, "智识") != null, "r12 home entry opens character panel with attributes")
+	game.show_screen("adventure")
+	await _step()
+	_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0 and not bool(game.crpg_world.input_locked), "r12 show_screen resets open panel and unlocks world")
+
+	# ---- on-disk migration regression using copies of the v3.1 fixture
+	var fixture_path: String = "res://backup/v3.1_before_v4/build/KarmaQuill_save.json"
+	_check(FileAccess.file_exists(fixture_path), "r12 v3.1 backup fixture exists")
+	var fixture_txt: String = FileAccess.get_file_as_string(fixture_path)
+	var fx = JSON.parse_string(fixture_txt)
+	var old_keys: Array = (fx as Dictionary).keys() if typeof(fx) == TYPE_DICTIONARY else []
+	_check(old_keys.size() >= 20, "r12 fixture has %d legacy top-level keys" % old_keys.size())
+	var copy_a: String = "res://.cache/r12_migrate_a.json"
+	var copy_b: String = "res://.cache/r12_migrate_b.json"
+	var fa: FileAccess = FileAccess.open(copy_a, FileAccess.WRITE)
+	fa.store_string(fixture_txt)
+	fa.close()
+	game._load_save(copy_a)
+	_check(game.save_path == copy_a and FileAccess.file_exists(copy_a), "r12 migration copy A written from fixture (fixture untouched)")
+	_check(int(game.save.get("save_version", 0)) == 4 and int(game.save.get("karma", -1)) == 8 and int(game.save.get("coins", -1)) == 14 and int(game.save.get("xp", -1)) == 28, "r12 copy A migrates to save_version 4 keeping karma 8 / coins 14 / legacy xp 28")
+	_check(int(game.save.rpg.level) == 1 and int(game.save.rpg.skill_points) == 0 and str(game.save.rpg.migrated_from) == "v3.1" and int(game.save.get("inspiration", -1)) == 0, "r12 copy A Lv1 grants no bonus, migrated_from v3.1")
+	var keys_a_ok: bool = true
+	for k in old_keys:
+		if not game.save.has(k):
+			keys_a_ok = false
+	_check(keys_a_ok and game.save.has("studio_draft") and game.save.has("word_cards") and game.save.has("crpg") and game.save.has("stages") and game.save.has("settings"), "r12 copy A keeps every legacy field after load")
+	game.write_save()
+	var a_disk = JSON.parse_string(FileAccess.get_file_as_string(copy_a))
+	var a_disk_ok: bool = typeof(a_disk) == TYPE_DICTIONARY and int(a_disk.get("save_version", 0)) == 4 and int(a_disk.get("karma", -1)) == 8 and int(a_disk.get("coins", -1)) == 14 and int(a_disk.get("rpg", {}).get("level", 0)) == 1
+	var a_disk_keys: bool = true
+	if typeof(a_disk) == TYPE_DICTIONARY:
+		for k in old_keys:
+			if not (a_disk as Dictionary).has(k):
+				a_disk_keys = false
+	_check(a_disk_ok and a_disk_keys, "r12 copy A written back to disk with save_version 4 + rpg block + all old keys")
+	game._load_save(copy_a)
+	_check(int(game.save.get("coins", -1)) == 14 and int(game.save.rpg.skill_points) == 0 and int(game.save.rpg.level) == 1, "r12 reloading migrated copy A is idempotent (no double rewards)")
+
+	# Lv4 fixture copy: karma 470 -> level 4, 3 skill points, 1 attr point, +15 coins, +3 inspiration
+	var fx_b: Dictionary = JSON.parse_string(fixture_txt)
+	fx_b["karma"] = 470
+	var fb: FileAccess = FileAccess.open(copy_b, FileAccess.WRITE)
+	fb.store_string(JSON.stringify(fx_b, "  "))
+	fb.close()
+	var fx_b_old_coins: int = int(fx_b.get("coins", 0))
+	var fx_b_old_xp: int = int(fx_b.get("xp", 0))
+	game._load_save(copy_b)
+	_check(int(game.save.rpg.level) == 4 and int(game.save.rpg.skill_points) == 3 and int(game.save.rpg.attr_points) == 1, "r12 copy B (karma 470) derives Lv4: 3 skill points + 1 attribute point")
+	_check(int(game.save.rpg.skill_points_spent) == 0 and int(game.save.rpg.attr_points_spent) == 0 and int(game.save.get("coins", 0)) == fx_b_old_coins + 15 and int(game.save.get("inspiration", 0)) == 3, "r12 copy B Lv4 grants +15 coins, +3 inspiration, 0 spent")
+	_check(int(game.save.get("karma", -1)) == 470 and int(game.save.get("xp", -1)) == fx_b_old_xp and int(game.save.rpg.xp) == RpgSystem.total_xp_to_level(4, rules), "r12 copy B keeps legacy karma/xp and floors rpg.xp at Lv4 (360)")
+	_check(str(game.save.rpg.migrated_from) == "v3.1" and (game.save.rpg.milestones as Array).has("Lv4 · 3 个思维槽"), "r12 copy B records migrated_from v3.1 + Lv4 milestone")
+	var keys_b_ok: bool = true
+	for k in old_keys:
+		if not game.save.has(k):
+			keys_b_ok = false
+	_check(keys_b_ok and game.save.crpg.met.has("npc_mod") and game.save.crpg.pages.size() == 2 and game.save.badges is Array and game.save.stages.has("0"), "r12 copy B preserves old crpg met/pages, badges, stages")
+	game.write_save()
+	var b_disk = JSON.parse_string(FileAccess.get_file_as_string(copy_b))
+	var b_disk_ok: bool = typeof(b_disk) == TYPE_DICTIONARY and int(b_disk.get("save_version", 0)) == 4 and int(b_disk.get("rpg", {}).get("level", 0)) == 4 and int(b_disk.get("rpg", {}).get("skill_points", -1)) == 3 and int(b_disk.get("coins", -1)) == fx_b_old_coins + 15
+	var b_disk_keys: bool = true
+	if typeof(b_disk) == TYPE_DICTIONARY:
+		for k in old_keys:
+			if not (b_disk as Dictionary).has(k):
+				b_disk_keys = false
+	_check(b_disk_ok and b_disk_keys, "r12 copy B written to disk: save_version 4, rpg Lv4, 3 points, coins 29, all old keys")
+	game._load_save(copy_b)
+	_check(int(game.save.rpg.level) == 4 and int(game.save.rpg.skill_points) == 3 and int(game.save.get("coins", 0)) == fx_b_old_coins + 15 and int(game.save.get("inspiration", 0)) == 3, "r12 reloading copy B is idempotent (no double rewards)")
+	var sp_before: int = int(game.save.rpg.skill_points)
+	var logic_before: int = int(game.save.rpg.skills.logic)
+	var sr1: Dictionary = RpgSystem.spend_skill_point(game.save, "logic", rules)
+	var ar1: Dictionary = RpgSystem.spend_attr_point(game.save, "psyche", rules)
+	game.write_save()
+	game._load_save(copy_b)
+	_check(bool(sr1.get("ok", false)) and bool(ar1.get("ok", false)) and int(game.save.rpg.skills.logic) == logic_before + 1 and int(game.save.rpg.skill_points) == sp_before - 1 and int(game.save.rpg.attributes.psyche) == 2 and int(game.save.rpg.attr_points) == 0, "r12 migrated copy B can spend points and persists them across reload")
+	_check(FileAccess.get_file_as_string(fixture_path) == fixture_txt, "r12 original v3.1 fixture file text unchanged")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(copy_a))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(copy_b))
+
+	# ---- restore game state for later tests
+	game.save = keep_save
+	game.save_path = keep_path
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	_check(game.current_screen == "adventure" and not game.char_panel_open and game.overlay_host.get_child_count() == 0, "r12 state restored (adventure, no overlay)")
+	print("[smoke] ---- R12 done ----")
 
 
 func _find_label_prefix(node: Node, prefix: String) -> Label:

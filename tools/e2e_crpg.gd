@@ -279,6 +279,72 @@ func _initialize() -> void:
 	_check(not bool(game.crpg_world.input_locked) and game.crpg_world.nameplates_enabled, "world input + nameplates restored after modal close")
 	_check(game.crpg_pages_lbl != null and game.crpg_pages_lbl.text.begins_with("线索 "), "adventure handbook header shows clue counter (%s)" % (game.crpg_pages_lbl.text if game.crpg_pages_lbl != null else ""))
 
+	# ============ 13. R12 character panel: real header click -> skill/attr + -> reset -> close -> HUD plate click
+	game.save.rpg["skill_points"] = 1
+	game.save.rpg["skills"]["evidence"] = 2
+	game.save.rpg["attributes"]["intellect"] = 1
+	game.save.rpg["attr_points"] = 1
+	game.save.rpg["skill_points_spent"] = 0
+	game.save.rpg["attr_points_spent"] = 0
+	game.save["coins"] = 25
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _frames(4)
+	var h_char: Button = _find_header_button("角色")
+	_check(h_char != null, "header 角色 button exists")
+	await _click_control(h_char)
+	await _frames(6)
+	_check(game.char_panel_open and game.overlay_host.get_child_count() == 1, "real header click opens character panel")
+	_check(not game.crpg_world.nameplates_enabled and bool(game.crpg_world.input_locked), "character panel locks world input + hides nameplates")
+	var paper_rect: Rect2 = game.char_panel_paper.get_global_rect()
+	print("[e2e] character paper rect=", paper_rect, " viewport=", root.get_visible_rect().size)
+	_check(paper_rect.size.x <= 1440.0 and paper_rect.size.y <= 860.0 and paper_rect.position.x >= 0.0 and paper_rect.position.y >= 64.0 and paper_rect.end.x <= 1440.0 and paper_rect.end.y <= 860.0, "character paper fits inside 1440x860 below header")
+	var srow: KQSkillRow = game.char_skill_rows.get("evidence")
+	var splus: Button = _find_button(srow, "+")
+	_check(splus != null, "character panel skill row shows clickable +")
+	if splus != null:
+		await _click_control(splus)
+		await _frames(6)
+	_check(int(game.save.rpg.skills.evidence) == 3 and int(game.save.rpg.skill_points) == 0, "real click on skill + raises evidence 2 -> 3 and spends the point")
+	_check(game.toast_label.visible and game.toast_label.text.contains("技能点已分配"), "skill allocation toast visible after real click")
+	var arow = game.char_attr_rows.get("intellect")
+	var aplus: Button = _find_button(arow, "+")
+	_check(aplus != null, "character panel attribute row shows clickable +")
+	if aplus != null:
+		await _click_control(aplus)
+		await _frames(6)
+	_check(int(game.save.rpg.attributes.intellect) == 2 and int(game.save.rpg.attr_points) == 0, "real click on attribute + raises intellect 1 -> 2 and spends the point")
+	_check(game.char_skill_rows["evidence"].get_max_value() == 7, "attribute spend updates governed skill row to cap 7 in live panel")
+	var rbtn: Button = _find_button(game.overlay_host, "重置技能")
+	_check(rbtn != null, "reset-skills button clickable with 25 coins and 1 spent point")
+	if rbtn != null:
+		await _click_control(rbtn)
+		await _frames(6)
+	_check(int(game.save.get("coins", 0)) == 5 and int(game.save.rpg.skills.evidence) == 2 and int(game.save.rpg.skill_points) == 1, "real reset-skills click charges 20 coins, restores evidence 2, refunds 1 point")
+	_check(game.toast_label.text.contains("已重置技能"), "reset-skills toast visible after real click")
+	var cbtn: Button = _find_button(game.overlay_host, "关闭")
+	_check(cbtn != null, "character panel close button exists")
+	if cbtn != null:
+		await _click_control(cbtn)
+		await _frames(6)
+	_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0, "real close click closes character panel")
+	_check(not bool(game.crpg_world.input_locked) and game.crpg_world.nameplates_enabled, "world input + nameplates restored after character panel close")
+	var plate_ctrl: Control = _find_ancestor_panel(game.crpg_plate_name_lbl)
+	_check(plate_ctrl != null, "adventure HUD character plate found")
+	if plate_ctrl != null:
+		var pr: Rect2 = plate_ctrl.get_global_rect()
+		print("[e2e] HUD plate rect=", pr)
+		await _click_control(plate_ctrl)
+		await _frames(6)
+		_check(game.char_panel_open and game.overlay_host.get_child_count() == 1, "real click on adventure HUD plate opens character panel")
+		if game.char_panel_open:
+			var cbtn2: Button = _find_button(game.overlay_host, "关闭")
+			if cbtn2 != null:
+				await _click_control(cbtn2)
+				await _frames(6)
+			_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0, "closing plate-opened panel restores clean HUD")
+	_check(not bool(game.crpg_world.input_locked) and game.crpg_world.nameplates_enabled, "world restored after plate-opened character panel")
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
 

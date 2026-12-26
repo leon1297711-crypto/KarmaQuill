@@ -100,6 +100,22 @@ var crpg_dialog_extra: String = ""
 var crpg_flavor_idx: int = 0
 var settings_open: bool = false
 
+# ---- R12 character panel (4 attributes / 6 skills / XP bar / reputation)
+var char_panel_open: bool = false
+var char_panel_root: Control = null
+var char_panel_paper: KQPaperPanel = null
+var char_xp_bar: KQXPBar = null
+var char_xp_info_lbl: Label = null
+var char_skill_points_lbl: Label = null
+var char_attr_points_lbl: Label = null
+var char_skill_rows: Dictionary = {}
+var char_attr_rows: Dictionary = {}
+var char_attr_plus: Dictionary = {}
+var char_rep_rows: Dictionary = {}
+var char_hint_lbl: Label = null
+var char_reset_btn: Button = null
+var char_close_btn: Button = null
+
 const CRPG_PORTAL_POS := [[-2.65, -5.15], [3.85, -4.72], [6.02, -0.30], [-4.15, 4.05], [4.15, 4.18]]
 const CRPG_QUALITY_ORDER := ["low", "medium", "high", "ultra"]
 const CRPG_QUALITY_NAMES := {"low": "低", "medium": "中", "high": "高（默认）", "ultra": "极致"}
@@ -399,6 +415,7 @@ func _build_header_contents() -> void:
 	hdr_streak_lbl = _make_header_pill(hb, "● 连续 0 天", Color("#7fc8b0"), Color("#7fc8b0"), Color(0, 0, 0, 0))
 
 	# help + graphics settings buttons (compact, always reachable)
+	hb.add_child(_make_tool_btn("角色", "角色面板：4 属性 / 6 技能 / 经验条 / 五门声望", show_character_panel, 54.0))
 	hb.add_child(_make_tool_btn("?", "玩法指南 · 4 步教程", show_tutorial, 34.0))
 	hb.add_child(_make_tool_btn("画质", "画面与画质设置", show_settings_modal, 56.0))
 
@@ -469,6 +486,12 @@ func _set_active_nav(key: String) -> void:
 
 # ============================================================ screen router
 func show_screen(name: String, arg: Dictionary = {}) -> void:
+	if char_panel_open:
+		_char_panel_reset_state()
+		if crpg_world != null:
+			crpg_world.input_locked = false
+		if overlay_host != null:
+			KQUi.clear_children(overlay_host)
 	if current_screen == "studio" and name != "studio":
 		_save_studio_draft()
 	if current_screen == "adventure" and name != "adventure" and crpg_world != null:
@@ -1402,6 +1425,9 @@ func _build_home() -> void:
 	greet.add_child(KQUi.label("启动台", 30, KQUi.C_TEXT, false, true, true))
 	greet.add_child(KQUi.label("·  %s，欢迎回来" % str(save.user), 14, KQUi.C_MUTED, false))
 	greet.add_child(KQUi.spacer(true))
+	var char_btn := KQUi.button("角色面板", false, true, true)
+	char_btn.pressed.connect(show_character_panel)
+	greet.add_child(char_btn)
 	var persona_btn := KQUi.button("人设与存档", false, true, true)
 	persona_btn.pressed.connect(show_persona_modal)
 	greet.add_child(persona_btn)
@@ -1550,6 +1576,13 @@ func _panel_click(panel: Control, cb: Callable) -> void:
 			cb.call()
 	)
 
+## Make every descendant of a clickable card/decorative plate transparent to mouse hits.
+func _mouse_ignore_descendants(node: Node) -> void:
+	for c in node.get_children():
+		if c is Control:
+			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_mouse_ignore_descendants(c)
+
 func _stat_card(caption: String, big: String, sub: String, accent: Color, frac: float) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", _v4_tex_style("paper_sheet.png", 28.0, 15.0, 12.0, 15.0, 12.0))
@@ -1623,6 +1656,8 @@ func _feature_card(num: String, title: String, desc: String, cta: String, accent
 
 # ============================================================ modal shell
 func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.0, kicker_text: String = "") -> Dictionary:
+	if char_panel_open:
+		close_character_panel()
 	KQUi.clear_children(overlay_host)
 	var dim := ColorRect.new()
 	dim.color = Color(0.008, 0.014, 0.026, 0.80)
@@ -2117,9 +2152,16 @@ func _build_adventure() -> void:
 	pstats.add_child(crpg_plate_karma)
 	pstats.add_child(crpg_plate_coins)
 	pstats.add_child(crpg_plate_xp)
+	pstats.add_child(KQUi.spacer(true))
+	var plate_hint := KQUi.label("角色 ▸", 10.5, Color("#ffc57d"), false, true)
+	plate_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pstats.add_child(plate_hint)
 	pv.add_child(pstats)
 	crpg_plate_bar = KQUi.progress(0.0, 100.0, Color("#ffb25c"), 5.0)
 	pv.add_child(crpg_plate_bar)
+	plate.tooltip_text = "点击打开角色面板：属性 / 技能 / 经验 / 声望"
+	_mouse_ignore_descendants(plate)
+	_panel_click(plate, show_character_panel)
 
 	# ---------------- top-right: quest tracker
 	var tr := KQFiligree.new()
@@ -2920,6 +2962,10 @@ func _crpg_enter_studio_from_hud() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE and char_panel_open:
+			close_character_panel()
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_ESCAPE and current_screen == "adventure" and crpg_check_active:
 			if crpg_check_phase != "rolling":
 				_crpg_close_check_modal()
@@ -5475,3 +5521,420 @@ func _crpg_close_check_modal() -> void:
 		_crpg_refresh_all()
 		if ret_npc != "":
 			_crpg_open_dialogue(ret_npc, false)
+
+# ============================================================ R12 character panel (attributes / skills / XP / reputation)
+func _char_panel_reset_state() -> void:
+	char_panel_open = false
+	char_panel_root = null
+	char_panel_paper = null
+	char_xp_bar = null
+	char_xp_info_lbl = null
+	char_skill_points_lbl = null
+	char_attr_points_lbl = null
+	char_skill_rows = {}
+	char_attr_rows = {}
+	char_attr_plus = {}
+	char_rep_rows = {}
+	char_hint_lbl = null
+	char_reset_btn = null
+	char_close_btn = null
+
+func _char_color(hex: String, fallback: Color) -> Color:
+	var h: String = hex.strip_edges()
+	if h == "":
+		return fallback
+	var c: Color = Color(h)
+	if c.a <= 0.01:
+		return fallback
+	return c
+
+func show_character_panel() -> void:
+	if overlay_host == null or crpg_check_active:
+		return
+	if char_panel_open:
+		_render_character_panel()
+		return
+	char_panel_open = true
+	if current_screen == "adventure" and crpg_world != null:
+		crpg_world.stop()
+		crpg_world.input_locked = true
+		crpg_world.set_nameplates_visible(false)
+		_crpg_hide_tooltip()
+	_render_character_panel()
+
+func close_character_panel() -> void:
+	if not char_panel_open:
+		return
+	_char_panel_reset_state()
+	if overlay_host != null:
+		KQUi.clear_children(overlay_host)
+	if crpg_world != null:
+		crpg_world.input_locked = false
+		if current_screen == "adventure":
+			crpg_world.set_nameplates_visible(not crpg_dialog_open)
+			crpg_world.stop()
+		_crpg_hide_tooltip()
+	if current_screen == "adventure":
+		_crpg_refresh_all()
+
+func _char_build_attr_row(attr_id: String, adef: Dictionary, val: int, max_attr: int, attr_points: int,
+		rules: Dictionary, accent: Color) -> PanelContainer:
+	var c_bone: Color = KQUiV4.C_BONE
+	var row := PanelContainer.new()
+	row.name = "AttrRow_" + attr_id
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := KQUi.style_flat(Color(0.07, 0.105, 0.095, 0.72), 6, 10.0, 5.0, Color(accent.r, accent.g, accent.b, 0.45), 1)
+	sb.border_width_left = 3
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.90)
+	row.add_theme_stylebox_override("panel", sb)
+	var rh := KQUi.hbox(8)
+	row.add_child(rh)
+	var tv := KQUi.vbox(0)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rh.add_child(tv)
+	var top := KQUi.hbox(6)
+	top.add_child(KQUi.label(str(adef.get("name", attr_id)), 14.5, c_bone, false, true, true))
+	top.add_child(KQUi.label(str(adef.get("en", attr_id.to_upper())), 9.0, Color(c_bone.r, c_bone.g, c_bone.b, 0.46), false, false))
+	var attr_skills: Array = adef.get("skills", [])
+	var names: Array = []
+	for sid in attr_skills:
+		var sd: Dictionary = rules.get("skills", {}).get(str(sid), {})
+		names.append(str(sd.get("name", sid)))
+	if not names.is_empty():
+		top.add_child(KQUi.label("统辖 " + " · ".join(names), 10.0, Color(c_bone.r, c_bone.g, c_bone.b, 0.60), false, false))
+	tv.add_child(top)
+	var desc: String = str(adef.get("desc", ""))
+	if desc != "":
+		var dl := KQUi.label(desc, 10.2, Color(c_bone.r, c_bone.g, c_bone.b, 0.56), false, false)
+		dl.clip_text = true
+		dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_child(dl)
+	var mod: int = RpgSystem.attribute_modifier(val, rules)
+	var mod_txt: String = ("修正 +%d" % mod) if mod >= 0 else ("修正 %d" % mod)
+	var mod_l := KQUi.label(mod_txt, 11.5, KQUiV4.C_OCHRE_LIGHT, false, true)
+	mod_l.custom_minimum_size.x = 54
+	mod_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	mod_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rh.add_child(mod_l)
+	var pips = KQSkillRow.Pips.new()
+	pips.custom_minimum_size = Vector2(54, 18)
+	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pips.set_state(val, max_attr, accent)
+	rh.add_child(pips)
+	var vl := KQUi.label("%d/%d" % [val, max_attr], 13.0, c_bone, false, true)
+	vl.custom_minimum_size.x = 28
+	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rh.add_child(vl)
+	var plus: KQInkButton = KQUiV4.ink_button("+", "primary", true)
+	plus.name = "AttrPlus_" + attr_id
+	plus.custom_minimum_size = Vector2(30, 30)
+	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plus.tooltip_text = "分配 1 点属性点（当前 %d/%d）" % [val, max_attr]
+	plus.visible = attr_points > 0
+	plus.disabled = not (attr_points > 0 and val < max_attr)
+	plus.pressed.connect(_char_spend_attr.bind(attr_id))
+	rh.add_child(plus)
+	char_attr_rows[attr_id] = row
+	char_attr_plus[attr_id] = plus
+	return row
+
+func _char_build_rep_row(stage_id: String, info: Dictionary, rep: int, tier_label: String, accent: Color) -> HBoxContainer:
+	var row := KQUi.hbox(6)
+	row.name = "RepRow_" + stage_id
+	row.custom_minimum_size.y = 22
+	var bar := ColorRect.new()
+	bar.color = accent
+	bar.custom_minimum_size = Vector2(3, 14)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(bar)
+	var nm := KQUi.label(str(info.get("name", stage_id)), 12.5, KQUiV4.C_INK, false, true)
+	nm.custom_minimum_size.x = 54
+	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(nm)
+	var pb: ProgressBar = KQUi.progress(float(rep), 100.0, accent, 6.0)
+	pb.add_theme_stylebox_override("background", KQUi.style_flat(Color(0.10, 0.085, 0.06, 0.14), 3, 0.0, 0.0))
+	pb.add_theme_stylebox_override("fill", KQUi.style_flat(accent, 3, 0.0, 0.0))
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(pb)
+	var vl := KQUi.label("%d" % rep, 12.5, KQUiV4.C_INK, false, true)
+	vl.custom_minimum_size.x = 26
+	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(vl)
+	var tl := KQUi.label(tier_label, 10.5, KQUiV4.C_INK_SOFT, false, true)
+	tl.custom_minimum_size.x = 54
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(tl)
+	char_rep_rows[stage_id] = row
+	return row
+
+func _render_character_panel() -> void:
+	if not char_panel_open or overlay_host == null:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	if ds == null:
+		return
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	RpgSystem.ensure_rpg(save, rules, content)
+	var rpg: Dictionary = save.get("rpg", {})
+	var prog: Dictionary = RpgSystem.xp_progress(save, rules)
+	var c_ink: Color = KQUiV4.C_INK
+	var c_soft: Color = KQUiV4.C_INK_SOFT
+	var c_ochre: Color = KQUiV4.C_OCHRE_DARK
+	var c_green: Color = Color("#2c7a60")
+	var c_rust: Color = KQUiV4.C_RUST
+	_char_panel_reset_state()
+	char_panel_open = true
+	KQUi.clear_children(overlay_host)
+
+	var root := Control.new()
+	root.name = "CharacterPanel"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay_host.add_child(root)
+	char_panel_root = root
+	var dim := ColorRect.new()
+	dim.color = Color(0.012, 0.018, 0.020, 0.74)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	var panel: KQPaperPanel = KQUiV4.paper_panel("paper", 30.0, 16.0)
+	panel.name = "CharacterPaper"
+	panel.custom_minimum_size = Vector2(1120, 0)
+	panel.set_meta("v4_skip_subtree", true)
+	center.add_child(panel)
+	char_panel_paper = panel
+	var vb := KQUi.vbox(7)
+	vb.custom_minimum_size = Vector2(1060, 0)
+	panel.add_child(vb)
+
+	# ---- top pills + close hint
+	var top := KQUi.hbox(8)
+	top.add_child(_crpg_paper_pill("角色面板 · CHARACTER SHEET", c_ochre, 11))
+	top.add_child(_crpg_paper_pill("等级 Lv.%d" % int(prog.get("level", 1)), c_green, 11))
+	top.add_child(KQUi.spacer(true))
+	top.add_child(KQUi.label("ESC 关闭", 10.5, c_soft, false))
+	vb.add_child(top)
+
+	# ---- identity row
+	var head := KQUi.hbox(14)
+	vb.add_child(head)
+	var av_box := PanelContainer.new()
+	av_box.add_theme_stylebox_override("panel", KQUi.style_flat(KQUiV4.C_NIGHT, 8, 3.0, 3.0, KQUiV4.C_OCHRE_DARK, 2))
+	av_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	av_box.add_child(_avatar_tex(str(save.get("avatar", "user_op")), 64))
+	head.add_child(av_box)
+	var hv := KQUi.vbox(2)
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(hv)
+	hv.add_child(KQUi.label(str(save.get("user", "u/quill_novice")), 25, c_ink, false, true, true))
+	var clue_n: int = RpgSystem.clue_count(save, "", content)
+	var sub_txt: String = "Karma %d  ·  墨币 %d  ·  灵感 %d  ·  线索 %d/%d" % [
+		int(save.get("karma", 0)), int(save.get("coins", 0)), int(save.get("inspiration", 0)),
+		clue_n, ds.rpg_clues().size()
+	]
+	hv.add_child(KQUi.label(sub_txt, 12.0, c_soft, false, true))
+	var sp: int = int(rpg.get("skill_points", 0))
+	var ap: int = int(rpg.get("attr_points", 0))
+	var pts_v := KQUi.vbox(2)
+	pts_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pts_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(pts_v)
+	char_skill_points_lbl = KQUi.label("技能点 %d" % sp, 14.0, (c_green if sp > 0 else c_soft), false, true)
+	char_skill_points_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pts_v.add_child(char_skill_points_lbl)
+	char_attr_points_lbl = KQUi.label("属性点 %d" % ap, 14.0, (c_rust if ap > 0 else c_soft), false, true)
+	char_attr_points_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pts_v.add_child(char_attr_points_lbl)
+
+	# ---- XP strip (dark ink-green plate so the v4 XP bar reads clearly)
+	var xp_strip: KQPaperPanel = KQUiV4.paper_panel("dark", 16.0, 7.0)
+	xp_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	xp_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xp_strip.set_meta("v4_skip_subtree", true)
+	vb.add_child(xp_strip)
+	var xh := KQUi.hbox(12)
+	xh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xp_strip.add_child(xh)
+	char_xp_bar = KQUiV4.xp_bar(int(prog.get("level", 1)), int(prog.get("into_level", 0)), maxi(1, int(prog.get("need", 80))))
+	char_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xh.add_child(char_xp_bar)
+	var xinfo: String = "已满级 Lv.%d" % int(prog.get("level", 1)) if int(prog.get("need", 0)) <= 0 else "距下一级 %d XP  ·  总 XP %d" % [int(prog.get("to_next", 0)), int(prog.get("xp", 0))]
+	char_xp_info_lbl = KQUi.label(xinfo, 12.5, KQUiV4.C_PAPER_LIGHT, false, true)
+	char_xp_info_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xh.add_child(char_xp_info_lbl)
+	vb.add_child(KQUiV4.divider(true, 10))
+
+	# ---- body: left attributes + reputation | right skills
+	var body := KQUi.hbox(18)
+	vb.add_child(body)
+	var left := KQUi.vbox(6)
+	left.custom_minimum_size = Vector2(408, 0)
+	body.add_child(left)
+
+	var ah := KQUi.hbox(6)
+	ah.add_child(KQUi.label("◆ 属性 · ATTRIBUTES", 15.0, c_ink, false, true, true))
+	ah.add_child(KQUi.spacer(true))
+	ah.add_child(KQUi.label("每点 +1 修正", 10.5, c_soft, false, true))
+	left.add_child(ah)
+	var max_attr: int = int(rules.get("attribute_rules", {}).get("max", 3))
+	var attr_order: Array = rules.get("attribute_order", KQUiV4.ATTRIBUTE_ORDER)
+	for attr_id_v in attr_order:
+		var attr_id: String = str(attr_id_v)
+		var adef: Dictionary = rules.get("attributes", {}).get(attr_id, {})
+		var acol: Color = _char_color(str(adef.get("color", "#6f8f9a")), KQUiV4.C_OCHRE_DARK)
+		var aval: int = int(rpg.get("attributes", {}).get(attr_id, 1))
+		left.add_child(_char_build_attr_row(attr_id, adef, aval, max_attr, ap, rules, acol))
+
+	var rhead := KQUi.hbox(6)
+	rhead.add_child(KQUi.label("◆ 声望 · REPUTATION", 15.0, c_ink, false, true, true))
+	rhead.add_child(KQUi.spacer(true))
+	rhead.add_child(KQUi.label("结案 +10 · 85+ 首通 +5 · 双 6 +3", 10.0, c_soft, false, true))
+	left.add_child(rhead)
+	for stage_v in RpgSystem.STAGE_ORDER:
+		var stage_id: String = str(stage_v)
+		var info: Dictionary = ds.rpg_reputation_info(stage_id)
+		if info.is_empty():
+			info = {"name": stage_id}
+		var rcol: Color = _char_color(str(info.get("color", "#6f8f9a")), KQUiV4.C_OCHRE_DARK)
+		var rep_val: int = RpgSystem.get_reputation(save, stage_id)
+		var tier_lbl: String = str(RpgSystem.reputation_tier(rep_val, content).get("label", "陌生访客"))
+		left.add_child(_char_build_rep_row(stage_id, info, rep_val, tier_lbl, rcol))
+
+	var right := KQUi.vbox(6)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(right)
+	var sh := KQUi.hbox(8)
+	sh.add_child(KQUi.label("◆ 技能 · SKILLS", 15.0, c_ink, false, true, true))
+	sh.add_child(KQUi.spacer(true))
+	var spent: int = int(rpg.get("skill_points_spent", 0))
+	var reset_cost: int = int(rules.get("skill_rules", {}).get("reset_coins", 20))
+	char_reset_btn = KQUiV4.ink_button("重置技能 · %d 墨币" % reset_cost, "ghost", true)
+	char_reset_btn.name = "ResetSkillsBtn"
+	char_reset_btn.disabled = spent <= 0 or int(save.get("coins", 0)) < reset_cost
+	char_reset_btn.tooltip_text = "花费 %d 墨币，返还全部已花技能点（当前已花 %d 点）" % [reset_cost, spent]
+	char_reset_btn.pressed.connect(_char_reset_skills)
+	sh.add_child(char_reset_btn)
+	right.add_child(sh)
+
+	var s_points: int = int(rpg.get("skill_points", 0))
+	var point_cost: int = int(rules.get("skill_rules", {}).get("point_cost", 1))
+	var skill_order: Array = rules.get("skill_order", KQUiV4.SKILL_IDS)
+	for sid_v in skill_order:
+		var sid: String = str(sid_v)
+		var sdef: Dictionary = rules.get("skills", {}).get(sid, {})
+		var scol: Color = _char_color(str(sdef.get("color", "#6f8f9a")), KQUiV4.C_OCHRE_DARK)
+		var sval: int = int(rpg.get("skills", {}).get(sid, 2))
+		var scap: int = RpgSystem.skill_cap(rpg, sid, rules)
+		var can_add: bool = s_points >= point_cost and sval < scap
+		var row: KQSkillRow = KQUiV4.skill_row(sid, str(sdef.get("name", sid)), str(sdef.get("en", sid.to_upper())), scol, sval, scap, can_add)
+		row.name = "SkillRow_" + sid
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.set_meta("v4_skip_subtree", true)
+		row.plus_pressed.connect(_char_spend_skill)
+		right.add_child(row)
+		char_skill_rows[sid] = row
+
+	var hint_p := PanelContainer.new()
+	hint_p.add_theme_stylebox_override("panel", KQUi.style_flat(Color(0.12, 0.10, 0.07, 0.06), 8, 12.0, 7.0, Color(0.35, 0.28, 0.18, 0.28), 1))
+	hint_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(hint_p)
+	if sp > 0 or ap > 0:
+		char_hint_lbl = KQUi.label("可分配：%d 技能点 / %d 属性点。点对应行的「+」即时加点并保存；技能点每级 +1，属性点每 4 级 +1。" % [sp, ap], 11.5, c_ochre, true, true)
+	else:
+		char_hint_lbl = KQUi.label("升级 +1 技能点，每 4 级 +1 属性点；属性高于 1 时，其统辖技能上限 6 → 7。重置技能花费 %d 墨币并返还已花技能点。" % reset_cost, 11.5, c_soft, true)
+	hint_p.add_child(char_hint_lbl)
+
+	# ---- footer
+	var foot := KQUi.hbox(10)
+	vb.add_child(foot)
+	var fl := KQUi.label("加点即时写入存档 · 旧存档迁移后技能点会显示在这里", 11.0, c_soft, false, true)
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(fl)
+	char_close_btn = KQUiV4.ink_button("关闭 ×", "secondary")
+	char_close_btn.name = "CharCloseBtn"
+	char_close_btn.pressed.connect(close_character_panel)
+	foot.add_child(char_close_btn)
+
+func _char_spend_skill(skill_id: String) -> void:
+	if not char_panel_open:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	var rules: Dictionary = ds.rpg_rules() if ds != null else {}
+	var res: Dictionary = RpgSystem.spend_skill_point(save, skill_id, rules)
+	if not bool(res.get("ok", false)):
+		var why: String = str(res.get("reason", ""))
+		if why == "no_points":
+			show_toast("没有可分配的技能点：每升 1 级获得 1 点。")
+		elif why == "cap":
+			show_toast("该技能已达当前上限 %d：提升统辖属性后上限 6 → 7。" % int(res.get("cap", 6)))
+		else:
+			show_toast("无法分配技能点。")
+		return
+	write_save()
+	refresh_header()
+	_crpg_refresh_all()
+	_render_character_panel()
+	var sname: String = str(rules.get("skills", {}).get(skill_id, {}).get("name", skill_id))
+	show_toast("技能点已分配：%s → %d（剩余 %d 点）" % [sname, int(res.get("value", 0)), int(res.get("points_left", 0))])
+
+func _char_spend_attr(attr_id: String) -> void:
+	if not char_panel_open:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	var rules: Dictionary = ds.rpg_rules() if ds != null else {}
+	var res: Dictionary = RpgSystem.spend_attr_point(save, attr_id, rules)
+	if not bool(res.get("ok", false)):
+		var why: String = str(res.get("reason", ""))
+		if why == "no_points":
+			show_toast("没有可分配的属性点：每 4 级获得 1 点。")
+		elif why == "cap":
+			show_toast("该属性已达上限 %d。" % int(res.get("cap", 3)))
+		else:
+			show_toast("无法分配属性点。")
+		return
+	write_save()
+	refresh_header()
+	_crpg_refresh_all()
+	_render_character_panel()
+	var adef: Dictionary = rules.get("attributes", {}).get(attr_id, {})
+	var aname: String = str(adef.get("name", attr_id))
+	var mod: int = RpgSystem.attribute_modifier(int(res.get("value", 1)), rules)
+	var mod_txt: String = ("+%d" % mod) if mod >= 0 else str(mod)
+	show_toast("属性提升：%s → %d（修正 %s · 统辖技能上限 7）" % [aname, int(res.get("value", 1)), mod_txt])
+
+func _char_reset_skills() -> void:
+	if not char_panel_open:
+		return
+	var ds = get_node_or_null("/root/DataStore")
+	var rules: Dictionary = ds.rpg_rules() if ds != null else {}
+	var rpg: Dictionary = save.get("rpg", {})
+	if int(rpg.get("skill_points_spent", 0)) <= 0:
+		show_toast("还没有花过技能点，无需重置。")
+		return
+	var res: Dictionary = RpgSystem.reset_skills(save, rules)
+	if not bool(res.get("ok", false)):
+		if str(res.get("reason", "")) == "coins":
+			show_toast("墨币不足：重置技能需要 %d 墨币（当前 %d）。" % [int(res.get("cost", 20)), int(res.get("coins", 0))])
+		else:
+			show_toast("暂时无法重置技能。")
+		return
+	write_save()
+	refresh_header()
+	_crpg_refresh_all()
+	_render_character_panel()
+	show_toast("已重置技能：返还 %d 技能点，花费 %d 墨币。" % [int(res.get("refunded", 0)), int(res.get("cost", 20))])
