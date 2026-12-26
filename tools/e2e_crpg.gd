@@ -37,7 +37,7 @@ func _initialize() -> void:
 	# ============ 2. hover + click NPC hit-test baseline (before moving)
 	var ada_id: String = "npc_historian"
 	var ada_xz: Vector2 = w.get_npc_xz(ada_id)
-	var ada_scr: Vector2 = cam.unproject_position(Vector3(ada_xz.x, 1.05, ada_xz.y))
+	var ada_scr: Vector2 = cam.unproject_position(Vector3(ada_xz.x, w.ground_height_at(ada_xz) + 1.05, ada_xz.y))
 	print("[e2e] ada screen pos=", ada_scr, " viewport=", root.get_visible_rect().size)
 	await _move_mouse(ada_scr)
 	await _frames(4)
@@ -45,7 +45,7 @@ func _initialize() -> void:
 
 	# ============ 3. left-click ground -> click-to-move (spot clear of pickups/NPCs)
 	var gtarget := Vector2(1.8, 4.5)
-	var gscr: Vector2 = cam.unproject_position(Vector3(gtarget.x, 0.035, gtarget.y))
+	var gscr: Vector2 = cam.unproject_position(Vector3(gtarget.x, w.ground_height_at(gtarget), gtarget.y))
 	print("[e2e] ground click screen pos=", gscr)
 	var before: Vector2 = w.get_player_xz()
 	await _click_canvas(gscr)
@@ -131,21 +131,21 @@ func _initialize() -> void:
 	w.stop()
 	var mm = game.crpg_minimap
 	var mm_rect: Rect2 = mm.get_global_rect()
-	var mm_pt: Vector2 = mm_rect.position + mm.world_to_map(Vector2(2.0, 5.0))
+	var mm_pt: Vector2 = mm_rect.position + mm.world_to_map(Vector2(1.5, 4.35))
 	await _click_canvas(mm_pt)
 	await _frames(4)
 	_check(bool(w.has_target), "minimap left-click sets walk target")
 	var mt: Vector3 = w.target
-	_check(Vector2(mt.x, mt.z).distance_to(Vector2(2.0, 5.0)) < 0.6, "minimap click target near (2,5) (got %s)" % str(Vector2(mt.x, mt.z)))
+	_check(Vector2(mt.x, mt.z).distance_to(Vector2(1.5, 4.35)) < 0.6, "minimap click target near (1.5,4.35) (got %s)" % str(Vector2(mt.x, mt.z)))
 	w.stop()
 	await _frames(2)
 
 	# ============ 9. pickup via real click
-	w.warp_to(Vector2(-2.7, 3.95))
+	w.warp_to(Vector2(-1.55, -0.55))
 	await _frames(4)
 	w.stop()
 	var pk_xz: Vector2 = w.get_pickup_xz("page_1")
-	var pk_scr: Vector2 = cam.unproject_position(Vector3(pk_xz.x, 0.035 + 0.55, pk_xz.y))
+	var pk_scr: Vector2 = cam.unproject_position(Vector3(pk_xz.x, w.ground_height_at(pk_xz) + 0.55, pk_xz.y))
 	await _move_mouse(pk_scr)
 	await _frames(4)
 	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("左键拾取"), "hover tooltip over page (text=%s)" % game.crpg_tooltip_lbl.text)
@@ -201,7 +201,7 @@ func _initialize() -> void:
 	_check(game.current_screen == "home", "header 启动台 click works (got %s)" % game.current_screen)
 
 	# home feature card: click near top-right (not on the link) to verify whole-card click
-	var card_label: Label = _find_label(game.screen_host, "冒险 · 五门广场")
+	var card_label: Label = _find_label(game.screen_host, "冒险 · 油画五门镇")
 	_check(card_label != null, "home feature card label exists")
 	if card_label != null:
 		var card: Control = _find_ancestor_panel(card_label)

@@ -1,9 +1,11 @@
 extends Node3D
 class_name KQScene3D
-## Real-time 3D backdrop built from Blender-exported high-detail GLBs (v3).
-## study_island.glb   -> launch / home / studio   (desk island, scholar cat, easel, bookshelf)
-## portal_islands.glb -> campaign                 (compass dais, 5 themed portal islands, path)
-## archive_orbit.glb  -> archive / real / persona (library island, crystal, orbit books, starmap arches)
+## Real-time 3D backdrop for the painted five-gates town (v4.0).
+## Painted GLBs (default "painted" backdrop):
+##   study_island_painted.glb -> launch / home / studio  (oil-painted desk island + scholar cat + easel)
+##   five_gates_town.glb      -> town / crpg / campaign  (oil-painted harbour town, 5 themed gates, isometric)
+##   archive_hall.glb         -> archive / real / persona (oil-painted tidal archive hall)
+## Classic v3.1 GLBs (study_island / portal_islands / archive_orbit) are kept as a lazy "classic" fallback.
 ## Forward+ renderer with ACES tonemapping, glow, SSAO, sky shader and GPU particles.
 
 const PainterlyScript := preload("res://scripts/Painterly.gd")
@@ -14,15 +16,26 @@ var painterly = null  # KQPainterly: oil-paint post-process on its own CanvasLay
 var key_light: DirectionalLight3D
 var fill_light: DirectionalLight3D
 var rim_light: DirectionalLight3D
-var study_root: Node3D
-var portal_root: Node3D
-var archive_root: Node3D
+var study_root: Node3D            # painted study island
+var town_root: Node3D             # painted five-gates town
+var archive_root: Node3D          # painted archive hall
+var portal_root: Node3D = null    # classic fallback only (portal_islands.glb)
+var _classic_study_root: Node3D
+var _classic_portal_root: Node3D
+var _classic_archive_root: Node3D
+var backdrop: String = "painted"  # "painted" (v4.0 default) | "classic" (v3.1 fallback)
+var _classic_loaded: bool = false
 var study_lamp: OmniLight3D
+var _classic_study_lamp: OmniLight3D
 var archive_glow: OmniLight3D
+var _classic_archive_glow: OmniLight3D
+var _town_lights: Array = []
 var starfield: MultiMeshInstance3D
 var particles_study: GPUParticles3D
 var particles_campaign: GPUParticles3D
 var particles_archive: GPUParticles3D
+var particles_town: GPUParticles3D
+var particles_archive_warm: GPUParticles3D
 var portal_lights: Array = []
 
 var mode: String = "study"
@@ -34,18 +47,33 @@ var _cam_base_pos: Vector3 = Vector3(0.25, 3.25, 10.9)
 var _cam_base_look: Vector3 = Vector3(0.15, 1.55, 0.0)
 var _cam_fov: float = 34.0
 var _cam_parallax: float = 1.0
-var _study_base_pos: Vector3 = Vector3(1.65, -0.15, 0.0)
-var _study_scale: float = 0.94
+var _study_base_pos: Vector3 = Vector3(2.45, -0.35, 0.10)
+var _study_scale: float = 0.78
+# active animation refs (painted or classic depending on `backdrop`)
 var _cat_head: Node3D
 var _cat_head_base: Vector3
 var _quill_pivot: Node3D
 var _quill_base_pos: Vector3
 var _quill_base_rot: Vector3
+# painted study refs
+var _p_cat_head: Node3D
+var _p_cat_head_base: Vector3
+var _p_quill_pivot: Node3D
+var _p_quill_base_pos: Vector3
+var _p_quill_base_rot: Vector3
+# classic study refs
+var _c_cat_head: Node3D
+var _c_cat_head_base: Vector3
+var _c_quill_pivot: Node3D
+var _c_quill_base_pos: Vector3
+var _c_quill_base_rot: Vector3
+# classic portal refs
 var _portal_rings: Array = []
 var _portal_gems: Array = []
 var _portal_base_scale: Array = []
 var _portal_gem_base: Array = []
 var _compass_ring: Node3D
+# classic archive refs
 var _book_orbit: Node3D
 var _orbit_a: Node3D
 var _orbit_b: Node3D
@@ -53,7 +81,7 @@ var _crystal_root: Node3D
 var _crystal_base_y: float
 var _archive_quill: Node3D
 var _archive_quill_base_y: float
-var _load_ok: Dictionary = {"study": false, "campaign": false, "archive": false}
+var _load_ok: Dictionary = {"study": false, "campaign": false, "archive": false, "town": false}
 var _sky_mat: ShaderMaterial
 var _quality: Dictionary = {"quality": "high", "glow": true, "ssao": true, "shadows": true, "particles": true}
 var _q_particles: bool = true
@@ -159,6 +187,24 @@ void sky() {
 	COLOR = col;
 }
 """
+
+const SKY_CLASSIC := {
+	"col_top": Color(0.010, 0.016, 0.040),
+	"col_mid": Color(0.028, 0.040, 0.105),
+	"col_horizon": Color(0.070, 0.045, 0.135),
+	"col_nebula_a": Color(0.16, 0.10, 0.36),
+	"col_nebula_b": Color(0.04, 0.17, 0.30),
+	"col_star": Color(0.86, 0.91, 1.0),
+}
+# Dusk-teal ink palette from ART_BIBLE (see Blender previews' backdrop): deep ink top, misty teal horizon.
+const SKY_PAINTED := {
+	"col_top": Color(0.024, 0.048, 0.043),
+	"col_mid": Color(0.050, 0.098, 0.086),
+	"col_horizon": Color(0.130, 0.200, 0.172),
+	"col_nebula_a": Color(0.215, 0.345, 0.305),
+	"col_nebula_b": Color(0.430, 0.560, 0.600),
+	"col_star": Color(0.10, 0.16, 0.14),
+}
 
 
 func _build_environment() -> void:
@@ -352,9 +398,11 @@ func _make_particles(name: String, amount: int, extent: Vector3, center: Vector3
 
 
 func _build_particles() -> void:
-	particles_study = _make_particles("StudyFireflies", 34, Vector3(3.4, 1.7, 2.4), Vector3(0.2, 1.9, 0.0), Color("#ffd27a"), Color("#ff9b45"), 1.0, 0.16)
+	particles_study = _make_particles("StudyFireflies", 34, Vector3(3.0, 1.5, 2.4), Vector3(2.0, 1.8, 0.2), Color("#ffd27a"), Color("#ff9b45"), 1.0, 0.16)
 	particles_campaign = _make_particles("CampaignMotes", 58, Vector3(8.2, 1.6, 4.2), Vector3(0.0, 2.2, 0.0), Color("#fff0c8"), Color("#7fe6ff"), 1.1, 0.22)
 	particles_archive = _make_particles("ArchiveMotes", 42, Vector3(3.6, 2.2, 2.6), Vector3(0.0, 2.0, 0.0), Color("#c8fbff"), Color("#8f9dff"), 1.0, 0.18)
+	particles_town = _make_particles("TownFireflies", 64, Vector3(6.2, 1.2, 6.2), Vector3(0.0, 2.3, 0.0), Color("#ffe0a0"), Color("#ffb45a"), 1.0, 0.16)
+	particles_archive_warm = _make_particles("ArchiveWarmMotes", 36, Vector3(2.8, 1.8, 2.4), Vector3(3.9, 2.0, 0.4), Color("#ffe0a0"), Color("#ffb45a"), 1.0, 0.15)
 
 
 func _instance_glb(path: String, root_name: String) -> Node3D:
@@ -374,43 +422,120 @@ func _instance_glb(path: String, root_name: String) -> Node3D:
 	return inst as Node3D
 
 
+func _setup_painted_study(root: Node3D) -> void:
+	if root == null:
+		return
+	_p_cat_head = _find(root, "CatHead") as Node3D
+	if _p_cat_head != null:
+		_p_cat_head_base = _p_cat_head.rotation
+	_p_quill_pivot = _find(root, "QuillPivot") as Node3D
+	if _p_quill_pivot != null:
+		_p_quill_base_pos = _p_quill_pivot.position
+		_p_quill_base_rot = _p_quill_pivot.rotation
+	study_lamp = OmniLight3D.new()
+	study_lamp.light_color = Color("#ffb45a")
+	study_lamp.light_energy = 1.8
+	study_lamp.omni_range = 6.0
+	study_lamp.omni_attenuation = 1.4
+	study_lamp.position = Vector3(-2.65, 2.05, -0.45)
+	study_lamp.shadow_enabled = true
+	study_lamp.shadow_blur = 1.6
+	root.add_child(study_lamp)
+
+
+func _setup_painted_town(root: Node3D) -> void:
+	if root == null:
+		return
+	var spots := [
+		Vector3(0.865, 2.30, -4.069), Vector3(-3.77, 2.30, -1.758), Vector3(-1.286, 2.30, 3.956),
+		Vector3(1.286, 2.30, 3.956), Vector3(3.909, 2.30, 1.423), Vector3(3.909, 2.30, -1.423),
+		Vector3(4.55, 1.85, 5.45), Vector3(0.0, 3.25, 0.45),
+	]
+	var energies := [0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.90, 1.15]
+	_town_lights.clear()
+	for i in range(spots.size()):
+		var ol := OmniLight3D.new()
+		ol.name = "TownWarmLight_%d" % i
+		ol.light_color = Color("#ffb45a") if i < 7 else Color("#ffcf8f")
+		ol.light_energy = float(energies[i])
+		ol.omni_range = 5.2 if i < 6 else 6.0
+		ol.omni_attenuation = 1.5
+		ol.position = spots[i]
+		ol.shadow_enabled = false
+		ol.set_meta("base_energy", float(energies[i]))
+		root.add_child(ol)
+		_town_lights.append(ol)
+
+
+func _setup_painted_archive(root: Node3D) -> void:
+	if root == null:
+		return
+	archive_glow = OmniLight3D.new()
+	archive_glow.light_color = Color("#ffb45a")
+	archive_glow.light_energy = 2.1
+	archive_glow.omni_range = 9.5
+	archive_glow.omni_attenuation = 1.5
+	archive_glow.position = Vector3(0.0, 3.6, 3.0)
+	archive_glow.shadow_enabled = false
+	root.add_child(archive_glow)
+
+
 func _load_models() -> void:
-	study_root = _instance_glb("res://assets/models/study_island.glb", "StudyScene")
-	portal_root = _instance_glb("res://assets/models/portal_islands.glb", "CampaignScene")
-	archive_root = _instance_glb("res://assets/models/archive_orbit.glb", "ArchiveScene")
+	study_root = _instance_glb("res://assets/models/study_island_painted.glb", "StudyScene")
+	town_root = _instance_glb("res://assets/models/five_gates_town.glb", "TownScene")
+	archive_root = _instance_glb("res://assets/models/archive_hall.glb", "ArchiveScene")
 	_load_ok["study"] = study_root != null
-	_load_ok["campaign"] = portal_root != null
+	_load_ok["town"] = town_root != null
 	_load_ok["archive"] = archive_root != null
+	_setup_painted_study(study_root)
+	_setup_painted_town(town_root)
+	_setup_painted_archive(archive_root)
+	_refresh_anim_refs()
 
-	if study_root != null:
-		_cat_head = _find(study_root, "CatHead") as Node3D
-		if _cat_head != null:
-			_cat_head_base = _cat_head.rotation
-		_quill_pivot = _find(study_root, "QuillPivot") as Node3D
-		if _quill_pivot != null:
-			_quill_base_pos = _quill_pivot.position
-			_quill_base_rot = _quill_pivot.rotation
-		study_lamp = OmniLight3D.new()
-		study_lamp.light_color = Color("#ff9f5e")
-		study_lamp.light_energy = 1.8
-		study_lamp.omni_range = 5.2
-		study_lamp.omni_attenuation = 1.4
-		study_lamp.position = Vector3(-2.39, 2.34, -0.34)
-		study_lamp.shadow_enabled = true
-		study_lamp.shadow_blur = 1.6
-		study_root.add_child(study_lamp)
 
-	if portal_root != null:
+## Lazy-load the v3.1 classic GLBs for fallback (`set_backdrop("classic")`); files stay untouched on disk.
+func _ensure_classic_loaded() -> void:
+	if _classic_loaded:
+		return
+	_classic_loaded = true
+	_classic_study_root = _instance_glb("res://assets/models/study_island.glb", "ClassicStudyScene")
+	_classic_portal_root = _instance_glb("res://assets/models/portal_islands.glb", "CampaignScene")
+	_classic_archive_root = _instance_glb("res://assets/models/archive_orbit.glb", "ClassicArchiveScene")
+	portal_root = _classic_portal_root
+	_load_ok["campaign"] = _classic_portal_root != null
+	_load_ok["classic_study"] = _classic_study_root != null
+	_load_ok["classic_campaign"] = _classic_portal_root != null
+	_load_ok["classic_archive"] = _classic_archive_root != null
+
+	if _classic_study_root != null:
+		_c_cat_head = _find(_classic_study_root, "CatHead") as Node3D
+		if _c_cat_head != null:
+			_c_cat_head_base = _c_cat_head.rotation
+		_c_quill_pivot = _find(_classic_study_root, "QuillPivot") as Node3D
+		if _c_quill_pivot != null:
+			_c_quill_base_pos = _c_quill_pivot.position
+			_c_quill_base_rot = _c_quill_pivot.rotation
+		_classic_study_lamp = OmniLight3D.new()
+		_classic_study_lamp.light_color = Color("#ff9f5e")
+		_classic_study_lamp.light_energy = 1.8
+		_classic_study_lamp.omni_range = 5.2
+		_classic_study_lamp.omni_attenuation = 1.4
+		_classic_study_lamp.position = Vector3(-2.39, 2.34, -0.34)
+		_classic_study_lamp.shadow_enabled = true
+		_classic_study_lamp.shadow_blur = 1.6
+		_classic_study_root.add_child(_classic_study_lamp)
+
+	if _classic_portal_root != null:
 		for i in range(1, 6):
-			var ring := _find(portal_root, "PortalRing_%d" % i) as Node3D
+			var ring := _find(_classic_portal_root, "PortalRing_%d" % i) as Node3D
 			if ring != null:
 				_portal_rings.append(ring)
 				_portal_base_scale.append(ring.scale)
-			var top_gem := _find(portal_root, "PortalTopGem_%d" % i) as Node3D
+			var top_gem := _find(_classic_portal_root, "PortalTopGem_%d" % i) as Node3D
 			if top_gem != null:
 				_portal_gems.append(top_gem)
 				_portal_gem_base.append(top_gem.position)
-		_compass_ring = _find(portal_root, "CompassRing") as Node3D
+		_compass_ring = _find(_classic_portal_root, "CompassRing") as Node3D
 		var pcols := [Color("#ff8a3d"), Color("#6a9bff"), Color("#4fe6b2"), Color("#ffd05a"), Color("#ff6a6f")]
 		var ppos := [Vector3(-6.4, 2.7, -1.9), Vector3(-3.2, 2.9, 0.9), Vector3(0.0, 2.7, -1.6), Vector3(3.2, 2.9, 0.95), Vector3(6.4, 2.6, -1.45)]
 		for i in range(5):
@@ -421,27 +546,59 @@ func _load_models() -> void:
 			ol.omni_attenuation = 1.8
 			ol.position = ppos[i]
 			ol.shadow_enabled = false
-			portal_root.add_child(ol)
+			_classic_portal_root.add_child(ol)
 			portal_lights.append(ol)
 
-	if archive_root != null:
-		_book_orbit = _find(archive_root, "BookOrbit") as Node3D
-		_orbit_a = _find(archive_root, "OrbitRing_A") as Node3D
-		_orbit_b = _find(archive_root, "OrbitRing_B") as Node3D
-		_crystal_root = _find(archive_root, "ArchiveCrystalRoot") as Node3D
+	if _classic_archive_root != null:
+		_book_orbit = _find(_classic_archive_root, "BookOrbit") as Node3D
+		_orbit_a = _find(_classic_archive_root, "OrbitRing_A") as Node3D
+		_orbit_b = _find(_classic_archive_root, "OrbitRing_B") as Node3D
+		_crystal_root = _find(_classic_archive_root, "ArchiveCrystalRoot") as Node3D
 		if _crystal_root != null:
 			_crystal_base_y = _crystal_root.position.y
-		_archive_quill = _find(archive_root, "ArchiveQuillRoot") as Node3D
+		_archive_quill = _find(_classic_archive_root, "ArchiveQuillRoot") as Node3D
 		if _archive_quill != null:
 			_archive_quill_base_y = _archive_quill.position.y
-		archive_glow = OmniLight3D.new()
-		archive_glow.light_color = Color("#4fd8ff")
-		archive_glow.light_energy = 1.2
-		archive_glow.omni_range = 8.0
-		archive_glow.omni_attenuation = 1.6
-		archive_glow.position = Vector3(0.0, 2.6, 0.0)
-		archive_glow.shadow_enabled = false
-		archive_root.add_child(archive_glow)
+		_classic_archive_glow = OmniLight3D.new()
+		_classic_archive_glow.light_color = Color("#4fd8ff")
+		_classic_archive_glow.light_energy = 1.2
+		_classic_archive_glow.omni_range = 8.0
+		_classic_archive_glow.omni_attenuation = 1.6
+		_classic_archive_glow.position = Vector3(0.0, 2.6, 0.0)
+		_classic_archive_glow.shadow_enabled = false
+		_classic_archive_root.add_child(_classic_archive_glow)
+	_refresh_anim_refs()
+
+
+func _refresh_anim_refs() -> void:
+	if backdrop == "classic":
+		_cat_head = _c_cat_head
+		_cat_head_base = _c_cat_head_base
+		_quill_pivot = _c_quill_pivot
+		_quill_base_pos = _c_quill_base_pos
+		_quill_base_rot = _c_quill_base_rot
+	else:
+		_cat_head = _p_cat_head
+		_cat_head_base = _p_cat_head_base
+		_quill_pivot = _p_quill_pivot
+		_quill_base_pos = _p_quill_base_pos
+		_quill_base_rot = _p_quill_base_rot
+
+
+## Switch 3D art set: "painted" (v4.0 default) or "classic" (v3.1 fallback, lazily loaded).
+func set_backdrop(kind: String) -> void:
+	var k: String = "classic" if kind == "classic" else "painted"
+	if k == backdrop and (k != "classic" or _classic_loaded):
+		return
+	backdrop = k
+	if backdrop == "classic":
+		_ensure_classic_loaded()
+	_refresh_anim_refs()
+	_apply_mode(mode, variant, true)
+
+
+func get_backdrop() -> String:
+	return backdrop
 
 
 func get_camera() -> Camera3D:
@@ -526,120 +683,315 @@ func get_painterly_params() -> Dictionary:
 		return {}
 	return painterly.get_params()
 
+
 func _sync_particles() -> void:
+	var painted: bool = backdrop != "classic"
+	var on_study: bool = mode == "study" and _q_particles and painted
+	var on_campaign: bool = (not painted) and (mode == "campaign" or mode == "crpg" or mode == "town") and _q_particles
+	var on_archive: bool = mode == "archive" and _q_particles and (not painted)
+	var on_town: bool = painted and (mode == "town" or mode == "campaign" or mode == "crpg") and _q_particles
+	var on_archive_warm: bool = mode == "archive" and _q_particles and painted
 	if particles_study != null:
-		var on: bool = mode == "study" and _q_particles
-		particles_study.emitting = on
-		particles_study.visible = on
+		particles_study.emitting = on_study
+		particles_study.visible = on_study
 	if particles_campaign != null:
-		var on2: bool = (mode == "campaign" or mode == "crpg") and _q_particles
-		particles_campaign.emitting = on2
-		particles_campaign.visible = on2
+		particles_campaign.emitting = on_campaign
+		particles_campaign.visible = on_campaign
 	if particles_archive != null:
-		var on3: bool = mode == "archive" and _q_particles
-		particles_archive.emitting = on3
-		particles_archive.visible = on3
+		particles_archive.emitting = on_archive
+		particles_archive.visible = on_archive
+	if particles_town != null:
+		particles_town.emitting = on_town
+		particles_town.visible = on_town
+	if particles_archive_warm != null:
+		particles_archive_warm.emitting = on_archive_warm
+		particles_archive_warm.visible = on_archive_warm
+
 
 func set_mode(new_mode: String, new_variant: String = "") -> void:
 	_apply_mode(new_mode, new_variant, false)
 
 
+func _apply_sky_theme(painted: bool) -> void:
+	if _sky_mat == null:
+		return
+	var pal: Dictionary = SKY_PAINTED if painted else SKY_CLASSIC
+	for k in pal.keys():
+		_sky_mat.set_shader_parameter(k, pal[k])
+
+
+func _set_lights_style(style: String) -> void:
+	match style:
+		"study":
+			key_light.light_color = Color("#f2e0c4")
+			key_light.light_energy = 1.42
+			key_light.rotation_degrees = Vector3(-42, -32, 0)
+			fill_light.light_color = Color("#e0a56a")
+			fill_light.light_energy = 0.62
+			fill_light.rotation_degrees = Vector3(-18, 138, 0)
+			rim_light.light_color = Color("#6f8f9a")
+			rim_light.light_energy = 0.75
+			rim_light.rotation_degrees = Vector3(-22, 190, 0)
+		"town":
+			key_light.light_color = Color("#dbe8dd")
+			key_light.light_energy = 1.22
+			key_light.rotation_degrees = Vector3(-50, -34, 0)
+			fill_light.light_color = Color("#ffb672")
+			fill_light.light_energy = 0.40
+			fill_light.rotation_degrees = Vector3(-20, 142, 0)
+			rim_light.light_color = Color("#6f8f9a")
+			rim_light.light_energy = 0.62
+			rim_light.rotation_degrees = Vector3(-24, 196, 0)
+		"archive":
+			key_light.light_color = Color("#dcebe2")
+			key_light.light_energy = 1.25
+			key_light.rotation_degrees = Vector3(-44, -32, 0)
+			fill_light.light_color = Color("#ffb672")
+			fill_light.light_energy = 0.38
+			fill_light.rotation_degrees = Vector3(-18, 138, 0)
+			rim_light.light_color = Color("#6f8f9a")
+			rim_light.light_energy = 0.62
+			rim_light.rotation_degrees = Vector3(-22, 190, 0)
+		"classic_study":
+			key_light.light_color = Color("#ffe2c6")
+			key_light.light_energy = 1.42
+			key_light.rotation_degrees = Vector3(-42, -32, 0)
+			fill_light.light_color = Color("#7ba6ff")
+			fill_light.light_energy = 0.48
+			fill_light.rotation_degrees = Vector3(-18, 138, 0)
+			rim_light.light_color = Color("#5cd9ff")
+			rim_light.light_energy = 0.52
+			rim_light.rotation_degrees = Vector3(-22, 190, 0)
+		"classic_crpg":
+			key_light.light_color = Color("#ffe2c6")
+			key_light.light_energy = 1.38
+			key_light.rotation_degrees = Vector3(-42, -32, 0)
+			fill_light.light_color = Color("#7ba6ff")
+			fill_light.light_energy = 0.66
+			fill_light.rotation_degrees = Vector3(-18, 138, 0)
+			rim_light.light_color = Color("#5cd9ff")
+			rim_light.light_energy = 0.58
+			rim_light.rotation_degrees = Vector3(-22, 190, 0)
+		"classic_campaign":
+			key_light.light_color = Color("#ffe2c6")
+			key_light.light_energy = 1.2
+			key_light.rotation_degrees = Vector3(-42, -32, 0)
+			fill_light.light_color = Color("#7ba6ff")
+			fill_light.light_energy = 0.6
+			fill_light.rotation_degrees = Vector3(-18, 138, 0)
+			rim_light.light_color = Color("#5cd9ff")
+			rim_light.light_energy = 0.6
+			rim_light.rotation_degrees = Vector3(-22, 190, 0)
+		"classic_archive":
+			key_light.light_color = Color("#ffe2c6")
+			key_light.light_energy = 1.15
+			key_light.rotation_degrees = Vector3(-42, -32, 0)
+			fill_light.light_color = Color("#7ba6ff")
+			fill_light.light_energy = 0.55
+			fill_light.rotation_degrees = Vector3(-18, 138, 0)
+			rim_light.light_color = Color("#5cd9ff")
+			rim_light.light_energy = 0.62
+			rim_light.rotation_degrees = Vector3(-22, 190, 0)
+
+
 func _apply_mode(new_mode: String, new_variant: String, instant: bool) -> void:
 	mode = new_mode
 	variant = new_variant
+	var painted: bool = backdrop != "classic"
+	# legacy "crpg" maps onto the painted town in adventure framing
+	if mode == "crpg" and painted:
+		mode = "town"
+		if variant == "":
+			variant = "adventure"
 	var show_study: bool = mode == "study"
-	var show_campaign: bool = mode == "campaign"
-	var show_crpg: bool = mode == "crpg"
-	var show_portal: bool = show_campaign or show_crpg
+	var show_town: bool = painted and (mode == "town" or mode == "campaign" or mode == "crpg")
+	var show_portal: bool = (not painted) and (mode == "town" or mode == "campaign" or mode == "crpg")
 	var show_archive: bool = mode == "archive"
+
 	if study_root != null:
-		study_root.visible = show_study
-	if portal_root != null:
-		portal_root.visible = show_portal
+		study_root.visible = painted and show_study
+	if _classic_study_root != null:
+		_classic_study_root.visible = (not painted) and show_study
+	if town_root != null:
+		town_root.visible = show_town
+	if _classic_portal_root != null:
+		_classic_portal_root.visible = show_portal
 	if archive_root != null:
-		archive_root.visible = show_archive
-	if particles_study != null:
-		particles_study.emitting = show_study and _q_particles
-		particles_study.visible = show_study and _q_particles
-	if particles_campaign != null:
-		particles_campaign.emitting = show_portal and _q_particles
-		particles_campaign.visible = show_portal and _q_particles
-	if particles_archive != null:
-		particles_archive.emitting = show_archive and _q_particles
-		particles_archive.visible = show_archive and _q_particles
+		archive_root.visible = painted and show_archive
+	if _classic_archive_root != null:
+		_classic_archive_root.visible = (not painted) and show_archive
 	if starfield != null:
-		starfield.visible = not show_campaign
+		if painted:
+			starfield.visible = not show_town
+		else:
+			starfield.visible = mode != "campaign"
+	_apply_sky_theme(painted)
 
 	var env := world_env.environment
 	if show_study:
 		_cam_fov = 34.0
 		_cam_parallax = 1.0
-		_study_scale = 0.94
-		if variant == "launch":
-			_study_base_pos = Vector3(2.22, -0.10, 0.0)
-			_cam_base_pos = Vector3(0.25, 3.22, 10.9)
-			_cam_base_look = Vector3(0.18, 1.58, 0.0)
-			_study_scale = 0.93
-		elif variant == "studio":
-			_study_base_pos = Vector3(1.55, -0.32, 0.0)
-			_cam_base_pos = Vector3(0.25, 3.30, 11.2)
-			_cam_base_look = Vector3(0.15, 1.52, 0.0)
-			_study_scale = 0.95
+		if painted:
+			_set_lights_style("study")
+			_study_base_pos = Vector3(2.45, -0.35, 0.10)
+			_study_scale = 0.78
+			_cam_base_pos = Vector3(0.25, 3.15, 11.0)
+			_cam_base_look = Vector3(0.55, 1.25, 0.0)
+			if variant == "studio":
+				_study_base_pos = Vector3(2.35, -0.42, 0.10)
+				_study_scale = 0.80
+				_cam_base_pos = Vector3(0.25, 3.25, 11.2)
+				_cam_base_look = Vector3(0.45, 1.28, 0.0)
+				_cam_parallax = 0.9
+			elif variant != "launch":
+				_study_base_pos = Vector3(2.25, -0.45, 0.10)
+				_study_scale = 0.80
+				_cam_base_pos = Vector3(0.25, 3.22, 11.0)
+				_cam_base_look = Vector3(0.40, 1.30, 0.0)
+			if study_root != null:
+				study_root.position = _study_base_pos
+				study_root.scale = Vector3(_study_scale, _study_scale, _study_scale)
+				study_root.rotation = Vector3.ZERO
+			env.ambient_light_color = Color("#5e7a6c")
+			env.ambient_light_energy = 0.58
+			env.fog_light_color = Color("#123029")
+			env.fog_light_energy = 0.55
+			env.fog_density = 0.0034
+			env.glow_intensity = 0.50
+			env.tonemap_exposure = 1.06
+			env.adjustment_brightness = 1.02
+			env.adjustment_contrast = 1.05
+			env.adjustment_saturation = 1.05
 		else:
-			_study_base_pos = Vector3(2.05, -0.20, 0.0)
-			_cam_base_pos = Vector3(0.25, 3.22, 11.0)
-			_cam_base_look = Vector3(0.18, 1.56, 0.0)
-			_study_scale = 0.93
-		if study_root != null:
-			study_root.position = _study_base_pos
-			study_root.scale = Vector3(_study_scale, _study_scale, _study_scale)
-		key_light.light_energy = 1.42
-		fill_light.light_energy = 0.48
-		rim_light.light_energy = 0.52
-		env.ambient_light_energy = 0.40
-		env.fog_density = 0.0032
-		env.glow_intensity = 0.48
-	elif show_crpg:
-		# CRPG: isometric 3/4 view over the giant compass plaza; dais top sits at y≈0.02.
-		_cam_fov = 35.0
-		_cam_parallax = 0.10
-		_cam_base_pos = Vector3(0.0, 14.2, 14.4)
-		_cam_base_look = Vector3(0.0, 0.35, -0.85)
-		if portal_root != null:
-			portal_root.position = Vector3(0.0, 0.36, 0.0)
-		key_light.light_energy = 1.38
-		fill_light.light_energy = 0.66
-		rim_light.light_energy = 0.58
-		env.ambient_light_energy = 0.50
-		env.fog_density = 0.0032
-		env.glow_intensity = 0.58
-	elif show_campaign:
-		_cam_fov = 37.0
-		_cam_parallax = 0.45
-		_cam_base_pos = Vector3(0.0, 13.0, 16.3)
-		_cam_base_look = Vector3(0.0, 0.95, -0.45)
-		if portal_root != null:
-			portal_root.position = Vector3(0.0, -0.35, 0.0)
-		key_light.light_energy = 1.2
-		fill_light.light_energy = 0.6
-		rim_light.light_energy = 0.6
-		env.ambient_light_energy = 0.48
-		env.fog_density = 0.0038
-		env.glow_intensity = 0.55
+			_set_lights_style("classic_study")
+			_study_scale = 0.94
+			if variant == "launch":
+				_study_base_pos = Vector3(2.22, -0.10, 0.0)
+				_cam_base_pos = Vector3(0.25, 3.22, 10.9)
+				_cam_base_look = Vector3(0.18, 1.58, 0.0)
+				_study_scale = 0.93
+			elif variant == "studio":
+				_study_base_pos = Vector3(1.55, -0.32, 0.0)
+				_cam_base_pos = Vector3(0.25, 3.30, 11.2)
+				_cam_base_look = Vector3(0.15, 1.52, 0.0)
+				_study_scale = 0.95
+			else:
+				_study_base_pos = Vector3(2.05, -0.20, 0.0)
+				_cam_base_pos = Vector3(0.25, 3.22, 11.0)
+				_cam_base_look = Vector3(0.18, 1.56, 0.0)
+				_study_scale = 0.93
+			if _classic_study_root != null:
+				_classic_study_root.position = _study_base_pos
+				_classic_study_root.scale = Vector3(_study_scale, _study_scale, _study_scale)
+				_classic_study_root.rotation = Vector3.ZERO
+			env.ambient_light_color = Color("#8296e8")
+			env.ambient_light_energy = 0.40
+			env.fog_light_color = Color("#0b1226")
+			env.fog_light_energy = 0.50
+			env.fog_density = 0.0032
+			env.glow_intensity = 0.48
+			env.tonemap_exposure = 1.02
+			env.adjustment_brightness = 1.0
+			env.adjustment_contrast = 1.06
+			env.adjustment_saturation = 1.08
+	elif show_town:
+		# Painted five-gates town: isometric camera over the harbour plaza (adventure uses r≈8.3m island).
+		_set_lights_style("town")
+		if town_root != null:
+			town_root.position = Vector3(0.0, 0.0, 0.0)
+			town_root.scale = Vector3.ONE
+			town_root.rotation = Vector3.ZERO
+		if mode == "campaign":
+			_cam_fov = 36.0
+			_cam_parallax = 0.42
+			_cam_base_pos = Vector3(0.0, 21.6, 21.8)
+			_cam_base_look = Vector3(0.0, 1.10, -0.90)
+		else:
+			_cam_fov = 36.0
+			_cam_parallax = 0.12
+			_cam_base_pos = Vector3(0.0, 20.2, 20.4)
+			_cam_base_look = Vector3(0.0, 1.15, -1.10)
+		env.ambient_light_color = Color("#4a685c")
+		env.ambient_light_energy = 0.64
+		env.fog_light_color = Color("#163028")
+		env.fog_light_energy = 0.60
+		env.fog_density = 0.0050
+		env.glow_intensity = 0.62
+		env.tonemap_exposure = 1.06
+		env.adjustment_brightness = 1.03
+		env.adjustment_contrast = 1.05
+		env.adjustment_saturation = 1.06
+	elif show_portal:
+		# Classic v3.1 portal islands fallback.
+		env.ambient_light_color = Color("#8296e8")
+		env.fog_light_color = Color("#0b1226")
+		env.tonemap_exposure = 1.02
+		env.adjustment_brightness = 1.0
+		env.adjustment_contrast = 1.06
+		env.adjustment_saturation = 1.08
+		if mode == "crpg":
+			_set_lights_style("classic_crpg")
+			_cam_fov = 35.0
+			_cam_parallax = 0.10
+			_cam_base_pos = Vector3(0.0, 14.2, 14.4)
+			_cam_base_look = Vector3(0.0, 0.35, -0.85)
+			if _classic_portal_root != null:
+				_classic_portal_root.position = Vector3(0.0, 0.36, 0.0)
+			env.ambient_light_energy = 0.50
+			env.fog_density = 0.0032
+			env.glow_intensity = 0.58
+		else:
+			_set_lights_style("classic_campaign")
+			_cam_fov = 37.0
+			_cam_parallax = 0.45
+			_cam_base_pos = Vector3(0.0, 13.0, 16.3)
+			_cam_base_look = Vector3(0.0, 0.95, -0.45)
+			if _classic_portal_root != null:
+				_classic_portal_root.position = Vector3(0.0, -0.35, 0.0)
+			env.ambient_light_energy = 0.48
+			env.fog_density = 0.0038
+			env.glow_intensity = 0.55
 	elif show_archive:
-		_cam_fov = 34.0
-		_cam_parallax = 0.7
-		_cam_base_pos = Vector3(0.2, 4.0, 11.4)
-		_cam_base_look = Vector3(0.15, 1.6, 0.0)
-		if archive_root != null:
-			archive_root.position = Vector3(3.05, -0.05, -1.3)
-			archive_root.scale = Vector3(0.55, 0.55, 0.55)
-		key_light.light_energy = 1.15
-		fill_light.light_energy = 0.55
-		rim_light.light_energy = 0.62
-		env.ambient_light_energy = 0.44
-		env.fog_density = 0.0034
-		env.glow_intensity = 0.5
+		if painted:
+			_set_lights_style("archive")
+			_cam_fov = 34.0
+			_cam_parallax = 0.7
+			_cam_base_pos = Vector3(0.25, 3.85, 11.5)
+			_cam_base_look = Vector3(0.40, 1.35, 0.0)
+			if archive_root != null:
+				archive_root.position = Vector3(3.95, -0.85, -0.50)
+				archive_root.scale = Vector3(0.30, 0.30, 0.30)
+				archive_root.rotation = Vector3(0.0, 0.10, 0.0)
+			env.ambient_light_color = Color("#456457")
+			env.ambient_light_energy = 0.58
+			env.fog_light_color = Color("#132920")
+			env.fog_light_energy = 0.55
+			env.fog_density = 0.0040
+			env.glow_intensity = 0.56
+			env.tonemap_exposure = 1.05
+			env.adjustment_brightness = 1.02
+			env.adjustment_contrast = 1.05
+			env.adjustment_saturation = 1.05
+		else:
+			_set_lights_style("classic_archive")
+			_cam_fov = 34.0
+			_cam_parallax = 0.7
+			_cam_base_pos = Vector3(0.2, 4.0, 11.4)
+			_cam_base_look = Vector3(0.15, 1.6, 0.0)
+			if _classic_archive_root != null:
+				_classic_archive_root.position = Vector3(3.05, -0.05, -1.3)
+				_classic_archive_root.scale = Vector3(0.55, 0.55, 0.55)
+				_classic_archive_root.rotation = Vector3.ZERO
+			env.ambient_light_color = Color("#8296e8")
+			env.ambient_light_energy = 0.44
+			env.fog_light_color = Color("#0b1226")
+			env.fog_light_energy = 0.50
+			env.fog_density = 0.0034
+			env.glow_intensity = 0.5
+			env.tonemap_exposure = 1.02
+			env.adjustment_brightness = 1.0
+			env.adjustment_contrast = 1.06
+			env.adjustment_saturation = 1.08
 	camera.fov = _cam_fov
 	if instant:
 		camera.position = _cam_base_pos
@@ -649,6 +1001,7 @@ func _apply_mode(new_mode: String, new_variant: String, instant: bool) -> void:
 		world_env.environment.ssao_enabled = _q_ssao
 	if key_light != null:
 		key_light.shadow_enabled = _q_shadows
+	_sync_particles()
 
 
 func _input(event: InputEvent) -> void:
@@ -668,8 +1021,10 @@ func _process(delta: float) -> void:
 		camera.look_at(look_target, Vector3.UP)
 		camera.fov = lerpf(camera.fov, _cam_fov + sin(t * 0.27) * 0.25, clampf(delta * 4.0, 0.0, 1.0))
 
-	if mode == "study" and study_root != null and study_root.visible:
-		study_root.position.y = _study_base_pos.y + sin(t * 0.75) * 0.05
+	var painted: bool = backdrop != "classic"
+	var sr: Node3D = _classic_study_root if not painted else study_root
+	if mode == "study" and sr != null and sr.visible:
+		sr.position.y = _study_base_pos.y + sin(t * 0.75) * 0.05
 		if _cat_head != null:
 			var target_y: float = _cat_head_base.y + mouse.x * 0.42 + sin(t * 0.37) * 0.045
 			var target_x: float = _cat_head_base.x - mouse.y * 0.17 + sin(t * 0.52) * 0.025
@@ -679,7 +1034,16 @@ func _process(delta: float) -> void:
 			_quill_pivot.position.y = _quill_base_pos.y + sin(t * 1.2) * 0.075
 			_quill_pivot.rotation.y = _quill_base_rot.y + sin(t * 0.55) * 0.20
 			_quill_pivot.rotation.z = _quill_base_rot.z + sin(t * 0.75 + 0.8) * 0.055
-	elif (mode == "campaign" or mode == "crpg") and portal_root != null and portal_root.visible:
+	elif painted and town_root != null and town_root.visible:
+		for i in range(_town_lights.size()):
+			var tl: OmniLight3D = _town_lights[i]
+			var be: float = float(tl.get_meta("base_energy", 1.0))
+			tl.light_energy = be * (1.0 + sin(t * 2.2 + i * 1.7) * 0.10 + sin(t * 3.9 + i * 0.6) * 0.05)
+		if mode == "campaign":
+			town_root.rotation.y = sin(t * 0.11) * 0.03
+		else:
+			town_root.rotation.y = 0.0
+	elif (not painted) and portal_root != null and portal_root.visible:
 		for i in range(_portal_rings.size()):
 			var ring: Node3D = _portal_rings[i]
 			var base_s: Vector3 = _portal_base_scale[i]
@@ -694,32 +1058,38 @@ func _process(delta: float) -> void:
 		for i in range(portal_lights.size()):
 			var ol: OmniLight3D = portal_lights[i]
 			ol.light_energy = 1.05 + sin(t * 1.6 + i * 1.3) * 0.22
-	elif mode == "archive" and archive_root != null and archive_root.visible:
-		archive_root.rotation.y = sin(t * 0.11) * 0.07
-		if _book_orbit != null:
-			_book_orbit.rotation.y = -t * 0.16
-			_book_orbit.position.y = 2.28 + sin(t * 0.7) * 0.06
-		if _orbit_a != null:
-			_orbit_a.rotation.y = t * 0.11
-		if _orbit_b != null:
-			_orbit_b.rotation.y = -t * 0.09
-		if _crystal_root != null:
-			_crystal_root.rotation.y = t * 0.42
-			_crystal_root.position.y = _crystal_base_y + sin(t * 1.15) * 0.09
-		if _archive_quill != null:
-			_archive_quill.position.y = _archive_quill_base_y + sin(t * 0.9 + 1.0) * 0.11
+	elif mode == "archive":
+		if painted and archive_root != null and archive_root.visible:
+			archive_root.rotation.y = 0.10 + sin(t * 0.11) * 0.045
+			if archive_glow != null:
+				archive_glow.light_energy = 2.1 + sin(t * 1.6) * 0.22
+		elif (not painted) and _classic_archive_root != null and _classic_archive_root.visible:
+			_classic_archive_root.rotation.y = sin(t * 0.11) * 0.07
+			if _book_orbit != null:
+				_book_orbit.rotation.y = -t * 0.16
+				_book_orbit.position.y = 2.28 + sin(t * 0.7) * 0.06
+			if _orbit_a != null:
+				_orbit_a.rotation.y = t * 0.11
+			if _orbit_b != null:
+				_orbit_b.rotation.y = -t * 0.09
+			if _crystal_root != null:
+				_crystal_root.rotation.y = t * 0.42
+				_crystal_root.position.y = _crystal_base_y + sin(t * 1.15) * 0.09
+			if _archive_quill != null:
+				_archive_quill.position.y = _archive_quill_base_y + sin(t * 0.9 + 1.0) * 0.11
 
 
 func get_debug_info() -> Dictionary:
 	var meshes: int = 0
 	var lights: int = 0
 	var root: Node3D = null
+	var painted: bool = backdrop != "classic"
 	if mode == "study":
-		root = study_root
-	elif mode == "campaign" or mode == "crpg":
-		root = portal_root
+		root = study_root if painted else _classic_study_root
+	elif mode == "archive":
+		root = archive_root if painted else _classic_archive_root
 	else:
-		root = archive_root
+		root = town_root if painted else _classic_portal_root
 	if root != null:
 		var stack: Array = [root]
 		while not stack.is_empty():
@@ -731,11 +1101,13 @@ func get_debug_info() -> Dictionary:
 			for c in n.get_children():
 				stack.append(c)
 	return {
-		"mode": mode, "variant": variant, "loaded": _load_ok,
+		"mode": mode, "variant": variant, "loaded": _load_ok, "backdrop": backdrop,
 		"meshes": meshes, "lights": lights,
 		"cam": [snappedf(camera.position.x, 0.01), snappedf(camera.position.y, 0.01), snappedf(camera.position.z, 0.01)],
 		"visible_study": study_root != null and study_root.visible,
-		"visible_campaign": portal_root != null and portal_root.visible,
+		"visible_campaign": (portal_root != null and portal_root.visible) or (town_root != null and town_root.visible and mode == "campaign"),
+		"visible_town": town_root != null and town_root.visible,
+		"visible_portal": portal_root != null and portal_root.visible,
 		"visible_archive": archive_root != null and archive_root.visible,
 		"cat_head": _cat_head != null, "book_orbit": _book_orbit != null,
 		"painterly": get_painterly_params()

@@ -84,7 +84,7 @@ var crpg_dialog_extra: String = ""
 var crpg_flavor_idx: int = 0
 var settings_open: bool = false
 
-const CRPG_PORTAL_POS := [[-6.4, -1.9], [-3.2, 0.9], [0.0, -1.6], [3.2, 0.95], [6.4, -1.45]]
+const CRPG_PORTAL_POS := [[-2.65, -5.15], [3.85, -4.72], [6.02, -0.30], [-4.15, 4.05], [4.15, 4.18]]
 const CRPG_QUALITY_ORDER := ["low", "medium", "high", "ultra"]
 const CRPG_QUALITY_NAMES := {"low": "低", "medium": "中", "high": "高（默认）", "ultra": "极致"}
 
@@ -471,7 +471,7 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 		"adventure":
 			_set_active_nav("adventure")
 			if scene3d != null and scene3d.has_method("set_mode"):
-				scene3d.set_mode("crpg", "")
+				scene3d.set_mode("town", "adventure")
 			_build_adventure()
 		"home":
 			_set_active_nav("home")
@@ -481,7 +481,7 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 		"campaign":
 			_set_active_nav("campaign")
 			if scene3d != null and scene3d.has_method("set_mode"):
-				scene3d.set_mode("campaign", "")
+				scene3d.set_mode("town", "campaign")
 			_build_campaign()
 		"studio":
 			_set_active_nav("campaign")
@@ -1425,9 +1425,9 @@ func _build_home() -> void:
 	# feature cards (4 across; every whole card is clickable)
 	var feat := KQUi.hbox(10)
 	v.add_child(feat)
-	feat.add_child(_feature_card("01", "冒险 · 五门广场", "CRPG 点击移动：找 5 位学者猫接委托、对话领奖励、拾取遗失书页，再进写作台拿高分。", "进入五门广场 →", KQUi.C_ORANGE, _go_adventure_smart))
-	feat.add_child(_feature_card("02", "闯关 Campaign", "5 个社区传送门岛、20 道深度回帖题、本地 0–100 评分与 12 枚徽章。", "打开闯关页 →", KQUi.C_GOLD, func(): show_screen("campaign")))
-	feat.add_child(_feature_card("03", "档案室 Archive", "20 道游戏原帖、你的笔记本、单词卡片和徽章墙，另有 3D 档案星环。", "打开档案室 →", Color("#b07cff"), func(): show_screen("archive")))
+	feat.add_child(_feature_card("01", "冒险 · 油画五门镇", "CRPG 点击移动：逛五门地标找 5 位学者猫接委托、对话领奖励、拾取遗失书页，再进写作台拿高分。", "进入五门广场 →", KQUi.C_ORANGE, _go_adventure_smart))
+	feat.add_child(_feature_card("02", "闯关 Campaign", "五门地标、20 道深度回帖题、本地 0–100 评分与 12 枚徽章。", "打开闯关页 →", KQUi.C_GOLD, func(): show_screen("campaign")))
+	feat.add_child(_feature_card("03", "档案室 Archive", "20 道游戏原帖、你的笔记本、单词卡片和徽章墙，另有 3D 潮汐档案馆。", "打开档案室 →", Color("#b07cff"), func(): show_screen("archive")))
 	feat.add_child(_feature_card("04", "真实原帖库", "20,274 条 MADOC 真实原帖（174 条 Reddit + 20,100 条 Bluesky），纯阅读不计分。", "去逛原帖 →", KQUi.C_BLUE, func(): show_screen("real")))
 
 	# recent notebook strip
@@ -2102,6 +2102,8 @@ func _build_adventure() -> void:
 	crpg_minimap.offset_top = 398.0
 	crpg_minimap.offset_bottom = 576.0
 	root.add_child(crpg_minimap)
+	if crpg_world != null:
+		crpg_minimap.walk_radius = maxf(crpg_world.walk_radius, 1.0)
 	crpg_minimap.map_clicked.connect(_on_crpg_minimap_click)
 	crpg_minimap.npc_clicked.connect(_on_crpg_minimap_npc)
 	var mm_cap := _crpg_shadow(KQUi.label("左键小地图：点地移动 · 点菱形找守望者", 10.5, Color(0.88, 0.82, 0.70, 0.86), false))
@@ -3080,8 +3082,8 @@ func _build_campaign() -> void:
 	map_area.add_child(map_tag)
 	var mtv := KQUi.vbox(1)
 	map_tag.add_child(mtv)
-	mtv.add_child(KQUi.label("◆ 3D 传送门群岛 · COMPASS RING", 12.5, KQUi.C_ORANGE_LIGHT, false, true))
-	mtv.add_child(KQUi.label("5 座社区岛由小路相连；移动鼠标可轻微旋转沙盘。", 11.5, KQUi.C_MUTED, true))
+	mtv.add_child(KQUi.label("◆ 油画五门镇 · THE PAINTED FIVE GATES", 12.5, KQUi.C_ORANGE_LIGHT, false, true))
+	mtv.add_child(KQUi.label("五门地标环抱罗盘广场与潮汐港湾；移动鼠标可轻微转动沙盘。", 11.5, KQUi.C_MUTED, true))
 
 	var legend := KQUi.panel(Color(0.028, 0.043, 0.075, 0.80), 13, 13.0, 8.0, Color(1, 0.82, 0.52, 0.22), 1)
 	legend.anchor_left = 1.0
@@ -4069,11 +4071,11 @@ func _build_archive() -> void:
 	var ch := KQUi.hbox(9)
 	ch.add_child(_avatar_tex("npc_teacher", 38))
 	var cn := KQUi.vbox(0)
-	cn.add_child(KQUi.label("◆ 3D 档案星环 · ARCHIVE ORBIT", 13.5, Color("#ffe1c2"), false, true))
+	cn.add_child(KQUi.label("◆ 3D 潮汐档案馆 · TIDAL ARCHIVE HALL", 13.5, Color("#ffe1c2"), false, true))
 	cn.add_child(KQUi.label("Godot 4 Forward+ · 2K PBR · Blender 高模 GLB", 11, KQUi.C_DIM, false))
 	ch.add_child(cn)
 	cv.add_child(ch)
-	cv.add_child(KQUi.label("十一本彩书绕着水晶与金环缓慢公转，十一张羊皮浮页漂浮在浮岛四周。移动鼠标可轻微转动视角。", 12, KQUi.C_MUTED, true))
+	cv.add_child(KQUi.label("绿铜穹顶、玫瑰窗、巨型书架与卡片目录柜悬浮在墨绿海雾中，潮池纸船随波轻晃。移动鼠标可轻微转动视角。", 12, KQUi.C_MUTED, true))
 
 func _archive_tab_btn(text: String, tab: String) -> Button:
 	var active: bool = archive_tab == tab
@@ -4542,7 +4544,7 @@ func _build_real() -> void:
 	var ch := KQUi.hbox(9)
 	ch.add_child(_avatar_tex("npc_memeuser", 38))
 	var cn := KQUi.vbox(0)
-	cn.add_child(KQUi.label("◆ 3D 档案星环 · 阅读模式", 13.5, Color("#ffe1c2"), false, true))
+	cn.add_child(KQUi.label("◆ 3D 潮汐档案馆 · 阅读模式", 13.5, Color("#ffe1c2"), false, true))
 	cn.add_child(KQUi.label("任意标题都能点「阅读全文」查看正文", 11, KQUi.C_DIM, false))
 	ch.add_child(cn)
 	cv.add_child(ch)

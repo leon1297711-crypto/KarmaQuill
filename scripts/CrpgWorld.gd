@@ -10,7 +10,6 @@ signal ground_clicked(pos: Vector3)
 signal hover_changed(id: String, screen_pos: Vector2, kind: String)
 signal hover_cleared()
 
-const GROUND_Y: float = 0.035
 const CYAN: Color = Color("#66d7ff")
 const GOLD: Color = Color("#ffc857")
 const GREEN: Color = Color("#5fe0a5")
@@ -38,14 +37,19 @@ var npc_states: Dictionary = {}   # id -> locked/available/active/ready/claimed
 var pickups: Array = []           # [{id, name, note, pos: Vector3, node, vis, ring_mat, light, taken}]
 var pickups_taken: Dictionary = {}
 
-var walk_radius: float = 7.15
+var walk_radius: float = 5.30
 var speed: float = 3.55
 var interact_radius: float = 1.65
 var npc_screen_radius: float = 84.0
 var pickup_screen_radius: float = 56.0
-var spawn_pos: Vector3 = Vector3(0.0, GROUND_Y, 4.15)
+# Ground model for the painted five-gates town: raised cobble plaza + lower lanes + obstacles.
+var ground_y: float = 0.045
+var plaza_y: float = 0.130
+var plaza_radius: float = 3.42
+var _blockers: Array = []
+var spawn_pos: Vector3 = Vector3(0.0, 0.045, 4.15)
 
-var target: Vector3 = Vector3(0.0, GROUND_Y, 4.15)
+var target: Vector3 = Vector3(0.0, 0.045, 4.15)
 var has_target: bool = false
 var pending_npc: String = ""
 var pending_pickup: String = ""
@@ -215,7 +219,7 @@ func move_to_world(p: Vector2) -> void:
 	if not _built:
 		return
 	var q: Vector2 = _clamp_walk(p)
-	_set_target(Vector3(q.x, GROUND_Y, q.y), CYAN)
+	_set_target(Vector3(q.x, _ground_y(q), q.y), CYAN)
 	pending_npc = ""
 	pending_pickup = ""
 
@@ -247,14 +251,14 @@ func walk_to_npc(id: String, immediate: bool = false) -> void:
 	var stand: Vector2 = _clamp_walk(Vector2(np.x + away.x * 1.24, np.z + away.y * 1.24))
 	pending_npc = id
 	pending_pickup = ""
-	_set_target(Vector3(stand.x, GROUND_Y, stand.y), GOLD)
+	_set_target(Vector3(stand.x, _ground_y(stand), stand.y), GOLD)
 	_spawn_marker(target, GOLD)
 
 func warp_to(pos2: Vector2) -> void:
 	if player == null:
 		return
 	var q: Vector2 = _clamp_walk(pos2)
-	player.position = Vector3(q.x, GROUND_Y, q.y)
+	player.position = Vector3(q.x, _ground_y(q), q.y)
 	has_target = false
 	_hide_marker()
 
@@ -272,7 +276,8 @@ func warp_to_npc(id: String, dist: float = 1.15) -> void:
 	if not npc_by_id.has(id):
 		return
 	var np: Vector3 = npc_by_id[id]["pos"]
-	player.position = Vector3(np.x, GROUND_Y, np.z + dist)
+	var q: Vector2 = _clamp_walk(Vector2(np.x, np.z + dist))
+	player.position = Vector3(q.x, _ground_y(q), q.y)
 	player.rotation = Vector3(0.0, PI, 0.0)
 	facing_dir = Vector2(0.0, -1.0)
 	has_target = false
@@ -306,23 +311,62 @@ func are_pickups_ready() -> bool:
 	return _built
 
 # ============================================================ movement helpers
+## Ground height at a world XZ (0 = town center): raised plaza top inside plaza_radius, lane height outside.
+func ground_height_at(p: Vector2) -> float:
+	return _ground_y(p)
+
+func _ground_y(p: Vector2) -> float:
+	if plaza_radius > 0.0 and p.length() <= plaza_radius:
+		return plaza_y
+	return ground_y
+
 func _clamp_walk(p: Vector2) -> Vector2:
 	var ln: float = p.length()
 	if ln > walk_radius:
 		p = p / ln * walk_radius
-	elif ln > 0.001 and ln < 0.92:
+	# Push out of obstacles (houses, gates, lamps, monument, benches, harbour basin) with sliding.
+	for _pass in range(2):
+		for b in _blockers:
+			var bt: String = str(b.get("type", "circle"))
+			if bt == "box":
+				var dx: float = p.x - float(b.get("x", 0.0))
+				var dz: float = p.y - float(b.get("z", 0.0))
+				var hx: float = float(b.get("hx", 0.5))
+				var hz: float = float(b.get("hz", 0.5))
+				if absf(dx) < hx and absf(dz) < hz:
+					if (hx - absf(dx)) < (hz - absf(dz)):
+						p.x = float(b.get("x", 0.0)) + (hx if dx >= 0.0 else -hx)
+					else:
+						p.y = float(b.get("z", 0.0)) + (hz if dz >= 0.0 else -hz)
+			else:
+				var cx: float = float(b.get("x", 0.0))
+				var cz: float = float(b.get("z", 0.0))
+				var rr: float = float(b.get("r", 0.5)) + 0.02
+				var dv: Vector2 = p - Vector2(cx, cz)
+				var dl: float = dv.length()
+				if dl < rr:
+					if dl < 0.001:
+						dv = Vector2(1.0, 0.0)
+						dl = 1.0
+					p = Vector2(cx, cz) + dv / dl * rr
+	ln = p.length()
+	if ln > walk_radius:
+		p = p / ln * walk_radius
+	elif _blockers.is_empty() and ln > 0.001 and ln < 0.92:
 		p = p / ln * 0.92
 	return p
 
 func _set_target(pos: Vector3, _col: Color) -> void:
-	target = Vector3(pos.x, GROUND_Y, pos.z)
+	var q2 := Vector2(pos.x, pos.z)
+	target = Vector3(q2.x, _ground_y(q2), q2.y)
 	has_target = true
 	marker_life = 0.0
 
 func _spawn_marker(pos: Vector3, col: Color) -> void:
 	if marker == null:
 		return
-	marker.position = Vector3(pos.x, GROUND_Y + 0.03, pos.z)
+	var q2 := Vector2(pos.x, pos.z)
+	marker.position = Vector3(q2.x, _ground_y(q2) + 0.03, q2.y)
 	marker.visible = true
 	marker_visible = true
 	marker_life = 0.0
@@ -339,6 +383,9 @@ func _hide_marker() -> void:
 func _arrive() -> void:
 	has_target = false
 	_hide_marker()
+	if player != null:
+		var pp2 := Vector2(player.position.x, player.position.z)
+		player.position.y = _ground_y(pp2)
 	if pending_npc != "":
 		var id: String = pending_npc
 		pending_npc = ""
@@ -411,7 +458,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					var stand: Vector2 = _clamp_walk(Vector2(pkp.x + away.x * 0.80, pkp.z + away.y * 0.80))
 					pending_npc = ""
 					pending_pickup = pid
-					_set_target(Vector3(stand.x, GROUND_Y, stand.y), GOLD)
+					_set_target(Vector3(stand.x, _ground_y(stand), stand.y), GOLD)
 					_spawn_marker(target, GOLD)
 				get_viewport().set_input_as_handled()
 				return
@@ -423,7 +470,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var q: Vector2 = _clamp_walk(Vector2(g.x, g.z))
 		pending_npc = ""
 		pending_pickup = ""
-		_set_target(Vector3(q.x, GROUND_Y, q.y), CYAN)
+		_set_target(Vector3(q.x, _ground_y(q), q.y), CYAN)
 		_spawn_marker(target, CYAN)
 		ground_clicked.emit(target)
 		get_viewport().set_input_as_handled()
@@ -436,10 +483,18 @@ func _screen_to_ground(sp: Vector2):
 	var dir: Vector3 = cam.project_ray_normal(sp)
 	if absf(dir.y) < 0.0001:
 		return null
-	var t: float = (GROUND_Y - origin.y) / dir.y
-	if t <= 0.0:
-		return null
-	return origin + dir * t
+	var t: float = (ground_y - origin.y) / dir.y
+	if t > 0.0:
+		# Raised plaza top: intersect the higher plane first and accept it inside the plaza disc.
+		if plaza_radius > 0.0:
+			var tp: float = (plaza_y - origin.y) / dir.y
+			if tp > 0.0:
+				var pp: Vector3 = origin + dir * tp
+				if Vector2(pp.x, pp.z).length() <= plaza_radius + 0.14:
+					return Vector3(pp.x, plaza_y, pp.z)
+		if t > 0.0:
+			return origin + dir * t
+	return null
 
 func _pick_screen(sp: Vector2) -> Dictionary:
 	var cam: Camera3D = _get_camera()
@@ -557,7 +612,8 @@ func _process_player(delta: float) -> void:
 			var step: float = minf(dist, speed * delta)
 			var dir: Vector2 = Vector2(dx, dz) / dist
 			var np: Vector2 = _clamp_walk(Vector2(cur.x + dir.x * step, cur.z + dir.y * step))
-			player.position = Vector3(np.x, GROUND_Y, np.y)
+			var want_y: float = _ground_y(np)
+			player.position = Vector3(np.x, lerpf(cur.y, want_y, clampf(delta * 14.0, 0.0, 1.0)), np.y)
 			facing_dir = facing_dir.lerp(dir, clampf(delta * 12.0, 0.0, 1.0))
 			if facing_dir.length() > 0.001:
 				facing_dir = facing_dir.normalized()
@@ -651,17 +707,22 @@ func _build_all() -> void:
 	interact_radius = float(w.get("interact_radius", 1.65))
 	npc_screen_radius = float(w.get("npc_screen_radius", 84.0))
 	pickup_screen_radius = float(w.get("pickup_screen_radius", 56.0))
+	ground_y = float(w.get("ground_y", 0.035))
+	plaza_y = float(w.get("plaza_y", ground_y))
+	plaza_radius = float(w.get("plaza_radius", 0.0))
+	_blockers = w.get("blockers", [])
 	var sp = w.get("spawn", [0.0, 4.15])
-	spawn_pos = Vector3(float(sp[0]), GROUND_Y, float(sp[1]))
+	var sp2 := Vector2(float(sp[0]), float(sp[1]))
+	spawn_pos = Vector3(sp2.x, _ground_y(sp2), sp2.y)
 	target = spawn_pos
 	world_root = Node3D.new()
 	world_root.name = "CrpgActors"
 	add_child(world_root)
 	_light_warm = OmniLight3D.new()
-	_light_warm.light_color = Color(1.0, 0.85, 0.68)
-	_light_warm.light_energy = 0.95
-	_light_warm.omni_range = 13.0
-	_light_warm.position = Vector3(0.0, 4.2, 2.8)
+	_light_warm.light_color = Color("#ffcf9a")
+	_light_warm.light_energy = 0.55
+	_light_warm.omni_range = 12.0
+	_light_warm.position = Vector3(0.0, 5.0, 1.5)
 	world_root.add_child(_light_warm)
 	_build_marker()
 	_build_player()
@@ -952,7 +1013,8 @@ func _build_npcs() -> void:
 	for n in DataStore.crpg_npcs():
 		var p = n.get("pos", [0.0, 0.0])
 		var copy: Dictionary = n.duplicate(true)
-		copy["pos"] = Vector3(float(p[0]), GROUND_Y, float(p[1]))
+		var p2 := Vector2(float(p[0]), float(p[1]))
+		copy["pos"] = Vector3(p2.x, _ground_y(p2), p2.y)
 		npc_data.append(copy)
 		npc_by_id[str(copy["id"])] = copy
 	for i in range(npc_data.size()):
@@ -1217,7 +1279,8 @@ func _build_pickups() -> void:
 	for i in range(arr.size()):
 		var pk: Dictionary = arr[i].duplicate(true)
 		var p = pk.get("pos", [0.0, 0.0])
-		var gpos := Vector3(float(p[0]), GROUND_Y, float(p[1]))
+		var p2 := Vector2(float(p[0]), float(p[1]))
+		var gpos := Vector3(p2.x, _ground_y(p2), p2.y)
 		pk["pos"] = gpos
 		pk["phase"] = float(i) * 1.6 + 0.3
 		pk["taken"] = false
