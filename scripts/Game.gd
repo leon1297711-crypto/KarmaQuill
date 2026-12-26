@@ -41,6 +41,12 @@ var studio_commentary_box: HBoxContainer = null
 var studio_commentary_count_lbl: Label = null
 var studio_commentary_entries: Array = []
 var studio_commentary_clue_seen: Dictionary = {}
+# ---- R14 read-post thread clues + archive notebook clue notes
+var post_modal_clue_result: Dictionary = {}
+var post_modal_clue_card: Control = null
+var studio_post_clue_lbl: Label = null
+var archive_notebook_clue_rows: Dictionary = {}
+var archive_notebook_clue_headers: Dictionary = {}
 
 var archive_tab: String = "posts"
 var archive_sub_filter: String = "all"
@@ -545,6 +551,7 @@ func show_screen(name: String, arg: Dictionary = {}) -> void:
 	studio_commentary_box = null
 	studio_commentary_count_lbl = null
 	studio_commentary_entries = []
+	studio_post_clue_lbl = null
 	KQUi.clear_children(screen_host)
 	KQUi.clear_children(overlay_host)
 	header.visible = name != "launch"
@@ -1715,6 +1722,9 @@ func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.
 	return {"panel": panel, "body": body, "footer": foot, "scroll": sc, "title": tl}
 
 func _modal_close() -> void:
+	if current_screen == "studio" and bool(post_modal_clue_result.get("new", false)):
+		_refresh_studio_post_clue_hint()
+	post_modal_clue_card = null
 	KQUi.clear_children(overlay_host)
 
 # ============================================================ tutorial
@@ -3739,6 +3749,12 @@ func _build_studio(arg: Dictionary) -> void:
 	full_b.pressed.connect(func(): show_post_modal(str(post.get("id", ""))))
 	pf.add_child(full_b)
 	pv.add_child(pf)
+	# R14: read-post thread clue hint (first read unlocks the gate's thread clue)
+	var studio_thread_clue: Dictionary = _thread_clue_for_stage_idx(active_stage_idx)
+	if not studio_thread_clue.is_empty():
+		var th_found: bool = RpgSystem.has_clue(save, str(studio_thread_clue.get("id", "")))
+		studio_post_clue_lbl = KQUi.label(("✓ 读帖线索已收录 · 「%s」" % str(studio_thread_clue.get("title", ""))) if th_found else "◇ 打开原帖，可发现本门读帖线索（首次 +8 XP）", 11.0, Color("#7fe3b0") if th_found else Color("#ffcf87"), true)
+		pv.add_child(studio_post_clue_lbl)
 
 	# rubric card
 	var rub_p := KQUi.panel(Color(0.030, 0.044, 0.076, 0.94), 14, 14.0, 11.0, Color(1, 0.82, 0.52, 0.20), 1)
@@ -4553,6 +4569,8 @@ func _post_list_card(p: Dictionary) -> PanelContainer:
 
 # ---------------- archive: notebook tab
 func _archive_notebook_tab(content: VBoxContainer) -> void:
+	archive_notebook_clue_rows = {}
+	archive_notebook_clue_headers = {}
 	var stats_row := KQUi.hbox(8)
 	content.add_child(stats_row)
 	var st: Dictionary = save.get("stats", {})
@@ -4562,7 +4580,10 @@ func _archive_notebook_tab(content: VBoxContainer) -> void:
 	stats_row.add_child(_mini_stat("累计英文词数", str(int(st.get("total_words", 0))), KQUi.C_BLUE))
 	stats_row.add_child(_mini_stat("平均得分", str(avg) if subs_n > 0 else "—", KQUi.C_GOLD))
 	stats_row.add_child(_mini_stat("已答对题数", "%d / 20" % save.get("mastered_questions", []).size(), KQUi.C_GREEN))
-	content.add_child(KQUi.label("笔记本：每一关的最近草稿、最佳分数和逐条修改建议都会留在这里。", 12.5, KQUi.C_MUTED, true))
+	var total_clues_found: int = RpgSystem.clue_count(save, "", DataStore.rpg_content)
+	var total_clue_defs: int = DataStore.rpg_clues().size()
+	stats_row.add_child(_mini_stat("线索已收录", "%d / %d" % [total_clues_found, total_clue_defs], Color("#b78445")))
+	content.add_child(KQUi.label("笔记本：每一关的最近草稿、最佳分数和逐条修改建议都会留在这里；每关的线索小节记下已收录的 3 条线索（对话 / 现场 / 读帖）。", 12.5, KQUi.C_MUTED, true))
 	var camp: Array = DataStore.campaign()
 	for i in range(camp.size()):
 		var stage: Dictionary = camp[i]
@@ -4600,6 +4621,8 @@ func _archive_notebook_tab(content: VBoxContainer) -> void:
 				_enter_stage(i, _next_thread_for_stage(i), false)
 			)
 		top.add_child(go_b)
+		# R14: per-stage clue notes (n/3 + texts for found clues)
+		_archive_notebook_clue_block(v, str(stage.get("id", "")))
 		if int(rec.get("attempts", 0)) == 0:
 			v.add_child(KQUi.label("这一页还是空白。完成一次 Submit 后，这里会出现你的最近提交和修改建议。", 12, KQUi.C_DIM, true))
 		else:
@@ -4613,6 +4636,104 @@ func _archive_notebook_tab(content: VBoxContainer) -> void:
 				v.add_child(KQUi.label("上次修改建议：", 12, KQUi.C_ORANGE_LIGHT, false, true))
 				for f in fb:
 					v.add_child(KQUi.label("• " + str(f), 11.5, KQUi.C_MUTED, true))
+
+func _archive_notebook_clue_block(parent: VBoxContainer, stage_id: String) -> void:
+	var defs_raw: Array = DataStore.rpg_clues_for_stage(stage_id)
+	var defs: Array = []
+	for kk in ["npc", "spot", "thread"]:
+		for c in defs_raw:
+			if typeof(c) == TYPE_DICTIONARY and str(c.get("kind", "")) == kk:
+				defs.append(c)
+	for c in defs_raw:
+		if typeof(c) == TYPE_DICTIONARY and not defs.has(c):
+			defs.append(c)
+	var found_n: int = 0
+	for c in defs:
+		if RpgSystem.has_clue(save, str(c.get("id", ""))):
+			found_n += 1
+	var total_n: int = defs.size()
+	var complete: bool = total_n > 0 and found_n >= total_n
+	var block := PanelContainer.new()
+	block.name = "ClueNotes_%s" % stage_id
+	block.set_meta("v4_skip_subtree", true)
+	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(0.42, 0.32, 0.19, 0.075)
+	bsb.set_border_width_all(1)
+	bsb.border_width_left = 3
+	bsb.border_color = Color(0.55, 0.40, 0.22, 0.42)
+	bsb.set_corner_radius_all(5)
+	bsb.content_margin_left = 10.0
+	bsb.content_margin_right = 10.0
+	bsb.content_margin_top = 7.0
+	bsb.content_margin_bottom = 8.0
+	block.add_theme_stylebox_override("panel", bsb)
+	parent.add_child(block)
+	var v := KQUi.vbox(6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	block.add_child(v)
+	var head := KQUi.hbox(7)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(head)
+	head.add_child(KQUi.label("◆ 线索笔记", 12.5, Color("#5b3a18"), false, true))
+	head.add_child(KQUi.label("CLUE NOTES", 8.5, Color("#8a7a63"), false))
+	head.add_child(KQUi.spacer(true))
+	if complete:
+		head.add_child(_clue_kind_badge("已集齐", Color("#2c7a60"), 9))
+	var cnt_lbl := KQUi.label("线索 %d/%d" % [found_n, total_n], 12.5, Color("#2c7a60") if complete else Color("#8a5f2c"), false, true)
+	head.add_child(cnt_lbl)
+	archive_notebook_clue_headers[stage_id] = cnt_lbl
+	var cols := KQUi.hbox(7)
+	cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(cols)
+	var rows: Array = []
+	for c in defs:
+		var cid: String = str(c.get("id", ""))
+		var kind: String = str(c.get("kind", ""))
+		var found: bool = RpgSystem.has_clue(save, cid)
+		var kcol: Color = _clue_kind_color(kind)
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.name = "Clue_%s" % cid
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(0.99, 0.95, 0.86, 0.52) if found else Color(0.99, 0.95, 0.86, 0.25)
+		csb.border_color = Color(kcol.r, kcol.g, kcol.b, 0.40 if found else 0.20)
+		csb.set_border_width_all(1)
+		csb.set_corner_radius_all(4)
+		csb.content_margin_left = 8.0
+		csb.content_margin_right = 8.0
+		csb.content_margin_top = 5.0
+		csb.content_margin_bottom = 6.0
+		cell.add_theme_stylebox_override("panel", csb)
+		cols.add_child(cell)
+		var cv := KQUi.vbox(3)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(cv)
+		var ch := KQUi.hbox(5)
+		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(ch)
+		ch.add_child(_clue_kind_badge(_clue_kind_label(kind), kcol, 9))
+		ch.add_child(KQUi.spacer(true))
+		ch.add_child(KQUi.label("✓ 已收录" if found else "未发现", 10.0, Color("#2c7a60") if found else Color("#8a7a63"), false, true))
+		var t_lbl: Label = null
+		var x_lbl: Label = null
+		if found:
+			t_lbl = KQUi.label(str(c.get("title", "")), 12.5, KQUiV4.C_INK, true, true)
+			t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cv.add_child(t_lbl)
+			x_lbl = KQUi.label(str(c.get("text", "")), 10.8, Color("#4a3a28"), true)
+			x_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cv.add_child(x_lbl)
+		else:
+			t_lbl = KQUi.label("尚未发现", 12.0, Color("#7d6b55"), true, true)
+			t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cv.add_child(t_lbl)
+			x_lbl = KQUi.label(_clue_kind_hint(kind), 10.5, Color("#8a7a63"), true)
+			x_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cv.add_child(x_lbl)
+		rows.append({"id": cid, "kind": kind, "found": found, "title": str(c.get("title", "")), "text": str(c.get("text", "")), "cell": cell, "title_lbl": t_lbl, "text_lbl": x_lbl})
+	archive_notebook_clue_rows[stage_id] = rows
 
 func _mini_stat(caption: String, value: String, accent: Color) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -5127,6 +5248,151 @@ func _enter_post_studio(post_id: String) -> void:
 				_enter_stage(i, j, false)
 				return
 
+# ============================================================ R14: read-post thread clues + notebook notes
+func _thread_clue_for_stage_idx(idx: int) -> Dictionary:
+	if idx < 0 or idx >= DataStore.campaign().size():
+		return {}
+	var sid: String = str(DataStore.campaign()[idx].get("id", ""))
+	for c in DataStore.rpg_clues_for_stage(sid):
+		if typeof(c) == TYPE_DICTIONARY and str(c.get("kind", "")) == "thread":
+			return c
+	return {}
+
+func _clue_kind_label(kind: String) -> String:
+	match kind:
+		"npc":
+			return "对话"
+		"spot":
+			return "现场"
+		"thread":
+			return "读帖"
+	return kind
+
+func _clue_kind_color(kind: String) -> Color:
+	match kind:
+		"npc":
+			return Color("#9e3b2f")
+		"spot":
+			return Color("#3f6670")
+		"thread":
+			return Color("#8a5f2c")
+	return Color("#6f5c47")
+
+func _clue_kind_hint(kind: String) -> String:
+	match kind:
+		"npc":
+			return "在五门镇与学者猫对话检定"
+		"spot":
+			return "在五门镇点击调查热点"
+		"thread":
+			return "在写作台或档案室打开本门原帖"
+	return "继续调查"
+
+func _clue_kind_badge(text: String, col: Color, font_size: int = 10) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r, col.g, col.b, 0.13)
+	sb.border_color = Color(col.r, col.g, col.b, 0.48)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(7)
+	sb.content_margin_left = 7.0
+	sb.content_margin_right = 7.0
+	sb.content_margin_top = 1.0
+	sb.content_margin_bottom = 1.0
+	p.add_theme_stylebox_override("panel", sb)
+	var l := KQUi.label(text, font_size, col, false, true)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(l)
+	return p
+
+func _refresh_studio_post_clue_hint() -> void:
+	if studio_post_clue_lbl == null or not is_instance_valid(studio_post_clue_lbl):
+		return
+	var clue: Dictionary = _thread_clue_for_stage_idx(active_stage_idx)
+	if clue.is_empty():
+		return
+	if RpgSystem.has_clue(save, str(clue.get("id", ""))):
+		studio_post_clue_lbl.text = "✓ 读帖线索已收录 · 「%s」" % str(clue.get("title", ""))
+		studio_post_clue_lbl.add_theme_color_override("font_color", Color("#7fe3b0"))
+	else:
+		studio_post_clue_lbl.text = "◇ 打开原帖，可发现本门读帖线索（首次 +8 XP）"
+		studio_post_clue_lbl.add_theme_color_override("font_color", Color("#ffcf87"))
+
+## Reading a game post from studio/archive discovers that gate's thread clue once (+8 XP via RpgSystem).
+func _read_post_clue_unlock(post_id: String) -> Dictionary:
+	post_modal_clue_result = {}
+	post_modal_clue_card = null
+	if current_screen != "studio" and current_screen != "archive":
+		return {"ok": false, "new": false, "reason": "not_reading_surface", "post_id": post_id}
+	var si: int = _stage_index_for_post(post_id)
+	if si < 0:
+		return {"ok": false, "new": false, "reason": "no_stage", "post_id": post_id}
+	var clue: Dictionary = _thread_clue_for_stage_idx(si)
+	if clue.is_empty():
+		return {"ok": false, "new": false, "reason": "no_thread_clue", "post_id": post_id}
+	var ds := get_node_or_null("/root/DataStore")
+	var content: Dictionary = ds.rpg_content if ds != null else DataStore.rpg_content
+	var res: Dictionary = RpgSystem.discover_clue(save, str(clue.get("id", "")), _rpg_rules_dict(), content)
+	res["post_id"] = post_id
+	res["stage_idx"] = si
+	res["stage_id"] = str(DataStore.campaign()[si].get("id", ""))
+	res["kind"] = "thread"
+	post_modal_clue_result = res
+	if bool(res.get("new", false)):
+		write_save()
+		refresh_header()
+		_refresh_studio_post_clue_hint()
+	return res
+
+func _append_post_clue_card(body: VBoxContainer, unlock_res: Dictionary, clue: Dictionary, _accent: Color) -> void:
+	if clue.is_empty() or not bool(unlock_res.get("ok", false)):
+		return
+	var new_unlock: bool = bool(unlock_res.get("new", false))
+	var panel: KQPaperPanel = KQPaperPanel.new().setup("sheet", 15.0, 8.0)
+	panel.name = "PostClueUnlockCard"
+	panel.set_meta("v4_skip_subtree", true)
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	post_modal_clue_card = panel
+	body.add_child(panel)
+	var v := KQUi.vbox(4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(v)
+	var c_ink: Color = KQUiV4.C_INK
+	var c_soft: Color = Color("#4a3a28")
+	var c_ochre: Color = KQUiV4.C_OCHRE_DARK
+	if new_unlock:
+		var h := KQUi.hbox(8)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(h)
+		h.add_child(_clue_kind_badge("读帖线索", _clue_kind_color("thread"), 10))
+		var tl := KQUi.label("✦ 新线索 · 「%s」" % str(clue.get("title", "")), 16.0, c_ink, false, true, true)
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(tl)
+		h.add_child(KQUi.label("+%d XP · 首次收录" % int(unlock_res.get("xp_gained", 0)), 12.0, c_ochre, false, true))
+		var txt := KQUi.label(str(clue.get("text", "")), 12.5, c_soft, true)
+		txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(txt)
+		var vl: String = str(clue.get("voice_line", ""))
+		if vl != "":
+			var sk: String = str(clue.get("check", {}).get("skill", ""))
+			var vname: String = str(_crpg_voice_defs().get(sk, {}).get("name", sk))
+			var vl_lbl := KQUi.label("「%s」—— %s的低语" % [vl, vname], 12.0, c_ochre, true)
+			vl_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(vl_lbl)
+		var lv: Dictionary = unlock_res.get("levelup", {})
+		if int(lv.get("levels_gained", 0)) > 0:
+			v.add_child(KQUi.label("升级！Lv.%d · 等级奖励已发放，可在角色面板分配技能点。" % int(lv.get("new_level", 1)), 12.0, KQUiV4.C_RUST, true))
+	else:
+		var h2 := KQUi.hbox(8)
+		h2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(h2)
+		h2.add_child(_clue_kind_badge("读帖线索", _clue_kind_color("thread"), 10))
+		var tl2 := KQUi.label("✓ 已收录 · 「%s」" % str(clue.get("title", "")), 13.0, c_ink, false, true)
+		tl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h2.add_child(tl2)
+		h2.add_child(KQUi.label("不重复发放 XP", 11.0, c_soft, false))
+
 func show_post_modal(post_id: String) -> void:
 	var p: Dictionary = DataStore.get_post(post_id)
 	if p.is_empty():
@@ -5135,6 +5401,7 @@ func show_post_modal(post_id: String) -> void:
 	var accent: Color = _sub_color(str(p.get("sub", "")))
 	var m: Dictionary = _modal_begin(str(p.get("title", "")), 860.0, 690.0, "GAME THREAD · 原帖与评论")
 	var body: VBoxContainer = m.body
+	var unlock_res: Dictionary = _read_post_clue_unlock(post_id)
 	var meta_row := KQUi.hflow(6, 6)
 	meta_row.add_child(KQUi.pill(str(sub.get("name", "")), accent, Color(accent.r, accent.g, accent.b, 0.14), 10))
 	meta_row.add_child(KQUi.pill(str(p.get("flair", "Discussion")), Color("#d5dbe8"), Color(1, 1, 1, 0.05), 10))
@@ -5143,6 +5410,17 @@ func show_post_modal(post_id: String) -> void:
 	meta_row.add_child(KQUi.pill("u/" + str(authors.get(aid, {}).get("name", aid)), KQUi.C_MUTED, Color(1, 1, 1, 0.05), 10))
 	meta_row.add_child(KQUi.pill("%s 小时前 · ▲ %d 赞" % [str(p.get("hours", p.get("time", ""))), int(p.get("score", 0))], KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.12), 10))
 	body.add_child(meta_row)
+	var unlocked_clue: Dictionary = {}
+	if bool(unlock_res.get("ok", false)):
+		unlocked_clue = _thread_clue_for_stage_idx(int(unlock_res.get("stage_idx", -1)))
+	_append_post_clue_card(body, unlock_res, unlocked_clue, accent)
+	if bool(unlock_res.get("new", false)):
+		var ttl: String = str(unlocked_clue.get("title", ""))
+		var tmsg: String = "读帖得线索 · 「%s」+%d XP" % [ttl, int(unlock_res.get("xp_gained", 0))]
+		var lv: Dictionary = unlock_res.get("levelup", {})
+		if int(lv.get("levels_gained", 0)) > 0:
+			tmsg += " · 升级 Lv.%d" % int(lv.get("new_level", 1))
+		show_toast(tmsg, 3.0)
 	var bp: Array = p.get("body", [])
 	for para in bp:
 		body.add_child(KQUi.label(str(para), 13.5, Color("#d2d8e3"), true))

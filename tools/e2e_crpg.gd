@@ -395,6 +395,139 @@ func _initialize() -> void:
 	await _frames(6)
 	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R13 header 冒险 returns to adventure after studio check")
 
+	# ============ 15. R14 read-post thread clue unlock + archive notebook clue notes (real clicks)
+	var ds14 = game.get_node("/root/DataStore")
+	for cid in ["clue_neutralpolitics_npc", "clue_neutralpolitics_spot", "clue_neutralpolitics_thread", "clue_askhistorians_spot"]:
+		game.save.rpg.clues.erase(cid)
+	game.refresh_header()
+	var h_arch14: Button = _find_header_button("档案室")
+	_check(h_arch14 != null, "R14 header 档案室 button exists")
+	if h_arch14 != null:
+		await _click_control(h_arch14)
+		await _frames(8)
+	_check(game.current_screen == "archive", "R14 real header click opens archive (got %s)" % game.current_screen)
+	var tab_posts: Button = _find_button(game.screen_host, "原帖 · 20")
+	if tab_posts != null:
+		await _click_control(tab_posts)
+		await _frames(6)
+	_check(game.archive_tab == "posts", "R14 archive posts tab active")
+	var np_filter: Button = _find_button(game.screen_host, "NeutralPolitics ·")
+	_check(np_filter != null, "R14 NeutralPolitics filter chip present")
+	if np_filter != null:
+		await _click_control(np_filter)
+		await _frames(8)
+	_check(game.archive_sub_filter == "neutralpolitics" and game.archive_tab == "posts", "R14 real filter click shows NeutralPolitics posts")
+	var open_b14: Button = _find_button(game.screen_host, "打开原帖与评论")
+	_check(open_b14 != null, "R14 NeutralPolitics card has 打开原帖与评论 button")
+	var xp14_0: int = int(game.save.rpg.xp)
+	if open_b14 != null:
+		var obr: Rect2 = open_b14.get_global_rect()
+		print("[e2e] R14 open-post btn rect=", obr)
+		_check(obr.position.y >= 64.0 and obr.end.y <= 860.0 and obr.end.x <= 1440.0, "R14 打开原帖与评论 button on-screen inside 1440x860")
+		await _click_control(open_b14)
+		await _frames(8)
+	var mr14: Dictionary = game.post_modal_clue_result
+	_check(game.overlay_host.get_child_count() > 0 and bool(mr14.get("new", false)) and str(mr14.get("clue_id", "")) == "clue_neutralpolitics_thread", "R14 real click on post opens modal + unlocks NeutralPolitics thread clue (new=true)")
+	_check(int(game.save.rpg.xp) == xp14_0 + 8 and RpgSystem.has_clue(game.save, "clue_neutralpolitics_thread") and RpgSystem.clue_count(game.save, "neutralpolitics", ds14.rpg_content) == 1, "R14 real unlock adds +8 XP + stores clue (gate 1/3)")
+	_check(game.post_modal_clue_card != null and is_instance_valid(game.post_modal_clue_card), "R14 post modal renders paper clue slip")
+	if game.post_modal_clue_card != null:
+		var clue_card_rect: Rect2 = game.post_modal_clue_card.get_global_rect()
+		print("[e2e] R14 post clue card rect=", clue_card_rect)
+		_check(clue_card_rect.position.x >= 0.0 and clue_card_rect.position.y >= 64.0 and clue_card_rect.end.x <= 1440.0 and clue_card_rect.end.y <= 860.0 and clue_card_rect.size.y >= 70.0, "R14 post clue slip fits inside 1440x860 viewport")
+	_check(_find_label_prefix(game.overlay_host, "✦ 新线索 · 「原帖里的争议焦点」") != null, "R14 clue slip shows 新线索 + clue title")
+	_check(_find_label_prefix(game.overlay_host, "原帖争的不是谁嗓门大") != null, "R14 clue slip shows clue text")
+	_check(_find_label_prefix(game.overlay_host, "「开头先定义争议，再用让步与证据收拢读者。」") != null, "R14 clue slip shows 辩才 voice line")
+	_check(_find_label_prefix(game.overlay_host, "+8 XP · 首次收录") != null, "R14 clue slip shows +8 XP 首次收录")
+	_check(game.toast_label.visible and game.toast_label.text.contains("读帖得线索") and game.toast_label.text.contains("原帖里的争议焦点"), "R14 toast 读帖得线索 visible (%s)" % game.toast_label.text)
+	var close_14: Button = _find_button(game.overlay_host, "关闭")
+	_check(close_14 != null and _find_button(game.overlay_host, "以此帖开始写作") != null, "R14 post modal footer keeps 以此帖开始写作 + 关闭")
+	if close_14 != null:
+		await _click_control(close_14)
+		await _frames(6)
+	_check(game.overlay_host.get_child_count() == 0 and game.current_screen == "archive", "R14 real 关闭 closes post modal back to archive")
+
+	# re-open same post -> no duplicate XP / compact 已收录 slip
+	var xp14_1: int = int(game.save.rpg.xp)
+	var open_b14b: Button = _find_button(game.screen_host, "打开原帖与评论")
+	if open_b14b != null:
+		await _click_control(open_b14b)
+		await _frames(8)
+	var mr14b: Dictionary = game.post_modal_clue_result
+	_check(not bool(mr14b.get("new", true)) and int(game.save.rpg.xp) == xp14_1 and _find_label_prefix(game.overlay_host, "✓ 已收录 · 「原帖里的争议焦点」") != null, "R14 re-open post shows ✓ 已收录 + no extra XP")
+	var close_14b: Button = _find_button(game.overlay_host, "关闭")
+	if close_14b != null:
+		await _click_control(close_14b)
+		await _frames(6)
+
+	# real MADOC library stays pure reading
+	var h_real14: Button = _find_header_button("原帖库")
+	_check(h_real14 != null, "R14 header 原帖库 button exists")
+	if h_real14 != null:
+		await _click_control(h_real14)
+		await _frames(8)
+	_check(game.current_screen == "real", "R14 real header click opens real library (got %s)" % game.current_screen)
+	var real_xp14: int = int(game.save.rpg.xp)
+	var real_clues14: int = RpgSystem.clue_count(game.save, "", ds14.rpg_content)
+	var real_res14: String = JSON.stringify(game.post_modal_clue_result)
+	var real_read_b: Button = _find_button(game.screen_host, "阅读全文")
+	_check(real_read_b != null, "R14 real library has 阅读全文 button")
+	if real_read_b != null:
+		await _click_control(real_read_b)
+		await _frames(8)
+	_check(game.current_screen == "real" and game.overlay_host.get_child_count() > 0, "R14 real library thread modal opens")
+	_check(int(game.save.rpg.xp) == real_xp14 and RpgSystem.clue_count(game.save, "", ds14.rpg_content) == real_clues14 and JSON.stringify(game.post_modal_clue_result) == real_res14, "R14 real library modal never unlocks clues or changes XP")
+	_check(_find_label_prefix(game.overlay_host, "真实原帖仅提供标题/正文与话题标签") != null and _find_button(game.overlay_host, "打开档案室") != null, "R14 real modal keeps 纯阅读不计分 note + 打开档案室 entry")
+	var close_real14: Button = _find_button(game.overlay_host, "关闭")
+	if close_real14 != null:
+		await _click_control(close_real14)
+		await _frames(6)
+
+	# archive notebook clue notes: 2/3, 1/3, 0/3... + texts + old notebook UI
+	var h_arch14b: Button = _find_header_button("档案室")
+	if h_arch14b != null:
+		await _click_control(h_arch14b)
+		await _frames(8)
+	var tab_nb: Button = _find_button(game.screen_host, "笔记本 ·")
+	_check(tab_nb != null, "R14 archive notebook tab button present")
+	if tab_nb != null:
+		await _click_control(tab_nb)
+		await _frames(8)
+	_check(game.current_screen == "archive" and game.archive_tab == "notebook", "R14 real click opens archive notebook tab")
+	_check(game.archive_notebook_clue_rows.size() == 5 and game.archive_notebook_clue_headers.size() == 5, "R14 notebook builds clue notes for 5 gates")
+	var nb_hdr_ok: bool = true
+	for k in ["askhistorians", "neutralpolitics", "amitheasshole", "explainlikeimfive", "historymemes"]:
+		var hl = game.archive_notebook_clue_headers.get(k)
+		var want: String = "线索 0/3"
+		if k == "askhistorians":
+			want = "线索 2/3"
+		elif k == "neutralpolitics":
+			want = "线索 1/3"
+		if hl == null or hl.text != want:
+			nb_hdr_ok = false
+	_check(nb_hdr_ok, "R14 notebook per-gate headers 2/3 (askhistorians, 1 thread unlocked) / 1/3 (neutralpolitics) / 0/3 (rest)")
+	var nb_h1: bool = _find_label_prefix(game.screen_host, "◆ 线索笔记") != null
+	var nb_t1: bool = _find_label(game.screen_host, "钟楼里的年份刻痕") != null
+	var nb_x1: bool = _find_label_prefix(game.screen_host, "学院猫艾达用爪尖敲了敲钟楼石壁") != null
+	_check(nb_h1 and nb_t1 and nb_x1, "R14 notebook shows found clue titles + texts")
+	_check(_find_label_prefix(game.screen_host, "原帖里的时间线") != null and _find_label_prefix(game.screen_host, "原帖里的争议焦点") != null, "R14 notebook shows read-post clues unlocked from threads")
+	_check(_find_label_prefix(game.screen_host, "尚未发现") != null, "R14 notebook unfound clues render 尚未发现 placeholders")
+	var first_cell: Control = null
+	var rows0: Array = game.archive_notebook_clue_rows.get("askhistorians", [])
+	if rows0.size() == 3:
+		first_cell = rows0[0].get("cell", null)
+	var nc_rect_ok: bool = false
+	if first_cell != null:
+		var nc_rect: Rect2 = first_cell.get_global_rect()
+		print("[e2e] R14 notebook first clue cell rect=", nc_rect)
+		nc_rect_ok = nc_rect.position.x >= 0.0 and nc_rect.end.x <= 1440.0 and nc_rect.position.y >= 64.0 and nc_rect.position.y < 860.0 and nc_rect.size.x > 120.0 and nc_rect.size.y >= 44.0
+	_check(nc_rect_ok, "R14 notebook clue cell is readable inside 1440x860 (first cell on-screen)")
+	_check(_find_label(game.screen_host, "总提交") != null and _find_button(game.screen_host, "打开本关") != null and _find_label_prefix(game.screen_host, "笔记本：每一关的") != null, "R14 old notebook stats + 打开本关 + description preserved")
+	var h_adv14: Button = _find_header_button("冒险")
+	if h_adv14 != null:
+		await _click_control(h_adv14)
+		await _frames(6)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R14 header 冒险 returns cleanly to adventure")
+
 	print("[e2e] DONE failures=%d passes=%d" % [fails, passes])
 	quit(1 if fails > 0 else 0)
 

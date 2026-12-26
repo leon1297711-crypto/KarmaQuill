@@ -205,10 +205,15 @@ func _initialize() -> void:
 	var open_post: Button = _find_button(game, "打开原帖与评论")
 	_check(open_post != null, "post card open button")
 	if open_post != null:
+		# R14: reading a post unlocks that gate's thread clue (+8 XP); isolate this legacy UI check
+		# from the R11–R13 state machine below, R14's own tests cover the unlock explicitly.
+		var save_before_post_modal: Dictionary = game.save.duplicate(true)
 		open_post.pressed.emit()
 		await _step()
 		_check(game.overlay_host.get_child_count() > 0, "post modal opened from card")
 		await _close_modal()
+		game.save = save_before_post_modal
+		game.refresh_header()
 	var persona_b: Button = _find_button(game, "虚拟人设")
 	_check(persona_b != null, "persona button")
 	if persona_b != null:
@@ -257,6 +262,9 @@ func _initialize() -> void:
 
 	# ---- R13: studio inner-voice commentary (live 2-4 remarks from checks + clues)
 	await _run_r13_tests(game, ds)
+
+	# ---- R14: read-post thread clue unlock + archive notebook clue notes
+	await _run_r14_tests(game, ds)
 
 	game.write_save()
 	print("[smoke] DONE failures=%d passes=%d karma=%d badges=%s cards=%d" % [failures, passes, int(game.save.get("karma", 0)), str(game.save.get("badges", [])), game.save.get("word_cards", {}).size()])
@@ -1241,6 +1249,282 @@ func _run_r13_tests(game: Node, ds: Node) -> void:
 	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp_abs), "r13 state restored (adventure, no overlay, temp save removed)")
 	print("[smoke] ---- R13 done ----")
 
+
+func _run_r14_tests(game: Node, ds: Node) -> void:
+	print("[smoke] ---- R14 read-post clues & notebook clue notes ----")
+	var keep_save: Dictionary = game.save
+	var keep_path: String = game.save_path
+	var rules: Dictionary = ds.rpg_rules()
+	var content: Dictionary = ds.rpg_content
+	var camp: Array = ds.campaign()
+	var tmp_path: String = "res://.cache/r14_clue_test.json"
+	var tmp_abs: String = ProjectSettings.globalize_path(tmp_path)
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+
+	# ---- 1) data: 5 gates x 3 clues, exactly one thread clue per gate
+	var ids: Dictionary = {}
+	var kinds_ok: bool = true
+	var thread_fields_ok: bool = true
+	for s in camp:
+		var sid: String = str(s.get("id", ""))
+		var defs: Array = ds.rpg_clues_for_stage(sid)
+		var kc: Dictionary = {"npc": 0, "spot": 0, "thread": 0}
+		for c in defs:
+			var cid: String = str(c.get("id", ""))
+			var kd: String = str(c.get("kind", ""))
+			ids[cid] = true
+			if kc.has(kd):
+				kc[kd] = int(kc[kd]) + 1
+			if kd == "thread":
+				var chk = c.get("check", {})
+				if str(c.get("title", "")) == "" or str(c.get("text", "")) == "" or str(c.get("voice_line", "")) == "" or typeof(chk) != TYPE_DICTIONARY or str(chk.get("skill", "")) == "":
+					thread_fields_ok = false
+		if defs.size() != 3 or int(kc["npc"]) != 1 or int(kc["spot"]) != 1 or int(kc["thread"]) != 1:
+			kinds_ok = false
+	_check(ds.rpg_clues().size() == 15 and ids.size() == 15 and kinds_ok, "r14 15 clues = 5 gates x 3 (npc/spot/thread each once, unique ids)")
+	_check(thread_fields_ok, "r14 every thread clue has title/text/voice_line/check.skill")
+	var helper_ok: bool = true
+	for i in range(camp.size()):
+		var tc: Dictionary = game._thread_clue_for_stage_idx(i)
+		if str(tc.get("id", "")) != "clue_%s_thread" % str(camp[i].get("id", "")):
+			helper_ok = false
+	_check(helper_ok and game._thread_clue_for_stage_idx(-1).is_empty() and game._thread_clue_for_stage_idx(99).is_empty(), "r14 _thread_clue_for_stage_idx maps all 5 gates (and guards out-of-range)")
+	var map_ok: bool = true
+	var mapped_posts: int = 0
+	for i in range(camp.size()):
+		for tid in camp[i].get("threads", []):
+			mapped_posts += 1
+			if game._stage_index_for_post(str(tid)) != i:
+				map_ok = false
+	_check(map_ok and mapped_posts == 20, "r14 all 20 posts map to their gate (%d)" % mapped_posts)
+
+	# ---- 2) pure RpgSystem.discover_clue idempotence: first +8 XP, second +0
+	var s0: Dictionary = game._default_save()
+	var tc0: Dictionary = game._thread_clue_for_stage_idx(0)
+	var tc0_id: String = str(tc0.get("id", ""))
+	var xp_s0: int = int(s0.rpg.xp)
+	var d1: Dictionary = RpgSystem.discover_clue(s0, tc0_id, rules, content)
+	_check(bool(d1.get("ok", false)) and bool(d1.get("new", false)) and int(d1.get("xp_gained", 0)) == 8 and int(s0.rpg.xp) == xp_s0 + 8, "r14 discover thread clue first time: new + 8 XP")
+	_check(RpgSystem.has_clue(s0, tc0_id) and RpgSystem.clue_count(s0, "askhistorians", content) == 1 and RpgSystem.clue_count(s0, "", content) == 1, "r14 clue stored + counts 1/3 and 1/15")
+	var d2: Dictionary = RpgSystem.discover_clue(s0, tc0_id, rules, content)
+	_check(bool(d2.get("ok", false)) and not bool(d2.get("new", true)) and int(d2.get("xp_gained", 99)) == 0 and int(s0.rpg.xp) == xp_s0 + 8, "r14 discover thread clue again: idempotent, no extra XP")
+
+	# ---- 3) archive post modal unlocks that gate's thread clue once (+8 XP) + writes disk
+	game.save = game._default_save()
+	game.save_path = tmp_path
+	game.archive_tab = "posts"
+	game.refresh_header()
+	game.show_screen("archive")
+	await _step()
+	_check(game.current_screen == "archive" and game.archive_tab == "posts" and game.overlay_host.get_child_count() == 0, "r14 archive opens cleanly on posts tab")
+	var p2_id: String = str(camp[1].get("threads", [])[1])
+	var xp_a0: int = int(game.save.rpg.xp)
+	game.show_post_modal(p2_id)
+	await _step()
+	var mr: Dictionary = game.post_modal_clue_result
+	_check(game.overlay_host.get_child_count() > 0 and bool(mr.get("ok", false)) and bool(mr.get("new", false)) and str(mr.get("clue_id", "")) == "clue_neutralpolitics_thread", "r14 archive post modal unlocks neutralpolitics thread clue (new=true)")
+	_check(str(mr.get("stage_id", "")) == "neutralpolitics" and int(mr.get("xp_gained", 0)) == 8 and int(game.save.rpg.xp) == xp_a0 + 8, "r14 archive unlock adds exactly +8 XP")
+	_check(RpgSystem.has_clue(game.save, "clue_neutralpolitics_thread") and RpgSystem.clue_count(game.save, "neutralpolitics", content) == 1, "r14 clue stored in rpg.clues (gate 1/3)")
+	var disk_a = JSON.parse_string(FileAccess.get_file_as_string(tmp_abs)) if FileAccess.file_exists(tmp_abs) else null
+	var disk_a_ok: bool = typeof(disk_a) == TYPE_DICTIONARY and bool(disk_a.get("rpg", {}).get("clues", {}).get("clue_neutralpolitics_thread", false)) and int(disk_a.get("rpg", {}).get("xp", -1)) == xp_a0 + 8
+	_check(disk_a_ok, "r14 archive unlock written to disk immediately (clue + rpg.xp)")
+	_check(game.post_modal_clue_card != null and game.post_modal_clue_card.name == "PostClueUnlockCard", "r14 post modal shows PostClueUnlockCard paper slip")
+	_check(_label_contains(game.overlay_host, "✦ 新线索 · 「原帖里的争议焦点」") and _label_contains(game.overlay_host, "+8 XP · 首次收录"), "r14 new clue slip shows 新线索 + title + 首次收录 +8 XP")
+	_check(_label_contains(game.overlay_host, "开头先定义争议") and _label_contains(game.overlay_host, "开头先定义争议，再用让步与证据收拢读者"), "r14 new clue slip shows clue text + voice line")
+	_check(game.toast_label.visible and game.toast_label.text.contains("读帖得线索") and game.toast_label.text.contains("原帖里的争议焦点"), "r14 unlock shows 读帖得线索 toast (%s)" % game.toast_label.text)
+	_check(_find_button(game.overlay_host, "以此帖开始写作") != null and _find_button(game.overlay_host, "关闭") != null, "r14 post modal keeps 以此帖开始写作 + 关闭 footer")
+	game._modal_close()
+	await _step()
+	_check(game.overlay_host.get_child_count() == 0 and not game.current_screen.is_empty(), "r14 post modal closes via _modal_close")
+
+	# ---- 4) re-opening same post or another post of the same gate never pays again
+	var xp_a1: int = int(game.save.rpg.xp)
+	game.show_post_modal(p2_id)
+	await _step()
+	var mr2: Dictionary = game.post_modal_clue_result
+	_check(bool(mr2.get("ok", false)) and not bool(mr2.get("new", true)) and int(mr2.get("xp_gained", 99)) == 0 and int(game.save.rpg.xp) == xp_a1, "r14 reopening same post: no duplicate clue/XP")
+	_check(game.post_modal_clue_card != null and _label_contains(game.overlay_host, "✓ 已收录 · 「原帖里的争议焦点」") and not _label_contains(game.overlay_host, "+8 XP · 首次收录"), "r14 already-collected slip shows 已收录 without duplicate XP highlight")
+	game._modal_close()
+	await _step()
+	var p4_id: String = str(camp[1].get("threads", [])[3])
+	game.show_post_modal(p4_id)
+	await _step()
+	var mr3: Dictionary = game.post_modal_clue_result
+	_check(bool(mr3.get("ok", false)) and not bool(mr3.get("new", true)) and str(mr3.get("clue_id", "")) == "clue_neutralpolitics_thread" and int(game.save.rpg.xp) == xp_a1, "r14 any post in same gate maps to the same thread clue without extra XP")
+	game._modal_close()
+	await _step()
+
+	# ---- 5) archive reading also works on a Karma-locked gate, but writing stays locked
+	var m1_id: String = str(camp[4].get("threads", [])[0])
+	var xp_m0: int = int(game.save.rpg.xp)
+	game.show_post_modal(m1_id)
+	await _step()
+	var mr4: Dictionary = game.post_modal_clue_result
+	_check(bool(mr4.get("new", false)) and str(mr4.get("clue_id", "")) == "clue_historymemes_thread" and RpgSystem.has_clue(game.save, "clue_historymemes_thread") and int(game.save.rpg.xp) == xp_m0 + 8, "r14 archive reading unlocks locked gate's thread clue (+8 XP)")
+	_check(not game._stage_unlocked(camp[4]) and _find_button_any(game.overlay_host, "需要 420 Karma 解锁") != null and _find_button(game.overlay_host, "以此帖开始写作") == null, "r14 locked gate stays locked: modal offers 需要 420 Karma 解锁, no studio button")
+	game._modal_close()
+	await _step()
+
+	# ---- 6) real thread library stays pure reading (no clue / no XP / no save change)
+	game.show_screen("real")
+	await _step()
+	var real_xp: int = int(game.save.rpg.xp)
+	var real_clues_n: int = RpgSystem.clue_count(game.save, "", content)
+	var real_res_before: String = JSON.stringify(game.post_modal_clue_result)
+	var real_item: Dictionary = ds.real_items[0] if not ds.real_items.is_empty() else {}
+	if not real_item.is_empty():
+		game.show_real_modal(real_item)
+		await _step()
+	_check(game.current_screen == "real" and game.overlay_host.get_child_count() > 0, "r14 real library thread modal opens")
+	_check(int(game.save.rpg.xp) == real_xp and RpgSystem.clue_count(game.save, "", content) == real_clues_n and JSON.stringify(game.post_modal_clue_result) == real_res_before, "r14 real library reading never unlocks clues or changes XP")
+	_check(_label_contains(game.overlay_host, "纯阅读") and _find_button(game.overlay_host, "打开档案室") != null, "r14 real modal keeps 纯阅读 note + 打开档案室 entry")
+	game._modal_close()
+	await _step()
+
+	# ---- 7) studio post preview: unread hint -> open post unlocks -> hint flips, old studio intact
+	game.save = game._default_save()
+	game.save_path = tmp_path
+	game.studio_commentary_clue_seen.clear()
+	game.show_screen("studio", {"stage": 0, "thread": 0, "fresh": true})
+	await _step()
+	_check(game.current_screen == "studio" and game.studio_post_clue_lbl != null and game.studio_post_clue_lbl.text.contains("打开原帖，可发现本门读帖线索"), "r14 studio preview hints unread thread clue before reading")
+	var open_b: Button = _find_button(game, "打开原帖与评论")
+	_check(open_b != null, "r14 studio 打开原帖与评论 button present")
+	if open_b != null:
+		open_b.pressed.emit()
+		await _step()
+	var mr5: Dictionary = game.post_modal_clue_result
+	_check(game.current_screen == "studio" and bool(mr5.get("new", false)) and str(mr5.get("stage_id", "")) == "askhistorians" and str(mr5.get("clue_id", "")) == "clue_askhistorians_thread", "r14 opening post from studio unlocks askhistorians thread clue")
+	_check(int(game.save.rpg.xp) == 8 and _label_contains(game.overlay_host, "✦ 新线索 · 「原帖里的时间线」") and _label_contains(game.overlay_host, "用具体年份替代 long ago"), "r14 studio unlock card shows title + voice line, +8 XP")
+	_check(game.studio_post_clue_lbl.text.contains("✓ 读帖线索已收录 · 「原帖里的时间线」"), "r14 studio preview hint flips to 已收录 while modal open (%s)" % game.studio_post_clue_lbl.text)
+	game._modal_close()
+	await _step()
+	_check(game.overlay_host.get_child_count() == 0 and game.studio_post_clue_lbl.text.contains("读帖线索已收录"), "r14 closing post modal keeps studio hint updated")
+	_check(_find_button(game, "Submit 提交评分") != null and _find_button(game, "4 步教程") != null and _find_label_prefix(game.screen_host, "评分重点 · RUBRIC") != null and game.studio_commentary_root != null, "r14 studio old UI + R13 inner-voice strip preserved")
+	var xp_s1: int = int(game.save.rpg.xp)
+	var open_b2: Button = _find_button(game, "打开原帖与评论")
+	if open_b2 != null:
+		open_b2.pressed.emit()
+		await _step()
+	var mr6: Dictionary = game.post_modal_clue_result
+	_check(not bool(mr6.get("new", true)) and int(game.save.rpg.xp) == xp_s1 and _label_contains(game.overlay_host, "✓ 已收录 · 「原帖里的时间线」"), "r14 reopening post from studio is idempotent (no extra XP)")
+	game._modal_close()
+	await _step()
+
+	# ---- 8) archive notebook: per-gate clue n/3 + texts, old notebook content preserved
+	game.save = game._default_save()
+	game.save_path = tmp_path
+	game.save["karma"] = 500
+	game.save.stats.submissions = 7
+	game.save.stats.total_words = 820
+	game.save.stats.sum_score = 560
+	game.save.mastered_questions = ["h1", "h2"]
+	game.save.stages["0"]["attempts"] = 2
+	game.save.stages["0"]["best"] = 92
+	game.save.stages["0"]["mastered"] = true
+	game.save.stages["0"]["last_score"] = 92
+	game.save.stages["0"]["last_words"] = 128
+	game.save.stages["0"]["last_mode"] = "History Answer"
+	game.save.stages["0"]["last_text"] = "Medieval towns were not simply filthy rivers of sewage; they were unevenly regulated."
+	game.save.stages["0"]["last_feedback"] = ["把年代写在开头，再让证据落地。", "第二段补一个让步。"]
+	game.save.stages["0"]["updated"] = "2026-12-26 15:00"
+	game.save.rpg.clues = {
+		"clue_askhistorians_npc": true, "clue_askhistorians_spot": true, "clue_askhistorians_thread": true,
+		"clue_neutralpolitics_npc": true, "clue_neutralpolitics_thread": true,
+		"clue_amitheasshole_npc": true
+	}
+	# Leaving studio auto-saves the draft (existing behavior); open archive posts once first,
+	# then snapshot so the notebook rendering itself is what must stay read-only.
+	game.archive_tab = "posts"
+	game.refresh_header()
+	game.show_screen("archive")
+	await _step()
+	var nb_snap: String = JSON.stringify(game.save)
+	game.archive_tab = "notebook"
+	game.refresh_header()
+	game.show_screen("archive")
+	await _step()
+	_check(game.current_screen == "archive" and game.archive_tab == "notebook", "r14 archive notebook tab renders")
+	_check(game.archive_notebook_clue_rows.size() == 5 and game.archive_notebook_clue_headers.size() == 5, "r14 notebook builds clue notes for all 5 gates (got %d rows sets)" % game.archive_notebook_clue_rows.size())
+	var rows_total: int = 0
+	var rows_ok: bool = true
+	for sid in camp:
+		var stage_id: String = str(sid.get("id", ""))
+		var arr: Array = game.archive_notebook_clue_rows.get(stage_id, [])
+		rows_total += arr.size()
+		if arr.size() != 3:
+			rows_ok = false
+			continue
+		var order_ok: bool = str(arr[0].get("kind", "")) == "npc" and str(arr[1].get("kind", "")) == "spot" and str(arr[2].get("kind", "")) == "thread"
+		if not order_ok:
+			rows_ok = false
+	_check(rows_ok and rows_total == 15, "r14 every gate has 3 clue cells in order 对话/现场/读帖 (%d cells)" % rows_total)
+	var hdr_ok: bool = true
+	var expected: Dictionary = {"askhistorians": "线索 3/3", "neutralpolitics": "线索 2/3", "amitheasshole": "线索 1/3", "explainlikeimfive": "线索 0/3", "historymemes": "线索 0/3"}
+	for k in expected.keys():
+		var hl = game.archive_notebook_clue_headers.get(k)
+		if hl == null or hl.text != str(expected[k]):
+			hdr_ok = false
+	_check(hdr_ok, "r14 per-gate clue headers show 3/3, 2/3, 1/3, 0/3, 0/3")
+	_check(_label_contains(game.screen_host, "◆ 线索笔记") and _label_contains(game.screen_host, "CLUE NOTES") and _label_contains(game.screen_host, "已集齐"), "r14 notebook clue section header + 已集齐 badge present")
+	var stage0_rows: Array = game.archive_notebook_clue_rows.get("askhistorians", [])
+	var stage0_texts: bool = stage0_rows.size() == 3
+	if stage0_rows.size() == 3:
+		for r in stage0_rows:
+			if not bool(r.get("found", false)):
+				stage0_texts = false
+			if _find_label_exact(game.screen_host, str(r.get("title", ""))) == null or not _label_contains(game.screen_host, str(r.get("text", ""))):
+				stage0_texts = false
+	_check(stage0_texts, "r14 askhistorians 3/3: all 3 found titles + clue texts rendered")
+	var stage1_rows: Array = game.archive_notebook_clue_rows.get("neutralpolitics", [])
+	var stage1_ok: bool = stage1_rows.size() == 3 and bool(stage1_rows[0].get("found", false)) and not bool(stage1_rows[1].get("found", true)) and bool(stage1_rows[2].get("found", false))
+	if stage1_rows.size() == 3:
+		var spot_cell = stage1_rows[1].get("cell", null)
+		stage1_ok = stage1_ok and spot_cell != null and _label_contains(spot_cell, "尚未发现") and not _label_contains(spot_cell, "公告栏上的半张民调") and _label_contains(spot_cell, "在五门镇点击调查热点")
+		stage1_ok = stage1_ok and _label_contains(stage1_rows[2].get("cell", null), "原帖争的不是谁嗓门大")
+	_check(stage1_ok, "r14 neutralpolitics 2/3: found texts shown, unfound spot cell hidden as 尚未发现 + hint (no spoiler)")
+	var stage4_rows: Array = game.archive_notebook_clue_rows.get("historymemes", [])
+	var stage4_ok: bool = stage4_rows.size() == 3
+	if stage4_rows.size() == 3:
+		for r in stage4_rows:
+			if bool(r.get("found", true)) or not _label_contains(r.get("cell", null), "尚未发现") or not _label_contains(r.get("cell", null), "在五门镇") and not _label_contains(r.get("cell", null), "打开本门原帖"):
+				stage4_ok = false
+	_check(stage4_ok, "r14 historymemes 0/3: all three cells show 尚未发现 + kind hint")
+	_check(_find_label_exact(game.screen_host, "线索已收录") != null or _label_contains(game.screen_host, "线索已收录"), "r14 notebook summary row shows 线索已收录")
+	_check(_find_label_exact(game.screen_host, "6 / 15") != null, "r14 notebook summary shows total clues 6 / 15")
+	_check(_label_contains(game.screen_host, "上次 92 分") and _label_contains(game.screen_host, "总提交") and _label_contains(game.screen_host, "把年代写在开头") and _find_button(game.screen_host, "打开本关") != null, "r14 old notebook stats/draft/feedback/打开本关 preserved")
+	var nb_after: String = JSON.stringify(game.save)
+	_check(nb_after == nb_snap, "r14 rendering notebook clue notes does not mutate save")
+
+	# ---- 9) restore
+	game.save = keep_save
+	game.save_path = keep_path
+	game.archive_notebook_clue_rows = {}
+	game.archive_notebook_clue_headers = {}
+	game.post_modal_clue_result = {}
+	game.post_modal_clue_card = null
+	game.studio_commentary_clue_seen.clear()
+	game.show_screen("adventure", {"fresh": true})
+	game.refresh_header()
+	game._crpg_refresh_all()
+	await _step()
+	if FileAccess.file_exists(tmp_abs):
+		DirAccess.remove_absolute(tmp_abs)
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0 and not FileAccess.file_exists(tmp_abs), "r14 state restored (adventure, no overlay, temp save removed)")
+	print("[smoke] ---- R14 done ----")
+
+
+func _find_button_any(node: Node, prefix: String) -> Button:
+	if node is Button:
+		var b: Button = node
+		if b.is_visible_in_tree() and b.text.replace("×", "").strip_edges().begins_with(prefix):
+			return b
+	for c in node.get_children():
+		var r: Button = _find_button_any(c, prefix)
+		if r != null:
+			return r
+	return null
 
 func _find_label_prefix(node: Node, prefix: String) -> Label:
 	if node is Label and node.is_visible_in_tree() and node.text.begins_with(prefix):
