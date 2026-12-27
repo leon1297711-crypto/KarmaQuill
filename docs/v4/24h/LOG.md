@@ -752,3 +752,29 @@
   - `tools/r21_fullflow.gd` 依赖真实窗口与 1440×860；headless 不可用（与 e2e 同）。未接入 `verify_v4.ps1`（该脚本仍只跑 data + smoke + e2e）；R23 前可手动运行。
 - 下一步：R22 修 bug + 性能 + 成品截图——按上面 P1 清单修 1–5/7（6 由重拍解决），测量 1440×860 帧率与加载耗时，重拍 12 张 `docs/screenshots/v4_final_{launch,home,campaign,adventure,check,dialogue,studio,result,archive,notebook,character,settings}.png` 并逐张 Read 自查，跑 `verify_v4.ps1 -Full` + `tools/r21_fullflow.gd` 回归。
 - 阻塞：无。
+
+## R22 — 2026-12-27 09:00–13:20 +08:00（用户直接指令：全英文化 — 全部玩家可见文字改英文 + 英文版重新导出）
+
+- 用户指令（2026-12-27 本机直接输入）：**「把所有文字都要改成全英文」**。本轮据此执行全量英文化，覆盖协议原定 R22（修 bug + 性能 + 成品截图）；原 R21 截图初检的英文时代问题（启动页副标题孤字、启动台 banner 折行、案件簿题名截断等）随英文改写与布局修复一并消除。
+- 数据层：`data/rpg_rules.json`、`data/rpg_content.json`、`data/crpg_data.json` 全部改为英文（属性/技能/难度/线索 15/思绪 8/文具 12/声望 5 门/内心声音 6 声音×7 句 + 5 NPC×5 状态×2 句/五门镇世界文案与 tooltip）；**新增 `data/game_data_en.json`**（只含 `_meta` / `tutorial` / `subs.*.scaffold[].zh` / `UPGRADE_POOL.*[].zh` 的英文覆盖层），`scripts/DataStore.gd` 载入并 `_merge_en_overlay()` 运行时覆盖——**受保护的 `data/game_data.json` 盘上一字节未动**。NPC 英文名：Scholar Cat · Ada（Warden of the History Gate）/ Debate Cat · Nico（Moderator of the Politics Gate）/ Magistrate Cat · Momo（Clerk of the Verdict Gate）/ Teacher Cat · Susu（Mentor of the ELI5 Gate）/ Meme Cat · Pip（Keeper of the Meme Gate）。
+- 脚本层：`scripts/**/*.gd`（含 `ui_v4/` 4 组件）CJK 扫描 **0 字**（含注释）；`Grader.gd` 检查项名（原 `zh` 字段）英文化，`StudioCommentary.CHECK_KEYS` 同步；`gen_ui_art_v4.py` 英文重生成 `assets/ui_v4/*` 28 件 PNG + manifest（`stamp_seal`=KQ、`stamp_closed`=CLOSED、`stamp_mastered`=MASTERED），manifest 内标签同步英文。
+- 测试层：`tools/smoke.gd`、`e2e_crpg.gd`、`r21_fullflow.gd`、`ui_v4_probe.gd`、`r07..r20_shots.gd`、`verify_v4.ps1` 头部注释与全部断言字面量改英文并修到全绿；`tools/*.gd` 剩余中文只在注释（e2e 123 字、shot 脚本注释、smoke 19 字），非玩家可见；e2e 两处临时 DEBUG 兜底已清除，`_click_canvas` 增 2 帧等待余量；`r21_fullflow` tooltip 断言 `begins_with("Scholar Cat")`。
+- 英文变长导致的布局修复（全部在 `scripts/Game.gd`）：
+  1. **顶栏响应式密度**：新增 `_hdr_hb/_hdr_brand/_hdr_brand_icon/_hdr_tool_btns/_hdr_pills/_header_compact(_header_density_ready)`；`_ready` 接 `get_viewport().size_changed → _update_header_compact`；regular（逻辑宽 ≥1340）：hb separation 5、nav 14 / tools 13、pad 8、pill 12、header 左右 pad 20；compact（<1340）：separation 4、无 seal、brand 17px、nav 12 / tools 11、pad 5、pill 10px、brand pill 只 `"● Lv.%d"`、avatar 36；`_set_active_nav` 经 `_hdr_style_button` 重设；实测 1440 逻辑宽 header 内容 min 1347px、spacer 93px、avatar 结束于 1420（原溢出导致 r21_fullflow「avatar click opens Virtual persona modal」失败已修）。
+  2. 案件簿追踪器副题 `"Commission open · go to %s"` 参数 `npc.title → npc.get("name", …)`（"go to Ada/Nico/Momo" 不再截断）。
+  3. 省略号：角色面板属性描述 `dl`、思绪阁 `cond_l`/`hint_l`、商店 `name_l`、闯关页 `sl` 均加 `OVERRUN_TRIM_ELLIPSIS`。
+  4. 档案室/原帖库页副标签去重：`"·  Threads · Notebook · Word cards · Badges"`、`"·  MADOC reading library"`。
+  5. 首页 banner 标题拼接错误修复（不再出现 `commission:Next commission:`，领奖待领时前缀 `"A gate reward is waiting — return to the Five Gates Plaza to claim it. "`）。
+  6. 启动页右下导师纸卡上移（offset_top −204 → −266、bottom −24 → −22），英文多一行后按钮不再被视口下沿裁切。
+  7. 闯关页 `_strip_stat` 副文字缩短：`"%d / 20 mastered"`、`"best %d days · wrote today"`。
+- 文档：`README.md` 整篇重写为英文 v4.0（概览、Quick run、工具链表、核心循环、系统、目录、验证命令、重建、受保护文件）；新增 `build/HOW_TO_RUN.txt`（6711 B 英文完整说明）；删除旧中文 `build/使用说明-Godot版.txt`（备份仍在 `backup/v3.1_before_v4/`）。
+- 验证（最终代码，全部本轮新跑）：
+  - `pwsh -NoProfile -File tools/verify_v4.ps1 -Full` → **RESULT: OK**（data PASS：`game_data sha=ee5b0fdf2579` / real 20274 / crpg 5 NPC 5 拾取 / rpg 4-6-15-8-12，`build/KarmaQuill_save.json` 仅既有 WARN「protected save hash changed」；smoke **808 PASS / 0 FAIL**；e2e **306 PASS / 0 FAIL**；exit 0，stderr 0 字节，日志 `loc_verify_final.log`）。
+  - `tools/r21_fullflow.gd`（真实窗口 1440×860 单会话新档）→ **134 PASS / 0 FAIL**，exit 0，stderr 0 字节（`loc_fullflow_final.log`）。
+  - `tools/r19_shots.gd` 1440 与 1180（`--small`）：AUDIT **11/11 项 issues=0**（settings / header ×3 last_right 1420 / 1429 / badge_wall / home / adventure HUD / character / thought / casebook / shop）；`tools/r20_shots.gd` 双尺寸：AUDIT **8/8 项 issues=0**（5 名牌 + header + adventure_hud + tooltip_v4）。
+  - 截图：`docs/screenshots/` 下 `v4_round-{07,09,11,12,13,14,15,16,17,18,19,20}_*.png` 及 `_1180` 版共 **38 张** 已于 12:45–13:04 由英文版重拍/覆盖并逐张抽检 Read（launch 导师卡完整、home banner、home_1180、campaign、dialogue、check、studio_voices、character 省略号、thoughts 省略号、shop、casebook、badges、result modal、settings、adventure）。
+- 英文版重新导出：`--headless --import` exit 0 → `--export-release "Windows Desktop" build/KarmaQuill.exe` exit 0（74s）→ `build/KarmaQuill.exe` 104,591,872 B（sha256 前16 `39e715f937192a28`）+ `build/KarmaQuill.pck` **1,073,496,604 B**（sha256 前16 `2355e1d4d9770135`，pack 日志确认含 `res://data/game_data_en.json` 与英文 `assets/ui_v4/stamp_seal.png`）。临时目录 `D:\Downloads\tmp\exetest_loc`（仅拷 exe+pck，TEMP/TMP/APPDATA/GODOT_USER_HOME 均指向该目录）实跑 `--screen=home` / `--screen=adventure` / `--screen=studio` 各 `--quit-after 150`：全部 **exit 0**、stdout 163 B、stderr 0 字节、临时目录与 appdata 内 0 个 save 文件。
+- 受保护文件（只读，一字节未动，SHA256 复核一致）：`data/game_data.json` `ee5b0fdf2579…`（118,374 B）｜`data/real_data.json` `24346a760d3a…`（8,030,377 B，20,274 条）｜`data/data_manifest.json` `98850638a75b…`｜`build/KarmaQuill_save.json` `ebbf7b1a8984…`（3,128 B，12-27 00:12 原样）。测试只用副本（`res://.cache/` 临时档，r21 结束自动删除）。只写 D 盘 `D:\KarmaQuill-godot\`（临时脚本/日志在 `D:\Downloads\tmp`），未碰 C 盘只读原版。核心玩法「看帖子 → 写英文回复 → 评分」与全部旧页面保留并真实走通。
+- 代码提交：`25e5b35`（36 files，+2664/−2261，含新文件 `data/game_data_en.json`、`tools/r21_fullflow.gd.uid`）。
+- 未做 / 留给后续：docs/v4/* 中文文档未英文化（非玩家可见）；性能探针（1440×860 FPS/加载耗时）与 12 张 `v4_final_*.png` 成品图本轮被英文化覆盖未做；`tools/*.gd` 注释中仍余少量中文。
+- 阻塞：无。
