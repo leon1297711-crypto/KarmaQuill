@@ -53,7 +53,7 @@
 2. 用 Godot 4.8 导入 `project.godot`（首次导入会重建 `.godot/` 缓存）。
 3. 按 **F5** 运行，或用自带的 *Windows Desktop* 预设导出 exe。
 
-> 预构建的 Windows 可执行文件没有提交进 Git（PCK 约 1 GB），可用 `export_presets.cfg` 在本地导出。
+> **直接下载可玩版：** 从 [v4.0 Release](https://github.com/leon1297711-crypto/KarmaQuill/releases/tag/v4.0) 下载 `KarmaQuill.exe`、`KarmaQuill.pck` 和 `HOW_TO_RUN.txt`，放进同一个文件夹双击 `KarmaQuill.exe` 即可运行。PCK 约 1.02 GB，所以不提交进 Git；也可用 `export_presets.cfg` 本地导出。
 
 ### 复现测试
 

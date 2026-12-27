@@ -55,7 +55,7 @@ Requirements: **Godot 4.8** (standard build) to open or export the project; Pyth
 2. Import `project.godot` in Godot 4.8 (the first import rebuilds the `.godot/` cache).
 3. Press **F5** to run, or export with the included *Windows Desktop* preset.
 
-> The prebuilt Windows executable is not committed to Git (the PCK is ~1 GB); export it locally with `export_presets.cfg`.
+> **Prebuilt Windows build:** download `KarmaQuill.exe`, `KarmaQuill.pck` and `HOW_TO_RUN.txt` from the [v4.0 Release](https://github.com/leon1297711-crypto/KarmaQuill/releases/tag/v4.0), put them in one folder and run the exe. The PCK is ~1 GB, so it is not committed to Git; you can also export it locally with `export_presets.cfg`.
 
 ### Reproduce the checks
 
