@@ -63,7 +63,7 @@ func _setup_showcase_save() -> void:
 	rpg["attr_points_spent"] = 0
 	rpg["rewards_claimed_level"] = 4
 	rpg["migrated_from"] = "v3.1"
-	rpg["milestones"] = ["Lv2 · 2 个思维槽", "Lv3 · 文具四槽全开", "Lv4 · 3 个思维槽"]
+	rpg["milestones"] = ["Lv2 · 2 thought slot(s)", "Lv3 · All four stationery slots open", "Lv4 · 3 thought slot(s)"]
 	rpg["attributes"] = {"intellect": 2, "psyche": 1, "expression": 1, "composure": 1}
 	rpg["skills"] = {"evidence": 4, "logic": 3, "rhetoric": 3, "empathy": 2, "oratory": 2, "composure": 3}
 	rpg["reputation"] = {

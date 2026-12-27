@@ -207,14 +207,14 @@ func _apply_hotspot_state(id: String, state: String) -> void:
 func _npc_state_caption(state: String) -> String:
 	match state:
 		"locked":
-			return "未解锁"
+			return "Locked"
 		"active":
-			return "进行中"
+			return "In progress"
 		"ready":
-			return "可领奖"
+			return "Reward ready"
 		"claimed":
-			return "已完成"
-	return "可交谈"
+			return "Completed"
+	return "Talk"
 
 
 func _npc_state_caption_color(state: String) -> Color:
@@ -1363,7 +1363,7 @@ func _build_one_npc(n: Dictionary, idx: int) -> void:
 	# R20: state caption under the name — crisp 2D pill text above the painterly filter.
 	var st_lbl := Label.new()
 	st_lbl.name = "StateCaption"
-	st_lbl.text = "可交谈"
+	st_lbl.text = "Talk"
 	st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	st_lbl.add_theme_font_override("font", KQUi.font_bold())
 	st_lbl.add_theme_font_size_override("font_size", 9)
@@ -1597,7 +1597,7 @@ func _apply_all_hotspot_states() -> void:
 		if bool(h.get("world_obj", false)):
 			_apply_hotspot_state(str(h["id"]), str(hotspot_states.get(str(h["id"]), "available")))
 
-## R15 thought 「夜航灯」: widen both the hotspot hover/click capture radius and the visible ring.
+## R15 thought "Night Lamp": widen both the hotspot hover/click capture radius and the visible ring.
 func set_hotspot_radius_pct(pct: int) -> void:
 	hotspot_radius_pct = maxi(0, pct)
 	var scale_f: float = 1.0 + float(hotspot_radius_pct) / 100.0
@@ -1627,7 +1627,7 @@ func _build_one_hotspot(rec: Dictionary, kind: String, col: Color, gpos: Vector3
 	var paper := _mat(Color("#efe1c0"), 0.86)
 	var gold_mat := _mat(Color("#c79a55"), 0.42, 0.35)
 	if kind == "spot":
-		# 调查点：矮石碑 + 摊开的旧档案 + 悬浮线索晶石
+		# investigation hotspot: low stone stele + open old archive + floating clue crystal
 		vis.add_child(_cyl(0.21, 0.27, 0.18, _mat(Color("#9b8a6e"), 0.86), Vector3(0.0, 0.09, 0.0), 10))
 		vis.add_child(_cyl(0.16, 0.20, 0.05, _mat(Color("#c7b48e"), 0.8), Vector3(0.0, 0.205, 0.0), 10))
 		var board := _box(Vector3(0.46, 0.05, 0.34), paper, Vector3(0.0, 0.27, 0.0))
@@ -1643,7 +1643,7 @@ func _build_one_hotspot(rec: Dictionary, kind: String, col: Color, gpos: Vector3
 		vis.add_child(seal)
 		rec["gem_base_y"] = 0.92
 	else:
-		# 读帖架：木柱 + 钉着旧纸的告示板 + 墨线 + 悬浮线索晶石
+		# thread stand: wooden post + noticeboard pinned with old paper + ink line + floating clue crystal
 		vis.add_child(_cyl(0.045, 0.06, 0.86, wood, Vector3(0.0, 0.43, 0.0), 8))
 		vis.add_child(_box(Vector3(0.62, 0.46, 0.07), paper, Vector3(0.0, 0.86, 0.0)))
 		vis.add_child(_box(Vector3(0.68, 0.05, 0.09), wood, Vector3(0.0, 1.11, 0.0)))

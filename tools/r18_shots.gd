@@ -144,7 +144,7 @@ func _dump_wall() -> void:
 func _dump_submit() -> void:
 	var res: Dictionary = game.last_submit_result
 	print("[r18] submit score=", res.get("score", 0), " rpg_base=", res.get("rpg_xp_base", 0), " rpg_gained=", res.get("rpg_xp_gained", 0), " rpg.xp=", game.save.rpg.xp, " badges=", str(game.save.badges))
-	for l in ["★ 新徽章 · Amateur Historian · +25 经验", "+%d 经验" % int(res.get("rpg_xp_gained", 0))]:
+	for l in ["★ New badge · Amateur Historian · +25 XP", "+%d XP" % int(res.get("rpg_xp_gained", 0))]:
 		var found: Label = _find_label(game.overlay_host, l)
 		print("[r18] label ", l, " found=", found != null, " rect=", (found.get_global_rect() if found != null else Rect2()))
 

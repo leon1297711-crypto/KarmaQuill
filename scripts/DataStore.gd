@@ -28,6 +28,18 @@ func load_all() -> void:
 		push_error(load_error)
 		return
 	game = gj
+	# R22-loc: English overlay for the read-only, hash-locked game_data.json.
+	# data/game_data_en.json mirrors only the paths of the few Chinese helper fields
+	# (tutorial block, subs.*.scaffold[].zh, UPGRADE_POOL.*[].zh) and is merged over the
+	# in-memory copy; data/game_data.json on disk is never edited.
+	var ep := "res://data/game_data_en.json"
+	if FileAccess.file_exists(ep):
+		var ej = JSON.parse_string(FileAccess.get_file_as_string(ep))
+		if typeof(ej) == TYPE_DICTIONARY:
+			_merge_en_overlay(game, ej)
+		else:
+			load_error = "Invalid game_data_en.json"
+			push_error(load_error)
 	subs = game.get("subs", {})
 	var rp := "res://data/real_data.json"
 	if FileAccess.file_exists(rp):
@@ -70,6 +82,32 @@ func load_all() -> void:
 	else:
 		load_error = "Missing res://data/rpg_rules.json"
 		push_error(load_error)
+
+## R22-loc: recursive overlay merge. Dict leaves from `src` overwrite `dst`; arrays of dicts merge
+## index by index (extra source entries are appended, so an overlay can also extend a list).
+func _merge_en_overlay(dst, src) -> void:
+	if typeof(dst) == TYPE_DICTIONARY and typeof(src) == TYPE_DICTIONARY:
+		for k in src.keys():
+			if str(k).begins_with("_"):
+				continue
+			var sv = src[k]
+			if dst.has(k) and typeof(dst[k]) == TYPE_DICTIONARY and typeof(sv) == TYPE_DICTIONARY:
+				_merge_en_overlay(dst[k], sv)
+			elif dst.has(k) and typeof(dst[k]) == TYPE_ARRAY and typeof(sv) == TYPE_ARRAY:
+				_merge_en_overlay(dst[k], sv)
+			else:
+				dst[k] = sv
+	elif typeof(dst) == TYPE_ARRAY and typeof(src) == TYPE_ARRAY:
+		for i in range(src.size()):
+			if i < dst.size():
+				if typeof(dst[i]) == TYPE_DICTIONARY and typeof(src[i]) == TYPE_DICTIONARY:
+					_merge_en_overlay(dst[i], src[i])
+				elif typeof(dst[i]) == TYPE_ARRAY and typeof(src[i]) == TYPE_ARRAY:
+					_merge_en_overlay(dst[i], src[i])
+				else:
+					dst[i] = src[i]
+			else:
+				dst.append(src[i])
 
 # ---------------------------------------------------------------- v4 RPG content (R09: voices + dialog lines)
 func rpg_voices() -> Dictionary:

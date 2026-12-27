@@ -8,20 +8,20 @@ class_name KQUiV4
 const ART_DIR := "res://assets/ui_v4/"
 
 # ---------------------------------------------------------------- palette (ART_BIBLE §2)
-const C_NIGHT := Color("#1d2a26")        # 墨绿夜 — 60% background / panels
-const C_DEEP := Color("#101815")         # 深墨 — vignette, shadows
-const C_PAPER := Color("#e6d8b8")        # 旧纸 — 30% dossier surfaces
-const C_PAPER_DARK := Color("#cbb892")   # 旧纸暗 — edges, dividers
+const C_NIGHT := Color("#1d2a26")        # ink-green night — 60% background / panels
+const C_DEEP := Color("#101815")         # deep ink — vignette, shadows
+const C_PAPER := Color("#e6d8b8")        # old paper — 30% dossier surfaces
+const C_PAPER_DARK := Color("#cbb892")   # old paper dark — edges, dividers
 const C_PAPER_LIGHT := Color("#eee2c8")
-const C_OCHRE := Color("#b78445")        # 赭金 — 10% accent / interactive
+const C_OCHRE := Color("#b78445")        # ochre gold — 10% accent / interactive
 const C_OCHRE_LIGHT := Color("#d6a565")
 const C_OCHRE_DARK := Color("#8a5f2c")
-const C_RUST := Color("#9e3b2f")         # 铁锈红 — danger / red checks
-const C_MIST := Color("#6f8f9a")         # 雾蓝 — cold light, secondary info
-const C_LAMP := Color("#ffb45a")         # 灯暖 — gas lamps, glows, pickups
-const C_INK := Color("#1a1714")          # 墨黑 — text & outlines on paper
+const C_RUST := Color("#9e3b2f")         # rust red — danger / red checks
+const C_MIST := Color("#6f8f9a")         # mist blue — cold light, secondary info
+const C_LAMP := Color("#ffb45a")         # lamp warm — gas lamps, glows, pickups
+const C_INK := Color("#1a1714")          # ink black — text & outlines on paper
 const C_INK_SOFT := Color("#6f5c47")
-const C_BONE := Color("#f2ead8")         # 骨白 — text on dark
+const C_BONE := Color("#f2ead8")         # bone white — text on dark
 
 # Semantic aliases (shared vocabulary with v3 KQUi, re-pointed to the oil palette)
 const C_BG := C_NIGHT
@@ -43,8 +43,8 @@ const C_PURPLE := Color("#8b7aa8")
 # ---------------------------------------------------------------- inner voices (GAME_DESIGN §3.4)
 const VOICE_ORDER := ["evidence", "logic", "rhetoric", "empathy", "oratory", "composure"]
 const VOICE_NAMES := {
-	"evidence": "考据", "logic": "逻辑", "rhetoric": "修辞",
-	"empathy": "共情", "oratory": "辩才", "composure": "淡定",
+	"evidence": "Evidence", "logic": "Logic", "rhetoric": "Rhetoric",
+	"empathy": "Empathy", "oratory": "Oratory", "composure": "Composure",
 }
 const VOICE_COLOR_HEX := {
 	"evidence": "#6f8f9a", "logic": "#b78445", "rhetoric": "#9e3b2f",
@@ -54,7 +54,7 @@ const VOICE_COLOR_HEX := {
 # ---------------------------------------------------------------- 4 attributes / 6 skills (GAME_DESIGN §3.1)
 const ATTRIBUTE_ORDER := ["intellect", "psyche", "expression", "composure"]
 const ATTRIBUTE_NAMES := {
-	"intellect": "智识", "psyche": "共情", "expression": "表达", "composure": "定力",
+	"intellect": "Intellect", "psyche": "Psyche", "expression": "Expression", "composure": "Composure",
 }
 const SKILL_IDS := ["evidence", "logic", "rhetoric", "empathy", "oratory", "composure"]
 
@@ -124,12 +124,12 @@ static func voice_colors() -> Dictionary:
 static func skill_defs() -> Array:
 	var vc: Dictionary = voice_colors()
 	return [
-		{"id": "evidence", "cn": "考据", "en": "EVIDENCE", "attr": "智识", "attr_id": "intellect", "color": vc["evidence"]},
-		{"id": "logic", "cn": "逻辑", "en": "LOGIC", "attr": "智识", "attr_id": "intellect", "color": vc["logic"]},
-		{"id": "rhetoric", "cn": "修辞", "en": "RHETORIC", "attr": "共情", "attr_id": "psyche", "color": vc["rhetoric"]},
-		{"id": "empathy", "cn": "共情", "en": "EMPATHY", "attr": "共情", "attr_id": "psyche", "color": vc["empathy"]},
-		{"id": "oratory", "cn": "辩才", "en": "ORATORY", "attr": "表达", "attr_id": "expression", "color": vc["oratory"]},
-		{"id": "composure", "cn": "淡定", "en": "COMPOSURE", "attr": "定力", "attr_id": "composure", "color": vc["composure"]},
+		{"id": "evidence", "cn": "Evidence", "en": "EVIDENCE", "attr": "Intellect", "attr_id": "intellect", "color": vc["evidence"]},
+		{"id": "logic", "cn": "Logic", "en": "LOGIC", "attr": "Intellect", "attr_id": "intellect", "color": vc["logic"]},
+		{"id": "rhetoric", "cn": "Rhetoric", "en": "RHETORIC", "attr": "Psyche", "attr_id": "psyche", "color": vc["rhetoric"]},
+		{"id": "empathy", "cn": "Empathy", "en": "EMPATHY", "attr": "Psyche", "attr_id": "psyche", "color": vc["empathy"]},
+		{"id": "oratory", "cn": "Oratory", "en": "ORATORY", "attr": "Expression", "attr_id": "expression", "color": vc["oratory"]},
+		{"id": "composure", "cn": "Composure", "en": "COMPOSURE", "attr": "Composure", "attr_id": "composure", "color": vc["composure"]},
 	]
 
 
@@ -296,8 +296,8 @@ static func skill_row(skill_id: String, cn: String, en: String, color: Color,
 	return r
 
 
-static func portrait_frame(name_text: String = "未命名学者", status: String = "待交谈",
-		status_color: Color = C_MIST, subtitle: String = "五门镇学者") -> KQPortraitFrame:
+static func portrait_frame(name_text: String = "Unnamed Scholar", status: String = "Not met yet",
+		status_color: Color = C_MIST, subtitle: String = "Five Gates Scholar") -> KQPortraitFrame:
 	var f := KQPortraitFrame.new()
 	f.setup(name_text, status, status_color, subtitle)
 	return f

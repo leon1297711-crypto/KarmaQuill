@@ -1,7 +1,7 @@
-# Karma & Quill v4.0 每轮验证脚本
-# 用法：
-#   pwsh -NoProfile -File D:\KarmaQuill-godot\tools\verify_v4.ps1          # 数据完整性 + headless smoke
-#   pwsh -NoProfile -File D:\KarmaQuill-godot\tools\verify_v4.ps1 -Full    # 追加真实窗口 e2e（约 1 分钟）
+# Karma & Quill v4.0 per-round verification script
+# Usage:
+#   pwsh -NoProfile -File D:\KarmaQuill-godot\tools\verify_v4.ps1          # data integrity + headless smoke
+#   pwsh -NoProfile -File D:\KarmaQuill-godot\tools\verify_v4.ps1 -Full    # also runs the real-window e2e suite
 param(
     [switch]$Full,
     [switch]$SkipSmoke

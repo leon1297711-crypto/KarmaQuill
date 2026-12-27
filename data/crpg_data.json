@@ -1,8 +1,8 @@
 {
   "meta": {
-    "title": "油画五门镇",
+    "title": "The Painted Five Gates",
     "subtitle": "THE PAINTED FIVE GATES",
-    "tagline": "左键点地移动 · 探访五门地标 · 找学者猫接委托 · 写作拿 Karma、墨币与徽章",
+    "tagline": "Left-click the ground to walk · visit the five gate landmarks · take commissions from the scholar cats · write for Karma, coins and badges",
     "version": "1.1"
   },
   "world": {
@@ -18,48 +18,48 @@
     "pickups": [
       {
         "id": "page_1",
-        "name": "遗失的书页 · 页一",
+        "name": "Loose Page · Page One",
         "pos": [
           -1.55,
           -1.35
         ],
-        "note": "草稿边角上还留着墨迹。"
+        "note": "Ink still clings to the corner of the draft."
       },
       {
         "id": "page_2",
-        "name": "遗失的书页 · 页二",
+        "name": "Loose Page · Page Two",
         "pos": [
           0.85,
           2.35
         ],
-        "note": "一页被羽毛笔压过的旧稿。"
+        "note": "An old draft pressed flat by a quill."
       },
       {
         "id": "page_3",
-        "name": "遗失的书页 · 页三",
+        "name": "Loose Page · Page Three",
         "pos": [
           -4.25,
           -0.15
         ],
-        "note": "页脚印着一枚小小的罗盘。"
+        "note": "A tiny compass is stamped in the footer."
       },
       {
         "id": "page_4",
-        "name": "遗失的书页 · 页四",
+        "name": "Loose Page · Page Four",
         "pos": [
           1.75,
           -2.05
         ],
-        "note": "墨迹未干，像刚被风吹落。"
+        "note": "The ink is still wet, as if the wind just dropped it."
       },
       {
         "id": "page_5",
-        "name": "遗失的书页 · 页五",
+        "name": "Loose Page · Page Five",
         "pos": [
           0.0,
           -2.45
         ],
-        "note": "最后一页，写着一句拉丁文。"
+        "note": "The last page carries a single line of Latin."
       }
     ],
     "ground_y": 0.045,
@@ -345,9 +345,9 @@
     {
       "id": "npc_historian",
       "stage": "askhistorians",
-      "name": "艾达",
-      "full_name": "学院猫 · 艾达",
-      "title": "历史门守望者",
+      "name": "Ada",
+      "full_name": "Scholar Cat · Ada",
+      "title": "Warden of the History Gate",
       "avatar": "npc_historian",
       "pos": [
         -2.35,
@@ -355,23 +355,23 @@
       ],
       "color": "#ff8a3d",
       "prop": "book",
-      "greet": "欢迎来到五门广场，新来的写手。我是历史门守望者艾达。游荡者只会喊口号，而史官会给出年份、因果与出处。第一封委托：替我回一封关于中世纪城镇卫生的来信。",
-      "greet_active": "又在打磨那封历史回信？记住——先给结论，再给年代与证据，最后收在一句出处上。",
-      "greet_locked": "这道历史门还没向你敞开。先去帮别的守望者写几篇，攒够 Karma 再来。",
-      "greet_ready": "你把那封历史回信写完了？来，把委托奖励领走——这是史官应得的酬劳。",
-      "greet_claimed": "五门广场的风都记得你的好文章。想冲更高分，随时可以再写一版。",
+      "greet": "Welcome to the Five Gates Plaza, new scribe. I am Ada, Warden of the History Gate. Drifters shout slogans; historians give years, causes and sources. First commission: answer a letter for me about sanitation in medieval towns.",
+      "greet_active": "Polishing that history reply again? Remember — verdict first, then dates and evidence, and close on a source line.",
+      "greet_locked": "The History Gate is not open to you yet. Help the other wardens with a few replies, earn more Karma, then come back.",
+      "greet_ready": "You finished that history reply? Come, collect your commission reward — a historian's due.",
+      "greet_claimed": "Even the wind across the Five Gates Plaza remembers your good writing. Whenever you want a higher score, write another version.",
       "flavor": [
-        "别用「long ago」或「medieval times」这种模糊时间词，写出一个世纪或年份更有说服力。",
-        "第一句就把答案抛出来，别把重点埋在后面。",
-        "结尾可以点出你期待看到的史料类型，比如地方档案或市政记录。"
+        "Avoid vague time words like \"long ago\" or \"medieval times\" — a century or a year is far more convincing.",
+        "Drop the answer in the first sentence; don't bury the lede.",
+        "You can close by naming the kind of source you'd expect, such as local archives or town records."
       ]
     },
     {
       "id": "npc_mod",
       "stage": "neutralpolitics",
-      "name": "尼科",
-      "full_name": "辩论猫 · 尼科",
-      "title": "政辩门调停者",
+      "name": "Nico",
+      "full_name": "Debate Cat · Nico",
+      "title": "Moderator of the Politics Gate",
       "avatar": "npc_mod",
       "pos": [
         3.15,
@@ -379,23 +379,23 @@
       ],
       "color": "#5a8dff",
       "prop": "gavel",
-      "greet": "这里是政辩门，吵得再凶也要讲道理。我是调停者尼科。挑一个政策争议，两边都给出证据，别只站队。写得好，我给你盖章。",
-      "greet_active": "那篇政策回帖还在改？把情绪压低一点，把证据抬高一点，你的论点就站得住。",
-      "greet_locked": "政辩门暂时不对你开放。先攒够 Karma，再来这里和稀泥……不，是主持公道。",
-      "greet_ready": "政辩门的委托你完成了？很好，调停者从不欠账——这是你的奖励。",
-      "greet_claimed": "立场可以尖锐，措辞必须体面。想再辩一轮，我随时奉陪。",
+      "greet": "This is the Politics Gate — argue as hard as you like, but argue with reasons. I am Nico, the moderator. Pick a policy dispute, give evidence for both sides, don't just pick a team. Write well and I'll stamp it.",
+      "greet_active": "Still revising that policy reply? Lower the heat, raise the evidence, and your argument will stand.",
+      "greet_locked": "The Politics Gate is closed to you for now. Earn more Karma, then come back to keep the peace... I mean, to keep it fair.",
+      "greet_ready": "You finished the Politics Gate commission? Good — a moderator never welches: here is your reward.",
+      "greet_claimed": "Your position can be sharp; your wording must stay decent. Want another round? I'm always game.",
       "flavor": [
-        "先承认对方观点里合理的那一部分，再提出你的修正，会显得更可信。",
-        "每一条主张后面都跟一个理由或数据，不要连续堆三个没有支撑的判断。",
-        "避免绝对化词语（always / never / everyone），用范围更精确的表达。"
+        "Concede the fair part of the other side's view first, then offer your correction — it reads far more credible.",
+        "Follow every claim with a reason or a number; don't stack three unsupported judgements in a row.",
+        "Avoid absolutes (always / never / everyone); use more precise, qualified wording."
       ]
     },
     {
       "id": "npc_everyday",
       "stage": "amitheasshole",
-      "name": "墨墨",
-      "full_name": "判官猫 · 墨墨",
-      "title": "裁决门书记官",
+      "name": "Momo",
+      "full_name": "Magistrate Cat · Momo",
+      "title": "Clerk of the Verdict Gate",
       "avatar": "npc_everyday",
       "pos": [
         2.75,
@@ -403,23 +403,23 @@
       ],
       "color": "#42d9a5",
       "prop": "quill",
-      "greet": "借过借过，书记官的桌子就在罗盘正中。我是墨墨。这里每天都有「我是不是太过分」的难题——别急着骂人，也别急着和稀泥，先看事实、再看边界。",
-      "greet_active": "裁决还没写完？先说清楚发生了什么，再说你为什么这么判，最后给出一个明确结论。",
-      "greet_locked": "裁决门先关着。等你攒够 Karma，再回来坐这把椅子。",
-      "greet_ready": "判得漂亮。书记官说话算数——这份裁决奖励归你。",
-      "greet_claimed": "五门广场最难的不是判对，而是把理由说清楚。想再断一桩案子，随时来。",
+      "greet": "Excuse me, coming through — the clerk's desk sits right at the compass. I am Momo. Every day brings another \"am I the asshole\" tangle: don't rush to scold, don't rush to split the difference; look at the facts first, then the boundaries.",
+      "greet_active": "Verdict not finished yet? Say what happened, then why you judge it that way, and finish with a clear ruling.",
+      "greet_locked": "The Verdict Gate stays shut for now. Come back to this chair once you've earned enough Karma.",
+      "greet_ready": "Well judged. A clerk keeps their word — this verdict reward is yours.",
+      "greet_claimed": "The hardest thing in the Five Gates Plaza isn't judging right; it's explaining why. Come back whenever you want to hear another case.",
       "flavor": [
-        "先中立复述事实，再写你的判断，读者才愿意相信你不是在拉偏架。",
-        "给当事人留一点体面：指出行为的问题，而不是攻击整个人。",
-        "结尾明确给出判决（NTA / YTA / ESH / NAH）并补一句理由。"
+        "Recount the facts neutrally first, then give your judgement — only then will readers trust you're not taking sides.",
+        "Leave the people involved some dignity: criticise the behaviour, not the whole person.",
+        "End with an explicit verdict (NTA / YTA / ESH / NAH) and one line of reasoning."
       ]
     },
     {
       "id": "npc_teacher",
       "stage": "explainlikeimfive",
-      "name": "苏苏",
-      "full_name": "讲学猫 · 苏苏",
-      "title": "启蒙门导师",
+      "name": "Susu",
+      "full_name": "Teacher Cat · Susu",
+      "title": "Mentor of the ELI5 Gate",
       "avatar": "npc_teacher",
       "pos": [
         -4.25,
@@ -427,23 +427,23 @@
       ],
       "color": "#ffc63d",
       "prop": "blocks",
-      "greet": "嗨！我是启蒙门导师苏苏。把复杂的东西讲给五岁小孩听，比写论文还难——不能堆术语，要用一个生活里的比喻，还得别把事实讲错。要不要试一题？",
-      "greet_active": "那篇科普还在写？想象你面前坐着一个五岁小孩，他听不懂「流动性」，但听得懂「糖果不够分」。",
-      "greet_locked": "启蒙门还需要一点 Karma 才开门。多写几篇，老师等你。",
-      "greet_ready": "你把那道难题讲明白了！来，老师的奖励——拿去买点墨水吧。",
-      "greet_claimed": "能讲给小孩听，才算真的懂了。还想挑战哪道题？",
+      "greet": "Hi! I'm Susu, mentor of the ELI5 Gate. Explaining something complicated to a five-year-old is harder than writing a paper — no jargon, one everyday analogy, and don't get the facts wrong. Fancy a question?",
+      "greet_active": "Still writing that explainer? Picture a five-year-old in front of you: they won't follow \"liquidity\", but they'll follow \"not enough candy to go round\".",
+      "greet_locked": "The ELI5 Gate needs a little more Karma before it opens. Write a few more replies — your teacher will wait.",
+      "greet_ready": "You made that hard question clear! Here, your teacher's reward — go buy some ink.",
+      "greet_claimed": "If you can explain it to a child, you truly understand it. Which question next?",
       "flavor": [
-        "开头用一句日常类比，再解释这个类比对应真实世界的哪一部分。",
-        "一个段落只放一个新概念，别一口气塞三个术语。",
-        "写完读一遍：如果五岁小孩会问「为什么」，就再加一句解释。"
+        "Open with an everyday analogy, then map it back to the real thing.",
+        "One new idea per paragraph; don't cram three terms into one breath.",
+        "Read it back: if a five-year-old would ask \"why?\", add one more sentence."
       ]
     },
     {
       "id": "npc_memeuser",
       "stage": "historymemes",
-      "name": "皮皮",
-      "full_name": "乐子猫 · 皮皮",
-      "title": "迷因门藏宝人",
+      "name": "Pip",
+      "full_name": "Meme Cat · Pip",
+      "title": "Keeper of the Meme Gate",
       "avatar": "npc_memeuser",
       "pos": [
         2.45,
@@ -451,56 +451,56 @@
       ],
       "color": "#ff5a5f",
       "prop": "controller",
-      "greet": "哟，新面孔！我是迷因门藏宝人皮皮。历史梗不是瞎玩——你得先讲对史实，再让笑点落在反差上。敢不敢接最后一关？",
-      "greet_active": "那篇历史梗回帖还在憋？先把时间地点人物摆正，再抖包袱，别为了好笑牺牲准确。",
-      "greet_locked": "迷因门的宝箱上着锁，需要 420 Karma。先别急，广场上还有四条路可以走。",
-      "greet_ready": "哈哈哈哈这梗我收下了！藏宝人说到做到——奖励拿去！",
-      "greet_claimed": "好梗会过时，史实不会。想再整一个活，随时回来找我。",
+      "greet": "Oi, a new face! I'm Pip, keeper of the Meme Gate. History memes aren't just jokes — get the history right first, then let the punchline land on the contrast. Dare to take the last gate?",
+      "greet_active": "Still chewing on that history meme reply? Set the time, place and people straight first, then drop the punchline — don't trade accuracy for a laugh.",
+      "greet_locked": "The Meme Gate chest is locked and needs 420 Karma. No rush — there are four other roads across the plaza.",
+      "greet_ready": "Hahaha, I'll take that joke! A keeper keeps their word — here's your reward!",
+      "greet_claimed": "Good memes age; facts don't. Want to pull another stunt? You know where to find me.",
       "flavor": [
-        "先花一两句交代清楚史实背景，再抛出反差或包袱。",
-        "别把梗建立在地域、种族或受害者的痛苦上——好笑不等于刻薄。",
-        "结尾补一句「为什么这个反差成立」，笑点会更高级。"
+        "Spend a sentence or two setting the historical scene, then drop the contrast or punchline.",
+        "Don't build a joke on region, race or a victim's pain — funny is not the same as cruel.",
+        "Close with one line on why the contrast works; it raises the whole joke."
       ]
     }
   ],
   "hud": {
-    "area": "油画五门镇 · THE PAINTED FIVE GATES",
-    "hint": "左键点地面移动 · 左键点学者猫交谈 · 点金色书页拾取",
-    "quest_title": "冒险手册",
-    "quest_sub": "五位守望者的写作委托",
-    "pages_label": "遗失的书页",
-    "well_label": "五门镇 · 潮汐港湾"
+    "area": "THE PAINTED FIVE GATES",
+    "hint": "Left-click the ground to walk · left-click a scholar cat to talk · click a glowing page to pick it up",
+    "quest_title": "Adventure Handbook",
+    "quest_sub": "Writing commissions from the five wardens",
+    "pages_label": "Loose Pages",
+    "well_label": "Five Gates · Tidal Harbour"
   },
   "tutorial": {
-    "kicker": "HOW TO PLAY · CRPG 冒险指南",
-    "title": "第一次玩，照着 4 步走",
-    "lead": "这是五门广场：一座可以用鼠标左键点地行走的 3D 学者营地。五位学者猫各自守着一扇社区传送门，找他们接委托、写英文回帖，带奖励回来领赏。",
+    "kicker": "HOW TO PLAY · CRPG FIELD GUIDE",
+    "title": "First time here? Follow 4 steps",
+    "lead": "This is the Five Gates Plaza: a 3D scholar camp you walk through by left-clicking the ground. Five scholar cats each guard a community gate — take their commissions, write an English reply, and come back for your reward.",
     "steps": [
       {
         "n": "1",
-        "t": "左键点地面，让小猫走过去",
-        "d": "鼠标移到想去的空地（发亮罗盘圆盘内），按鼠标左键就会走过去；右下角小地图也能点。地面上发光的书页可以顺路拾取。"
+        "t": "Left-click the ground to walk",
+        "d": "Move the mouse to where you want to go (inside the glowing compass disc) and left-click; the minimap in the bottom-right corner works too. Glowing pages on the ground can be picked up on the way."
       },
       {
         "n": "2",
-        "t": "左键点学者猫，开始交谈",
-        "d": "把鼠标移到五只学者猫身上会有金圈和名字提示，点一下会自动走过去并弹出对话框。"
+        "t": "Left-click a scholar cat to talk",
+        "d": "Hover over one of the five scholar cats for a gold ring and name tag; click and the cat walks over and opens the dialogue."
       },
       {
         "n": "3",
-        "t": "在对话里接委托，打开写作台",
-        "d": "对话框里选「接取委托 · 打开写作台」，写 100–130 词英文回复（最少 20 词），点 Submit 提交评分。"
+        "t": "Accept the commission and open the Writing Studio",
+        "d": "In the dialogue choose \"Take the commission · open the Writing Studio\", write a 100–130-word English reply (20 words minimum) and hit Submit for a score."
       },
       {
         "n": "4",
-        "t": "回广场找导师领奖励",
-        "d": "拿到 85+ 分后回到五门广场，再找那位学者猫说话，选「领取通关奖励」，拿 Karma、墨币、灵感，并解锁下一扇传送门。"
+        "t": "Return to the plaza and claim your reward",
+        "d": "After scoring 85+, come back to the Five Gates Plaza, talk to that scholar cat again and choose \"Claim the stage reward\" for Karma, coins and inspiration — and to unlock the next gate."
       }
     ],
-    "tip": "一句话记住：点地走 → 点猫聊 → 接委托写回复 → 回广场领赏。不想走路时，点右侧「冒险手册」里的委托，小猫会自动跑过去。",
-    "foot": "小提示：顶栏「画质」按钮可以调画质、全屏和垂直同步；「?」随时重新打开这份冒险指南。",
-    "cta_primary": "进入五门广场 →",
-    "cta_real": "先逛 Real threads",
-    "cta_close": "知道了，我自己来"
+    "tip": "Remember it in one line: click to walk → click a cat to talk → take a commission and write → return to the plaza to claim. In a hurry? Click a commission in the Adventure Handbook on the right and your cat runs there.",
+    "foot": "Tip: the Quality button in the top bar sets graphics, fullscreen and V-Sync; \"?\" reopens this field guide any time.",
+    "cta_primary": "Enter the Five Gates Plaza →",
+    "cta_real": "Browse Real Threads first",
+    "cta_close": "Got it, I'll explore"
   }
 }

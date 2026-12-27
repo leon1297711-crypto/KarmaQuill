@@ -1,6 +1,6 @@
 extends PanelContainer
 class_name KQVoiceColumn
-## v4 inner-voice column: the six voices (考据/逻辑/修辞/共情/辩才/淡定).
+## v4 inner-voice column: the six voices (Evidence/Logic/Rhetoric/Empathy/Oratory/Composure).
 ## Idle rows sit at 0.55 alpha; a triggered voice lights up in its accent colour with one line of text.
 
 signal voice_pressed(voice_id: String)
@@ -13,8 +13,8 @@ const IDLE_ALPHA := 0.55
 
 const ORDER: Array[String] = ["evidence", "logic", "rhetoric", "empathy", "oratory", "composure"]
 const DEFAULT_NAMES := {
-	"evidence": "考据", "logic": "逻辑", "rhetoric": "修辞",
-	"empathy": "共情", "oratory": "辩才", "composure": "淡定",
+	"evidence": "Evidence", "logic": "Logic", "rhetoric": "Rhetoric",
+	"empathy": "Empathy", "oratory": "Oratory", "composure": "Composure",
 }
 const DEFAULT_COLORS := {
 	"evidence": Color("#6f8f9a"),
@@ -45,7 +45,7 @@ func _init() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	root.add_child(head)
-	_header_title = KQUi.label("内心声音", 14, C_BONE, false, true)
+	_header_title = KQUi.label("Inner voices", 14, C_BONE, false, true)
 	head.add_child(_header_title)
 	head.add_child(KQUi.spacer(true))
 	var en := KQUi.label("INNER VOICES", 9, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.44), false, false)
@@ -105,7 +105,7 @@ func _build_style() -> void:
 		add_theme_stylebox_override("panel", fb)
 
 
-## Optional voices dict: id -> {"name": "考据", "color": Color or "#6f8f9a", "line": "..."}
+## Optional voices dict: id -> {"name": "Evidence", "color": Color or "#6f8f9a", "line": "..."}
 func setup(voices: Dictionary = {}) -> KQVoiceColumn:
 	_build_rows(voices)
 	return self
@@ -153,7 +153,7 @@ func _make_row(vid: String, vname: String, vcolor: Color) -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	panel.tooltip_text = "内心声音 · " + vname
+	panel.tooltip_text = "Inner voices · " + vname
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sb := StyleBoxFlat.new()
 	sb.set_corner_radius_all(5)

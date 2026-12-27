@@ -75,28 +75,28 @@ func _static_checks() -> void:
 	var vc: Dictionary = KQUiV4.voice_colors()
 	_check(vc.size() == 6 and vc["evidence"] == Color("#6f8f9a") and vc["empathy"] == Color("#42d9a5") and vc["composure"] == Color("#e6d8b8"),
 		"6 voice colours match GAME_DESIGN §3.4")
-	_check(KQUiV4.VOICE_NAMES["evidence"] == "考据" and KQUiV4.VOICE_NAMES["logic"] == "逻辑" and KQUiV4.VOICE_NAMES["rhetoric"] == "修辞"
-		and KQUiV4.VOICE_NAMES["empathy"] == "共情" and KQUiV4.VOICE_NAMES["oratory"] == "辩才" and KQUiV4.VOICE_NAMES["composure"] == "淡定",
-		"6 voice names: 考据/逻辑/修辞/共情/辩才/淡定")
+	_check(KQUiV4.VOICE_NAMES["evidence"] == "Evidence" and KQUiV4.VOICE_NAMES["logic"] == "Logic" and KQUiV4.VOICE_NAMES["rhetoric"] == "Rhetoric"
+		and KQUiV4.VOICE_NAMES["empathy"] == "Empathy" and KQUiV4.VOICE_NAMES["oratory"] == "Oratory" and KQUiV4.VOICE_NAMES["composure"] == "Composure",
+		"6 voice names: Evidence/Logic/Rhetoric/Empathy/Oratory/Composure")
 	var defs: Array = KQUiV4.skill_defs()
 	var ids: Array = []
 	for d in defs:
 		ids.append(d["id"])
 	_check(defs.size() == 6 and ids == ["evidence", "logic", "rhetoric", "empathy", "oratory", "composure"],
 		"skill_defs(): 6 skills in canonical order")
-	_check(KQUiV4.ATTRIBUTE_NAMES.size() == 4 and KQUiV4.ATTRIBUTE_NAMES["intellect"] == "智识" and KQUiV4.ATTRIBUTE_NAMES["composure"] == "定力",
-		"4 attributes 智识/共情/表达/定力 defined")
+	_check(KQUiV4.ATTRIBUTE_NAMES.size() == 4 and KQUiV4.ATTRIBUTE_NAMES["intellect"] == "Intellect" and KQUiV4.ATTRIBUTE_NAMES["composure"] == "Composure",
+		"4 attributes Intellect/Empathy/Expression/Composure defined")
 
 	# legacy KQUi compatibility (must stay untouched & working)
 	_check(KQUi.C_ORANGE == Color("#ff6a2a") and KQUi.C_BG == Color("#070b13") and KQUi.C_GOLD == Color("#ffc857"),
 		"legacy KQUi constants unchanged")
 	var lp: PanelContainer = KQUi.panel()
 	_check(lp != null and lp.has_theme_stylebox_override("panel"), "legacy KQUi.panel() still works")
-	var lb: Button = KQUi.button("旧按钮", true, false, false)
-	_check(lb != null and lb.has_theme_stylebox_override("normal") and lb.text == "旧按钮", "legacy KQUi.button() still works")
-	var lt: TextEdit = KQUi.text_edit("旧稿纸")
-	_check(lt != null and lt.text == "旧稿纸" and lt.has_theme_stylebox_override("normal"), "legacy KQUi.text_edit() still works")
-	var lpill: PanelContainer = KQUi.pill("旧标签", KQUi.C_ORANGE_LIGHT, Color(1, 0.4, 0.1, 0.12))
+	var lb: Button = KQUi.button("Old button", true, false, false)
+	_check(lb != null and lb.has_theme_stylebox_override("normal") and lb.text == "Old button", "legacy KQUi.button() still works")
+	var lt: TextEdit = KQUi.text_edit("Old paper")
+	_check(lt != null and lt.text == "Old paper" and lt.has_theme_stylebox_override("normal"), "legacy KQUi.text_edit() still works")
+	var lpill: PanelContainer = KQUi.pill("Old label", KQUi.C_ORANGE_LIGHT, Color(1, 0.4, 0.1, 0.12))
 	_check(lpill != null and lpill.get_child_count() == 1, "legacy KQUi.pill() still works")
 	var lprog: ProgressBar = KQUi.progress(3, 10)
 	_check(lprog != null and absf(lprog.value - 3.0) < 0.001, "legacy KQUi.progress() still works")
@@ -110,8 +110,8 @@ func _static_checks() -> void:
 	var grn: TextureRect = KQUiV4.grain_overlay(0.5)
 	_check(vig.texture != null and grn.texture != null and grn.stretch_mode == TextureRect.STRETCH_TILE and absf(grn.modulate.a - 0.5) < 0.01,
 		"vignette + tileable grain overlays available")
-	var pl: PanelContainer = KQUiV4.pill("测试", KQUiV4.C_OCHRE_LIGHT, Color(0.72, 0.52, 0.27, 0.14))
-	_check(pl.get_child_count() == 1 and (pl.get_child(0) as Label).text == "测试", "pill() helper builds label chip")
+	var pl: PanelContainer = KQUiV4.pill("Test", KQUiV4.C_OCHRE_LIGHT, Color(0.72, 0.52, 0.27, 0.14))
+	_check(pl.get_child_count() == 1 and (pl.get_child(0) as Label).text == "Test", "pill() helper builds label chip")
 
 
 # ================================================================ gallery
@@ -155,9 +155,9 @@ func _build_gallery() -> void:
 	page.add_child(header)
 	var brand := KQUiV4.label("KARMA & QUILL", 26, C_BONE, false, true, true)
 	header.add_child(brand)
-	header.add_child(KQUiV4.pill("v4.0 · 油画五门镇 UI KIT", C_OCHRE_LIGHT, Color(0.72, 0.52, 0.27, 0.20), 11))
+	header.add_child(KQUiV4.pill("v4.0 · The Painted Five Gates UI KIT", C_OCHRE_LIGHT, Color(0.72, 0.52, 0.27, 0.20), 11))
 	header.add_child(KQUiV4.spacer(true))
-	var hsub := KQUiV4.label("R02 组件总览 · 旧纸卷宗 / 墨绿 HUD / 内心声音 / 2d6 检定", 12, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.62))
+	var hsub := KQUiV4.label("R02 component showcase · Aged paper dossier / Ink-green HUD / Inner voices / 2d6 check", 12, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.62))
 	header.add_child(hsub)
 	var seal_top := KQUiV4.stamp("seal")
 	seal_top.custom_minimum_size = Vector2(46, 46)
@@ -197,15 +197,15 @@ func _build_col_paper(body: HBoxContainer) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	v.add_child(head)
-	head.add_child(KQUiV4.ink_label("旧纸卷宗 · PaperPanel", 21, true, true))
+	head.add_child(KQUiV4.ink_label("Aged paper dossier · PaperPanel", 21, true, true))
 	head.add_child(KQUiV4.spacer(true))
 	head.add_child(KQUiV4.ink_label("D O S S I E R   ·   0 1", 10, false, false, Color(C_INK_SOFT.r, C_INK_SOFT.g, C_INK_SOFT.b, 0.75)))
 
-	v.add_child(KQUiV4.label("旧纸 #e6d8b8 · 墨绿 #1d2a26 · 赭金 #b78445 · 铁锈红 #9e3b2f · 雾蓝 #6f8f9a", 12, C_INK_SOFT, true))
+	v.add_child(KQUiV4.label("Old paper #e6d8b8 · Ink green #1d2a26 · Ochre gold #b78445 · Rust red #9e3b2f · Mist blue #6f8f9a", 12, C_INK_SOFT, true))
 	v.add_child(KQUiV4.divider(true, 10))
 
-	v.add_child(_cap_ink("InkTabs · 纸面标签（激活项手绘赭金下划线）"))
-	var tabs_paper := KQUiV4.ink_tabs(["原帖", "笔记本", "单词卡片", "徽章"], 1, "paper")
+	v.add_child(_cap_ink("InkTabs · paper tabs (active item gets a hand-drawn ochre underline)"))
+	var tabs_paper := KQUiV4.ink_tabs(["Threads", "Notebook", "Word cards", "Badges"], 1, "paper")
 	v.add_child(tabs_paper)
 	refs["tabs_paper"] = tabs_paper
 
@@ -214,10 +214,10 @@ func _build_col_paper(body: HBoxContainer) -> void:
 	var row_b := HBoxContainer.new()
 	row_b.add_theme_constant_override("separation", 9)
 	v.add_child(row_b)
-	var b_primary := KQUiV4.ink_button("提交评分", "primary")
-	var b_secondary := KQUiV4.ink_button("稍后再看", "secondary")
-	var b_ghost := KQUiV4.ink_button("预览", "ghost")
-	var b_danger := KQUiV4.ink_button("重置草稿", "danger")
+	var b_primary := KQUiV4.ink_button("Submit for a score", "primary")
+	var b_secondary := KQUiV4.ink_button("See you later", "secondary")
+	var b_ghost := KQUiV4.ink_button("Preview", "ghost")
+	var b_danger := KQUiV4.ink_button("Reset draft", "danger")
 	row_b.add_child(b_primary)
 	row_b.add_child(b_secondary)
 	row_b.add_child(b_ghost)
@@ -230,11 +230,11 @@ func _build_col_paper(body: HBoxContainer) -> void:
 	var row_bs := HBoxContainer.new()
 	row_bs.add_theme_constant_override("separation", 8)
 	v.add_child(row_bs)
-	var bs_primary := KQUiV4.ink_button("＋ 新线索", "primary", true)
-	var bs_secondary := KQUiV4.ink_button("稍后", "secondary", true)
-	var bs_ghost := KQUiV4.ink_button("编辑", "ghost", true)
-	var bs_danger := KQUiV4.ink_button("删除", "danger", true)
-	var bs_disabled := KQUiV4.ink_button("已提交", "secondary", true)
+	var bs_primary := KQUiV4.ink_button("+ New clue", "primary", true)
+	var bs_secondary := KQUiV4.ink_button("Later", "secondary", true)
+	var bs_ghost := KQUiV4.ink_button("Edit", "ghost", true)
+	var bs_danger := KQUiV4.ink_button("Delete", "danger", true)
+	var bs_disabled := KQUiV4.ink_button("Submitted", "secondary", true)
 	bs_disabled.disabled = true
 	row_bs.add_child(bs_primary)
 	row_bs.add_child(bs_secondary)
@@ -245,7 +245,7 @@ func _build_col_paper(body: HBoxContainer) -> void:
 	refs["b_small_disabled"] = bs_disabled
 
 	v.add_child(KQUiV4.divider(true, 10))
-	v.add_child(_cap_ink("印章 · stamp_seal / stamp_closed / stamp_mastered"))
+	v.add_child(_cap_ink("Stamps · stamp_seal / stamp_closed / stamp_mastered"))
 	var stamp_row := HBoxContainer.new()
 	stamp_row.add_theme_constant_override("separation", 10)
 	v.add_child(stamp_row)
@@ -269,22 +269,22 @@ func _build_col_paper(body: HBoxContainer) -> void:
 	sheet.add_child(sv)
 	var sh_head := HBoxContainer.new()
 	sv.add_child(sh_head)
-	sh_head.add_child(KQUiV4.ink_label("案卷 #07 · 历史门", 15, true, true))
+	sh_head.add_child(KQUiV4.ink_label("Dossier #07 · History Gate", 15, true, true))
 	sh_head.add_child(KQUiV4.spacer(true))
-	sh_head.add_child(KQUiV4.label("已读原帖", 11, C_OCHRE_DARK, false, true))
+	sh_head.add_child(KQUiV4.label("Thread read", 11, C_OCHRE_DARK, false, true))
 	sv.add_child(KQUiV4.divider(true, 8))
 	var sample := KQUiV4.label("The accounts of 1789 in this thread leave out the grain riots, the price of bread, and who actually paid for the Bastille's gunpowder.", 13, Color("#3a3026"), true, false, true)
 	sv.add_child(sample)
 	var sh_foot := HBoxContainer.new()
 	sv.add_child(sh_foot)
-	sh_foot.add_child(KQUiV4.label("线索 2 / 3", 11, C_OCHRE_DARK, false, true))
+	sh_foot.add_child(KQUiV4.label("Clues 2 / 3", 11, C_OCHRE_DARK, false, true))
 	sh_foot.add_child(KQUiV4.spacer(true))
-	sh_foot.add_child(KQUiV4.label("最佳分 86", 11, C_INK, false, true))
+	sh_foot.add_child(KQUiV4.label("Best score 86", 11, C_INK, false, true))
 	sh_foot.add_child(KQUiV4.spacer(true))
-	sh_foot.add_child(KQUiV4.label("翻开卷宗 →", 11, C_OCHRE_DARK, false, true))
+	sh_foot.add_child(KQUiV4.label("Open dossier →", 11, C_OCHRE_DARK, false, true))
 
 	v.add_child(KQUiV4.spacer(true))
-	v.add_child(KQUiV4.label("素材：tools/gen_ui_art_v4.py → assets/ui_v4/（28 件，固定 seed 程序化生成）· 旧 KQUi API 保持兼容", 10, Color(C_INK_SOFT.r, C_INK_SOFT.g, C_INK_SOFT.b, 0.85)))
+	v.add_child(KQUiV4.label("Assets: tools/gen_ui_art_v4.py → assets/ui_v4/ (28 pieces, procedural with fixed seed) · legacy KQUi API stays compatible", 10, Color(C_INK_SOFT.r, C_INK_SOFT.g, C_INK_SOFT.b, 0.85)))
 
 
 func _build_col_dark(body: HBoxContainer) -> void:
@@ -301,16 +301,16 @@ func _build_col_dark(body: HBoxContainer) -> void:
 
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	head.add_child(KQUiV4.label("墨绿 HUD · PaperDark", 19, C_BONE, false, true, true))
+	head.add_child(KQUiV4.label("Ink-green HUD · PaperDark", 19, C_BONE, false, true, true))
 	head.add_child(KQUiV4.spacer(true))
 	head.add_child(KQUiV4.label("HUD / RPG", 9, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.46), false, true))
-	v.add_child(KQUiV4.label("角色牌 · 经验条 · 技能行 · 2d6 检定（深底骨白字）", 11, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.62), true))
+	v.add_child(KQUiV4.label("Character card · XP bar · skill rows · 2d6 check (bone-white text on dark)", 11, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.62), true))
 
-	var tabs_dark := KQUiV4.ink_tabs(["冒险", "笔记本", "徽章", "角色"], 0, "dark")
+	var tabs_dark := KQUiV4.ink_tabs(["Adventure", "Notebook", "Badges", "Character"], 0, "dark")
 	v.add_child(tabs_dark)
 	refs["tabs_dark"] = tabs_dark
 
-	v.add_child(_cap_bone("XPBar · 经验条（墨线刻度 25 / 50 / 75%）"))
+	v.add_child(_cap_bone("XPBar · XP bar (ink tick marks at 25 / 50 / 75%)"))
 	var xp1 := KQUiV4.xp_bar(3, 76, 160)
 	v.add_child(xp1)
 	var xp2 := KQUiV4.xp_bar(6, 236, 280)
@@ -322,9 +322,9 @@ func _build_col_dark(body: HBoxContainer) -> void:
 
 	var sk_head := HBoxContainer.new()
 	v.add_child(sk_head)
-	sk_head.add_child(_cap_bone("SkillRow · 6 技能（+ 为可分配点数）"))
+	sk_head.add_child(_cap_bone("SkillRow · 6 skills (+ marks unspent points)"))
 	sk_head.add_child(KQUiV4.spacer(true))
-	sk_head.add_child(KQUiV4.pill("技能点 2", C_OCHRE_LIGHT, Color(0.72, 0.52, 0.27, 0.18), 10))
+	sk_head.add_child(KQUiV4.pill("Skill points 2", C_OCHRE_LIGHT, Color(0.72, 0.52, 0.27, 0.18), 10))
 
 	var sk_vals := {"evidence": 3, "logic": 2, "rhetoric": 3, "empathy": 2, "oratory": 2, "composure": 2}
 	var sk_plus := {"logic": true, "composure": true}
@@ -339,9 +339,9 @@ func _build_col_dark(body: HBoxContainer) -> void:
 	v.add_child(KQUiV4.divider(false, 10))
 	var dice_head := HBoxContainer.new()
 	v.add_child(dice_head)
-	dice_head.add_child(_cap_bone("DieRoll · 2d6（滚动 0.6s，6/6 金框 · 1/1 锈红框）"))
+	dice_head.add_child(_cap_bone("DieRoll · 2d6 (0.6s roll, 6/6 gold frame · 1/1 rust-red frame)"))
 	dice_head.add_child(KQUiV4.spacer(true))
-	dice_head.add_child(KQUiV4.label("2d6 + 技能", 10, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.48), false, false))
+	dice_head.add_child(KQUiV4.label("2d6 + skill", 10, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.48), false, false))
 
 	var dice_row := HBoxContainer.new()
 	dice_row.add_theme_constant_override("separation", 22)
@@ -354,7 +354,7 @@ func _build_col_dark(body: HBoxContainer) -> void:
 	dice_row.add_child(blk1)
 	var die_crit := KQUiV4.die_roll(6, 6)
 	blk1.add_child(die_crit)
-	var cap1 := KQUiV4.label("6 · 6 大成功 · 金框", 11, C_OCHRE_LIGHT, false, true)
+	var cap1 := KQUiV4.label("6 · 6 Critical success · gold frame", 11, C_OCHRE_LIGHT, false, true)
 	cap1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	blk1.add_child(cap1)
 
@@ -363,7 +363,7 @@ func _build_col_dark(body: HBoxContainer) -> void:
 	dice_row.add_child(blk2)
 	var die_fail := KQUiV4.die_roll(1, 1)
 	blk2.add_child(die_fail)
-	var cap2 := KQUiV4.label("1 · 1 大失败 · 锈红框", 11, Color("#d68878"), false, true)
+	var cap2 := KQUiV4.label("1 · 1 Critical failure · rust-red frame", 11, Color("#d68878"), false, true)
 	cap2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	blk2.add_child(cap2)
 
@@ -371,7 +371,7 @@ func _build_col_dark(body: HBoxContainer) -> void:
 	refs["die_fail"] = die_fail
 
 	v.add_child(KQUiV4.spacer(true))
-	v.add_child(KQUiV4.label("墨绿 60% · 旧纸 30% · 赭金/铁锈红 10% —— 每个界面只留一处主焦点", 10, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.42)))
+	v.add_child(KQUiV4.label("Ink green 60% · old paper 30% · ochre gold/rust red 10% — one focal point per screen", 10, Color(C_BONE.r, C_BONE.g, C_BONE.b, 0.42)))
 
 
 func _build_col_portrait(body: HBoxContainer) -> void:
@@ -383,8 +383,8 @@ func _build_col_portrait(body: HBoxContainer) -> void:
 	body.add_child(col3)
 
 	var voice := KQUiV4.voice_column({
-		"logic": {"line": "连接词太少，第二段跳得太快。"},
-		"rhetoric": {"line": "“重要”重复三次，换个词。"},
+		"logic": {"line": "Too few connectors; the second paragraph jumps ahead."},
+		"rhetoric": {"line": "\"Important\" repeats three times; try another word."},
 	})
 	voice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	voice.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -396,7 +396,7 @@ func _build_col_portrait(body: HBoxContainer) -> void:
 	center.size_flags_vertical = Control.SIZE_SHRINK_END
 	col3.add_child(center)
 
-	var portrait := KQUiV4.portrait_frame("艾达", "可交谈", C_OCHRE_LIGHT, "历史门 · AskHistorians")
+	var portrait := KQUiV4.portrait_frame("Ada", "Talk", C_OCHRE_LIGHT, "History Gate · AskHistorians")
 	var av := "res://assets/avatars/npc_historian.png"
 	if ResourceLoader.exists(av):
 		portrait.set_portrait_texture(load(av))
@@ -495,12 +495,12 @@ func _component_checks() -> void:
 		"VoiceColumn: 6 voices in canonical order")
 	_check(voice.is_active("logic") and voice.is_active("rhetoric") and not voice.is_active("evidence"),
 		"VoiceColumn: initial sample highlights logic + rhetoric")
-	_check(voice.get_displayed_line("logic") == "连接词太少，第二段跳得太快。" and voice.get_row_panel("logic").modulate.a == 1.0,
+	_check(voice.get_displayed_line("logic") == "Too few connectors; the second paragraph jumps ahead." and voice.get_row_panel("logic").modulate.a == 1.0,
 		"VoiceColumn: active voice shows its line at full alpha")
 	_check(voice.get_displayed_line("evidence") == "……" and absf(voice.get_row_panel("evidence").modulate.a - 0.55) < 0.01,
 		"VoiceColumn: idle voice at 0.55 alpha with '……'")
-	voice.speak("oratory", "先别急着下结论。")
-	_check(voice.is_active("oratory") and voice.get_active_ids() == ["logic", "rhetoric", "oratory"] and voice.get_line("oratory") == "先别急着下结论。",
+	voice.speak("oratory", "Hold the Verdict.")
+	_check(voice.is_active("oratory") and voice.get_active_ids() == ["logic", "rhetoric", "oratory"] and voice.get_line("oratory") == "Hold the Verdict.",
 		"VoiceColumn.speak(): activates voice and stores line")
 	voice.silence("oratory")
 	_check(not voice.is_active("oratory") and voice.get_line("oratory") == "" and voice.get_displayed_line("oratory") == "……",
@@ -512,22 +512,22 @@ func _component_checks() -> void:
 	click.pressed = true
 	voice.get_row_panel("evidence").gui_input.emit(click)
 	_check(v_sig == ["evidence"], "VoiceColumn row click emits voice_pressed('evidence')")
-	var tmp_v := KQUiV4.voice_column({"logic": {"line": "自定义台词", "name": "逻辑"}})
-	_check(tmp_v.is_active("logic") and tmp_v.get_line("logic") == "自定义台词" and tmp_v.get_voice_count() == 6,
+	var tmp_v := KQUiV4.voice_column({"logic": {"line": "Custom line", "name": "Logic"}})
+	_check(tmp_v.is_active("logic") and tmp_v.get_line("logic") == "Custom line" and tmp_v.get_voice_count() == 6,
 		"VoiceColumn.setup(voices): custom line stays active after build")
 
 	# ---- PortraitFrame
 	var pf: KQPortraitFrame = refs["portrait"]
-	_check(pf.get_name_text() == "艾达" and pf.get_status_text() == "可交谈" and pf.get_subtitle() == "历史门 · AskHistorians",
+	_check(pf.get_name_text() == "Ada" and pf.get_status_text() == "Talk" and pf.get_subtitle() == "History Gate · AskHistorians",
 		"PortraitFrame: name/status/subtitle stored")
 	_check(pf.has_portrait() and not pf._placeholder.visible and pf._content.get_child_count() == 1,
 		"PortraitFrame.set_portrait_texture(): portrait shown, placeholder hidden")
 	_check(pf.get_portrait_overlay().texture != null and pf.get_portrait_slot() != null, "PortraitFrame: paper frame overlay + slot present")
-	pf.set_status("可领奖", C_OCHRE)
-	_check(pf._status_lbl.text == "可领奖" and pf._status_sb.bg_color.r < 0.25 and pf._status_sb.bg_color.a > 0.85
+	pf.set_status("Reward ready", C_OCHRE)
+	_check(pf._status_lbl.text == "Reward ready" and pf._status_sb.bg_color.r < 0.25 and pf._status_sb.bg_color.a > 0.85
 		and pf._status_lbl.get_theme_color("font_color").r > 0.7,
 		"PortraitFrame.set_status(): ink pill, accent border, readable text")
-	var tmp_pf := KQUiV4.portrait_frame("墨墨", "待交谈")
+	var tmp_pf := KQUiV4.portrait_frame("Momo", "Waiting to talk")
 	_check(not tmp_pf.has_portrait() and tmp_pf._placeholder.visible, "PortraitFrame: fresh frame shows placeholder")
 	var dummy := ColorRect.new()
 	tmp_pf.set_portrait_control(dummy)
@@ -576,10 +576,10 @@ func _restore_gallery_visuals() -> void:
 	tp.select(1)
 	var voice: KQVoiceColumn = refs["voice"]
 	voice.reset()
-	voice.speak("logic", "连接词太少，第二段跳得太快。")
-	voice.speak("rhetoric", "“重要”重复三次，换个词。")
+	voice.speak("logic", "Too few connectors; the second paragraph jumps ahead.")
+	voice.speak("rhetoric", "\"Important\" repeats three times; try another word.")
 	var pf: KQPortraitFrame = refs["portrait"]
-	pf.set_status("可交谈", C_OCHRE_LIGHT)
+	pf.set_status("Talk", C_OCHRE_LIGHT)
 	var dc: KQDieRoll = refs["die_crit"]
 	dc.set_result(6, 6, "auto")
 	var df: KQDieRoll = refs["die_fail"]

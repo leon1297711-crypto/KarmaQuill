@@ -33,7 +33,7 @@ func _initialize() -> void:
 	w.facing_dir = Vector2(-0.2, -0.98)
 	game._crpg_open_dialogue("npc_historian", false)
 	await _settle(0.8)
-	var chk_btn: Button = _find_button(game.crpg_dialog, "检定 · ")
+	var chk_btn: Button = _find_button(game.crpg_dialog, "Check · ")
 	print("[r11] dialogue check button=", chk_btn.text if chk_btn != null else "<missing>")
 	if chk_btn != null:
 		chk_btn.pressed.emit()

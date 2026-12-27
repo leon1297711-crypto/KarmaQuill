@@ -202,7 +202,7 @@ def make_paper_panel():
         d.ellipse([dx * S - r, dy * S - r, dx * S + r, dy * S + r], fill=OCHRE_DARK + (200,))
     layer = dry_erode(down(layer, w, h), SEED + 12, strength=0.22, scale=4)
     img = Image.alpha_composite(img, layer)
-    save(img, "paper_panel.png", (36, 36, 36, 36), "旧纸卷宗面板（九宫格 36px）")
+    save(img, "paper_panel.png", (36, 36, 36, 36), "old-paper dossier panel (9-slice 36px)")
 
 
 def make_paper_sheet():
@@ -224,7 +224,7 @@ def make_paper_sheet():
     d.rounded_rectangle([6 * S, 6 * S, (w - 7) * S, (h - 7) * S], radius=4 * S, outline=INK + (74,), width=int(0.8 * S))
     layer = dry_erode(down(layer, w, h), SEED + 22, strength=0.35, scale=4)
     img = Image.alpha_composite(img, layer)
-    save(img, "paper_sheet.png", (28, 28, 28, 28), "稿纸/卡片浅纸底（九宫格 28px，毛边）")
+    save(img, "paper_sheet.png", (28, 28, 28, 28), "light manuscript/card paper sheet (9-slice 28px, deckle edge)")
 
 
 def make_dark_panel():
@@ -256,7 +256,7 @@ def make_dark_panel():
         d.line([(x0 * S, y0 * S), (x0 * S, y1 * S)], fill=OCHRE + (200,), width=int(1.5 * S))
     layer = dry_erode(down(layer, w, h), SEED + 33, strength=0.22, scale=4)
     img = Image.alpha_composite(img, layer)
-    save(img, "paper_dark.png", (36, 36, 36, 36), "墨绿半透明深色面板（九宫格 36px）")
+    save(img, "paper_dark.png", (36, 36, 36, 36), "ink-green translucent dark panel (9-slice 36px)")
 
 
 # ---------------------------------------------------------------- dividers
@@ -286,7 +286,7 @@ def make_divider(name, color, seed, w=512, h=12):
         d.line([(x0, y), (x1, y)], fill=(0, 0, 0, 0), width=int(rs.uniform(1, 2.2) * S))
     layer = down(layer, w, h).filter(ImageFilter.GaussianBlur(0.25))
     layer = dry_erode(layer, seed + 3, strength=0.16, scale=3, grain=0.12)
-    save(layer, name, None, "手绘墨线分隔（横向拉伸）")
+    save(layer, name, None, "hand-inked divider (stretch horizontally)")
 
 
 def make_tab_underline():
@@ -313,7 +313,7 @@ def make_tab_underline():
         d.line([(x0, y), (x1, y)], fill=LAMP + (120,), width=int(1.0 * S))
     layer = down(layer, w, h)
     layer = dry_erode(layer, SEED + 51, strength=0.26, scale=3, grain=0.16)
-    save(layer, "tab_underline.png", None, "激活页签手绘赭金下划线")
+    save(layer, "tab_underline.png", None, "active-tab hand-painted ochre underline")
 
 
 # ---------------------------------------------------------------- buttons
@@ -364,7 +364,7 @@ def make_button(name, w, h, fill, fill_alpha, border, border_alpha, border_w, se
         d.line([(x * S, 12 * S), (x * S, (h - 13) * S)], fill=border + (int(border_alpha * 0.55),), width=int(1.0 * S))
     layer = dry_erode(down(layer, w, h), seed + 4, strength=0.24, scale=4, grain=0.10)
     img = Image.alpha_composite(img, layer)
-    save(img, name, (20, 18, 20, 18), "手绘按钮（九宫格 20/18）")
+    save(img, name, (20, 18, 20, 18), "hand-painted button (9-slice 20/18)")
 
 
 def make_buttons():
@@ -416,10 +416,16 @@ def make_stamp_seal():
         r0, r1 = 58.2 * S, (62.4 if k % 7 else 63.6) * S
         d.line([(c + math.cos(ang) * r0, c + math.sin(ang) * r0), (c + math.cos(ang) * r1, c + math.sin(ang) * r1)],
                fill=col + (200,), width=int(1.1 * S))
-    font = load_font(["simkai.ttf", "STKAITI.TTF", "simsun.ttc", "msyhbd.ttc"], int(62 * S))
-    txt = "卷"
+    txt = "KQ"
+    px = int(54 * S)
+    font = load_font(["georgiab.ttf", "timesbd.ttf", "arialbd.ttf"], px)
     bb = d.textbbox((0, 0), txt, font=font)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    while tw > 84 * S and px > 12 * S:
+        px -= 2 * S
+        font = load_font(["georgiab.ttf", "timesbd.ttf", "arialbd.ttf"], px)
+        bb = d.textbbox((0, 0), txt, font=font)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
     d.text((c - tw / 2 - bb[0], c - th / 2 - bb[1] - 1 * S), txt, font=font, fill=col + (248,))
     # side diamonds
     for sx in (-1, 1):
@@ -438,7 +444,7 @@ def make_stamp_seal():
     keep *= np.clip(1.0 - 0.18 * (0.5 + 0.5 * fg), 0.6, 1.0)
     arr[..., 3] *= np.clip(keep, 0.0, 1.0)
     layer = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA").filter(ImageFilter.GaussianBlur(0.2))
-    save(layer, "stamp_seal.png", None, "铁锈红圆形印章「卷」")
+    save(layer, "stamp_seal.png", None, "rust-red round seal \"KQ\"")
 
 
 def make_stamp_rect(name, text, color, seed, note):
@@ -449,9 +455,15 @@ def make_stamp_rect(name, text, color, seed, note):
     col = color
     d.rounded_rectangle([8 * S, 8 * S, (w - 9) * S, (h - 9) * S], radius=3 * S, outline=col + (250,), width=int(2.6 * S))
     d.rounded_rectangle([14 * S, 14 * S, (w - 15) * S, (h - 15) * S], radius=2 * S, outline=col + (190,), width=int(0.9 * S))
-    font = load_font(["simhei.ttf", "msyhbd.ttc", "simsun.ttc"], int(38 * S))
+    px = int(38 * S)
+    font = load_font(["georgiab.ttf", "timesbd.ttf", "arialbd.ttf"], px)
     bb = d.textbbox((0, 0), text, font=font)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    while tw > (w - 48) * S and px > 10 * S:
+        px -= 2 * S
+        font = load_font(["georgiab.ttf", "timesbd.ttf", "arialbd.ttf"], px)
+        bb = d.textbbox((0, 0), text, font=font)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
     d.text(((w * S - tw) / 2 - bb[0], (h * S - th) / 2 - bb[1] - 1 * S), text, font=font, fill=col + (248,))
     # end stars / tick marks
     for sx in (-1, 1):
@@ -475,8 +487,8 @@ def make_stamp_rect(name, text, color, seed, note):
 
 def make_stamps():
     make_stamp_seal()
-    make_stamp_rect("stamp_closed.png", "已结案", RUST, SEED + 70, "铁锈红矩形印章「已结案」")
-    make_stamp_rect("stamp_mastered.png", "已掌握", (154, 104, 48), SEED + 75, "赭金矩形印章「已掌握」")
+    make_stamp_rect("stamp_closed.png", "CLOSED", RUST, SEED + 70, "rust-red rectangular stamp \"CLOSED\"")
+    make_stamp_rect("stamp_mastered.png", "MASTERED", (154, 104, 48), SEED + 75, "ochre rectangular stamp \"MASTERED\"")
 
 
 # ---------------------------------------------------------------- vignette / grain
@@ -493,7 +505,7 @@ def make_vignette():
     arr[..., 2] = DEEP[2]
     arr[..., 3] = a * 208.0
     img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
-    save(img, "vignette.png", None, "全屏墨绿暗角遮罩（拉伸铺满）")
+    save(img, "vignette.png", None, "full-screen ink-green vignette overlay (stretch to fill)")
 
 
 def make_paper_grain():
@@ -519,7 +531,7 @@ def make_paper_grain():
         arr[..., c] = np.where(field > 0, BONE[c], INK[c])
     arr[..., 3] = np.clip((pos + neg) * 30.0, 0, 36)
     img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
-    save(img, "paper_grain.png", None, "可平铺画布纤维颗粒叠层（Tile）")
+    save(img, "paper_grain.png", None, "tileable canvas-fibre grain overlay (tile)")
 
 
 # ---------------------------------------------------------------- portrait frame & backdrop
@@ -567,7 +579,7 @@ def make_portrait_frame():
     la[..., 3] *= ring
     layer = Image.fromarray(np.clip(la, 0, 255).astype(np.uint8), "RGBA")
     img = Image.alpha_composite(img, layer)
-    save(img, "portrait_frame.png", None, "肖像画框叠层（中间透明 20px 纸边，320×320）")
+    save(img, "portrait_frame.png", None, "portrait frame overlay (transparent 20px paper ring centre, 320x320)")
 
 
 def make_portrait_bg():
@@ -589,7 +601,7 @@ def make_portrait_bg():
             d.line([(x0, y0), (x1, y1)], fill=INK + (26,), width=2)
     layer = layer.filter(ImageFilter.GaussianBlur(0.8))
     img = Image.alpha_composite(img, layer)
-    save(img, "portrait_bg.png", None, "肖像底纸（暖光旧纸 + 角落排线，512×512）")
+    save(img, "portrait_bg.png", None, "portrait backdrop paper (warm old paper + corner hatching, 512x512)")
 
 
 # ---------------------------------------------------------------- XP bar & die face
@@ -614,7 +626,7 @@ def make_xp_art():
     d.rounded_rectangle([4 * S, 4 * S, (w - 5) * S, (h - 5) * S], radius=4 * S, outline=INK + (170,), width=int(0.8 * S))
     layer = dry_erode(down(layer, w, h), SEED + 112, strength=0.22, scale=4)
     img = Image.alpha_composite(img, layer)
-    save(img, "xp_track.png", (8, 8, 8, 8), "经验条墨槽（九宫格 8px）")
+    save(img, "xp_track.png", (8, 8, 8, 8), "XP bar ink track (9-slice 8px)")
 
     # fill
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -641,7 +653,7 @@ def make_xp_art():
     d.rounded_rectangle([2 * S, 2 * S, (w - 3) * S, (h - 3) * S], radius=5 * S, outline=OCHRE_DARK + (200,), width=int(1.1 * S))
     layer = dry_erode(down(layer, w, h), SEED + 118, strength=0.18, scale=4)
     img = Image.alpha_composite(img, layer)
-    save(img, "xp_fill.png", (8, 8, 8, 8), "经验条赭金笔触填充（九宫格 8px）")
+    save(img, "xp_fill.png", (8, 8, 8, 8), "XP bar ochre brush fill (9-slice 8px)")
 
 
 def make_die_face():
@@ -655,7 +667,7 @@ def make_die_face():
     d.rounded_rectangle([7 * S, 7 * S, (w - 8) * S, (h - 8) * S], radius=8 * S, outline=INK + (80,), width=int(0.9 * S))
     layer = dry_erode(down(layer, w, h), SEED + 122, strength=0.20, scale=4)
     img = Image.alpha_composite(img, layer)
-    save(img, "die_face.png", (14, 14, 14, 14), "骰子旧纸底面（96×96，点数由 DieRoll 绘制）")
+    save(img, "die_face.png", (14, 14, 14, 14), "die old-paper face (96x96, pips drawn by DieRoll)")
 
 
 # ---------------------------------------------------------------- main

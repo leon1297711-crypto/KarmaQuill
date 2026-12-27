@@ -5,8 +5,8 @@ class_name KQStudioCommentary
 ## and returns 2-4 short inner-voice remarks. It NEVER changes the grader or the score.
 
 const VOICE_NAMES := {
-	"evidence": "考据", "logic": "逻辑", "rhetoric": "修辞",
-	"empathy": "共情", "oratory": "辩才", "composure": "淡定",
+	"evidence": "Evidence", "logic": "Logic", "rhetoric": "Rhetoric",
+	"empathy": "Empathy", "oratory": "Oratory", "composure": "Composure",
 }
 
 const TRANSITION_WORDS := [
@@ -17,46 +17,46 @@ const TRANSITION_WORDS := [
 # Grader check zh label -> commentary pool key. Voices come from the pool entry itself.
 const CHECK_KEYS := {
 	# generic checks
-	"篇幅": "word_count",
-	"展开": "causal",
-	"结构": "structure",
-	"用词": "vocab",
+	"Length": "word_count",
+	"Development": "causal",
+	"Structure": "structure",
+	"Word choice": "vocab",
 	# history
-	"年代与时期": "dates",
-	"因果链": "causal",
-	"史料与来源": "source",
-	"贴合题目": "empathy",
-	"避免现代视角": "tone",
+	"Dates & period": "dates",
+	"Causal links": "causal",
+	"Evidence & sources": "source",
+	"Question focus": "empathy",
+	"No presentism": "tone",
 	# politics
-	"让步与平衡": "thesis",
-	"证据支撑": "source",
-	"条件推理": "causal",
-	"政策焦点": "empathy",
-	"文明语气": "tone",
+	"Concession & balance": "thesis",
+	"Evidence for claims": "source",
+	"Conditional reasoning": "causal",
+	"Policy focus": "empathy",
+	"Civil tone": "tone",
 	# aita
-	"明确判定": "thesis",
-	"时间线": "causal",
-	"过去时叙事": "vocab",
-	"共情与边界": "empathy",
-	"冲突细节": "empathy",
+	"Clear verdict": "thesis",
+	"Timeline": "causal",
+	"Past-tense story": "vocab",
+	"Empathy & boundaries": "empathy",
+	"Conflict detail": "empathy",
 	# eli5
-	"短句": "long_sentence",
-	"生活类比": "analogy",
-	"少术语": "jargon",
-	"顺序": "structure",
-	"一句话总结": "thesis",
+	"Short sentences": "long_sentence",
+	"Everyday analogy": "analogy",
+	"Plain language": "jargon",
+	"Clear sequence": "structure",
+	"One-line recap": "thesis",
 	# meme
-	"短而有力": "long_sentence",
-	"网感钩子": "hook",
-	"真实历史梗": "dates",
-	"笑点克制": "tone",
-	"不冒犯": "tone",
+	"Short & punchy": "long_sentence",
+	"Internet hook": "hook",
+	"Real history hook": "dates",
+	"Punchline economy": "tone",
+	"Dark, not cruel": "tone",
 	# general
-	"明确观点": "thesis",
-	"理由": "causal",
-	"例子": "source",
-	"收束": "thesis",
-	"紧扣题目": "empathy",
+	"Clear position": "thesis",
+	"Reasons": "causal",
+	"Examples": "source",
+	"Closing": "thesis",
+	"Thread focus": "empathy",
 }
 
 const TIP_ORDER := [
@@ -118,7 +118,7 @@ static func build(save: Dictionary, content: Dictionary, stage_id: String, sub_i
 		return entries.slice(0, 4)
 
 	# ---- 3) evaluate the draft with the unchanged grader checks
-	# R15 thought 「标点的呼吸」: draft structure remarks arrive earlier (same grader checks, no score change).
+	# R15 thought "Breath of Punctuation": draft structure remarks arrive earlier (same grader checks, no score change).
 	var structure_early: bool = RpgSystem.thought_equipped(save, "breath_punctuation")
 	var issues: Array = _detect_issues(trimmed, words, sub_id, mode, keywords, structure_early)
 	var target: int = 3

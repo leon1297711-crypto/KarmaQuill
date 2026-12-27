@@ -19,12 +19,12 @@ func _initialize() -> void:
 	await _frames(8)
 
 	# ============ 1. launch CTA -> tutorial -> adventure (real clicks)
-	var lb: Button = _find_button(game, "进入五门广场")
+	var lb: Button = _find_button(game, "Enter the Five Gates Plaza")
 	_check(lb != null, "launch CTA exists")
 	await _click_control(lb)
 	await _frames(4)
 	_check(game.current_screen == "launch" and game.overlay_host.get_child_count() > 0, "launch CTA opens tutorial")
-	var tb: Button = _find_button(game.overlay_host, "进入五门广场")
+	var tb: Button = _find_button(game.overlay_host, "Enter the Five Gates Plaza")
 	await _click_control(tb)
 	await _frames(6)
 	_check(game.current_screen == "adventure", "tutorial CTA enters adventure (got %s)" % game.current_screen)
@@ -41,7 +41,7 @@ func _initialize() -> void:
 	print("[e2e] ada screen pos=", ada_scr, " viewport=", root.get_visible_rect().size)
 	await _move_mouse(ada_scr)
 	await _frames(4)
-	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("左键交谈"), "hover tooltip over NPC (text=%s)" % game.crpg_tooltip_lbl.text)
+	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("Left-click to talk"), "hover tooltip over NPC (text=%s)" % game.crpg_tooltip_lbl.text)
 
 	# ============ 3. left-click ground -> click-to-move (spot clear of pickups/NPCs)
 	var gtarget := Vector2(1.8, 4.5)
@@ -79,7 +79,7 @@ func _initialize() -> void:
 	_check(game.crpg_portrait_frame != null and game.crpg_dialog.is_ancestor_of(game.crpg_portrait_frame), "v4 portrait frame embedded in dialogue")
 	_check(game.crpg_portrait_rig != null and game.crpg_portrait_rig.is_visible_in_tree(), "live painted portrait rig visible in dialogue")
 	_check(game.crpg_voice_column != null and game.crpg_voice_column.get_voice_count() == 6, "v4 inner voice column shows 6 voices")
-	_check(game.crpg_voice_column.get_active_ids() == ["evidence", "logic"], "available historian highlights 考据+逻辑 (got %s)" % str(game.crpg_voice_column.get_active_ids()))
+	_check(game.crpg_voice_column.get_active_ids() == ["evidence", "logic"], "available historian highlights Evidence+Logic (got %s)" % str(game.crpg_voice_column.get_active_ids()))
 	_check(not game.crpg_world.nameplates_enabled, "world nameplates hidden while dialogue open")
 
 	# clicking inside dialogue body must NOT walk the player / close dialogue
@@ -90,16 +90,16 @@ func _initialize() -> void:
 	_check(bool(game.crpg_dialog_open) and not bool(w.has_target), "clicking dialogue panel body does not leak to the 3D world")
 
 	# ============ 5. real click "接取委托" -> studio
-	var take_b: Button = _find_button(game.crpg_dialog, "接取委托")
-	_check(take_b != null, "dialogue shows 接取委托 button")
+	var take_b: Button = _find_button(game.crpg_dialog, "Take the commission")
+	_check(take_b != null, "dialogue shows Take the commission button")
 	await _click_control(take_b)
 	await _frames(6)
-	_check(game.current_screen == "studio" and game.active_stage_idx == 0, "接取委托 opens stage 0 studio (got %s)" % game.current_screen)
+	_check(game.current_screen == "studio" and game.active_stage_idx == 0, "Take the commission opens stage 0 studio (got %s)" % game.current_screen)
 	game._demo_fill_text()
 	await _frames(3)
 
 	# ============ 6. submit -> result -> "回五门广场找导师领赏"
-	var submit_b: Button = _find_button(game, "Submit 提交评分")
+	var submit_b: Button = _find_button(game, "Submit for a score")
 	_check(submit_b != null, "Submit button present")
 	await _click_control(submit_b)
 	await _frames(4)
@@ -108,8 +108,8 @@ func _initialize() -> void:
 	_check(game.overlay_host.get_child_count() > 0, "result modal opened")
 	_check(bool(game.save.stages["0"].get("mastered", false)), "stage 0 mastered after submit")
 	_check(game._crpg_stage_state(0) == "ready", "stage 0 state ready after mastery")
-	var claim_cta: Button = _find_button(game.overlay_host, "回五门广场找导师领赏")
-	_check(claim_cta != null, "result modal offers 回五门广场找导师领赏")
+	var claim_cta: Button = _find_button(game.overlay_host, "Return to the Five Gates Plaza to claim your reward")
+	_check(claim_cta != null, "result modal offers Return to the Five Gates Plaza to claim your reward")
 	await _click_control(claim_cta)
 	await _frames(8)
 	_check(game.current_screen == "adventure", "claim CTA returns to adventure")
@@ -120,21 +120,21 @@ func _initialize() -> void:
 	var k1: int = int(game.save.karma)
 	var c1: int = int(game.save.coins)
 	var x1: int = int(game.save.xp)
-	var claim_b: Button = _find_button(game.crpg_dialog, "领取通关奖励")
-	_check(claim_b != null, "dialogue offers 领取通关奖励")
+	var claim_b: Button = _find_button(game.crpg_dialog, "Claim stage reward")
+	_check(claim_b != null, "dialogue offers Claim stage reward")
 	await _click_control(claim_b)
 	await _frames(6)
 	_check(bool(game.save.crpg.claimed.get("0", false)), "quest claimed saved")
 	_check(int(game.save.karma) == k1 + 15 and int(game.save.coins) == c1 + 8 and int(game.save.xp) == x1 + 25, "claim reward +15/+8/+25 (got +%d/+%d/+%d)" % [int(game.save.karma) - k1, int(game.save.coins) - c1, int(game.save.xp) - x1])
-	_check(_find_button(game.crpg_dialog, "再写一版 · 打开写作台") != null, "dialogue refreshed to claimed state")
-	_check(game.crpg_voice_column.get_active_ids() == ["evidence", "composure"], "claimed historian highlights 考据+淡定 (got %s)" % str(game.crpg_voice_column.get_active_ids()))
-	_check(game.crpg_voice_column.get_displayed_line("evidence") == "史实不会替你说话，但会替你作证。", "claimed inner-voice line refreshed (got %s)" % game.crpg_voice_column.get_displayed_line("evidence"))
-	_check(game.crpg_portrait_frame.get_status_text() == "已完成", "portrait frame status pill 已完成 (got %s)" % game.crpg_portrait_frame.get_status_text())
-	var leave_b: Button = _find_button(game.crpg_dialog, "离开")
+	_check(_find_button(game.crpg_dialog, "Write another version · open the Writing Studio") != null, "dialogue refreshed to claimed state")
+	_check(game.crpg_voice_column.get_active_ids() == ["evidence", "composure"], "claimed historian highlights Evidence+Composure (got %s)" % str(game.crpg_voice_column.get_active_ids()))
+	_check(game.crpg_voice_column.get_displayed_line("evidence") == "Facts won't speak for you, but they will testify for you.", "claimed inner-voice line refreshed (got %s)" % game.crpg_voice_column.get_displayed_line("evidence"))
+	_check(game.crpg_portrait_frame.get_status_text() == "Completed", "portrait frame status pill Completed (got %s)" % game.crpg_portrait_frame.get_status_text())
+	var leave_b: Button = _find_button(game.crpg_dialog, "Leave")
 	await _click_control(leave_b)
 	await _frames(4)
-	_check(not bool(game.crpg_dialog_open), "离开 closes dialogue")
-	_check(game.crpg_world.nameplates_enabled, "world nameplates restored after 离开")
+	_check(not bool(game.crpg_dialog_open), "Leave closes dialogue")
+	_check(game.crpg_world.nameplates_enabled, "world nameplates restored after Leave")
 
 	# ============ 8. minimap click moves the player
 	w.stop()
@@ -157,7 +157,7 @@ func _initialize() -> void:
 	var pk_scr: Vector2 = cam.unproject_position(Vector3(pk_xz.x, w.ground_height_at(pk_xz) + 0.55, pk_xz.y))
 	await _move_mouse(pk_scr)
 	await _frames(4)
-	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("左键拾取"), "hover tooltip over page (text=%s)" % game.crpg_tooltip_lbl.text)
+	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("Left-click to pick up"), "hover tooltip over page (text=%s)" % game.crpg_tooltip_lbl.text)
 	var k2: int = int(game.save.karma)
 	var c2: int = int(game.save.coins)
 	var x2: int = int(game.save.xp)
@@ -172,45 +172,45 @@ func _initialize() -> void:
 	_check(pk_taken and not bool(w.has_target), "page hidden in 3D and no stray target")
 
 	# ============ 10. settings modal via real header click
-	var qbtn: Button = _find_header_button("画质")
-	_check(qbtn != null, "header 画质 button exists")
+	var qbtn: Button = _find_header_button("Quality")
+	_check(qbtn != null, "header Quality button exists")
 	await _click_control(qbtn)
 	await _frames(5)
 	_check(game.overlay_host.get_child_count() > 0, "settings modal opened by header click")
-	var ub: Button = _find_button(game.overlay_host, "极致")
-	_check(ub != null, "settings has 极致 preset")
+	var ub: Button = _find_button(game.overlay_host, "Epic")
+	_check(ub != null, "settings has Epic preset")
 	await _click_control(ub)
 	await _frames(5)
 	_check(str(game.save.settings.quality) == "ultra", "ultra preset saved")
 	_check(str(game.scene3d._quality.get("quality", "")) == "ultra", "Scene3D applied ultra")
-	var sb: Button = _find_button(game.overlay_host, "环境遮蔽")
+	var sb: Button = _find_button(game.overlay_host, "SSAO")
 	await _click_control(sb)
 	await _frames(5)
 	_check(not bool(game.save.settings.ssao) and not bool(game.scene3d._q_ssao), "SSAO toggle applied off")
-	var db: Button = _find_button(game.overlay_host, "完成")
+	var db: Button = _find_button(game.overlay_host, "Done")
 	await _click_control(db)
 	await _frames(4)
-	_check(game.overlay_host.get_child_count() == 0, "完成 closes settings modal")
+	_check(game.overlay_host.get_child_count() == 0, "Done closes settings modal")
 	game.save.settings = game._default_save()["settings"]
 	game._apply_settings(true)
 	await _frames(3)
 
 	# ============ 11. header nav clicks after archive/real/home returns
-	var h_arch: Button = _find_header_button("档案室")
+	var h_arch: Button = _find_header_button("Archive")
 	await _click_control(h_arch)
 	await _frames(6)
-	_check(game.current_screen == "archive", "header 档案室 click works (got %s)" % game.current_screen)
-	var h_adv: Button = _find_header_button("冒险")
+	_check(game.current_screen == "archive", "header Archive click works (got %s)" % game.current_screen)
+	var h_adv: Button = _find_header_button("Adventure")
 	await _click_control(h_adv)
 	await _frames(6)
-	_check(game.current_screen == "adventure", "header 冒险 click returns to adventure")
-	var h_home: Button = _find_header_button("启动台")
+	_check(game.current_screen == "adventure", "header Adventure click returns to adventure")
+	var h_home: Button = _find_header_button("Home")
 	await _click_control(h_home)
 	await _frames(6)
-	_check(game.current_screen == "home", "header 启动台 click works (got %s)" % game.current_screen)
+	_check(game.current_screen == "home", "header Home click works (got %s)" % game.current_screen)
 
 	# home feature card: click near top-right (not on the link) to verify whole-card click
-	var card_label: Label = _find_label(game.screen_host, "冒险 · 油画五门镇")
+	var card_label: Label = _find_label(game.screen_host, "Adventure · The Painted Five Gates")
 	_check(card_label != null, "home feature card label exists")
 	if card_label != null:
 		var card: Control = _find_ancestor_panel(card_label)
@@ -221,9 +221,9 @@ func _initialize() -> void:
 			await _frames(6)
 			_check(game.current_screen == "adventure", "clicking home feature card (top-right) enters adventure (got %s)" % game.current_screen)
 	# home banner: click label centre "快速开始 · 五门广场"
-	await _click_control(_find_header_button("启动台"))
+	await _click_control(_find_header_button("Home"))
 	await _frames(6)
-	var banner_label: Label = _find_label_prefix(game.screen_host, "快速开始")
+	var banner_label: Label = _find_label_prefix(game.screen_host, "Quick start")
 	if banner_label != null:
 		var bcard: Control = _find_ancestor_panel(banner_label)
 		for i in range(3):
@@ -235,7 +235,7 @@ func _initialize() -> void:
 		await _frames(6)
 		_check(game.current_screen == "adventure", "clicking home banner text enters adventure (got %s)" % game.current_screen)
 	else:
-		_fail("home banner label 快速开始 not found")
+		_fail("home banner label Quick start not found")
 
 	# ============ 12. R11 clue hotspot: real hover + click -> 2d6 check modal -> roll animation
 	var thread_id: String = "clue_askhistorians_thread"
@@ -249,14 +249,14 @@ func _initialize() -> void:
 	print("[e2e] hotspot screen pos=", hs_scr)
 	await _move_mouse(hs_scr)
 	await _frames(5)
-	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("左键读帖"), "hover tooltip over thread hotspot (text=%s)" % game.crpg_tooltip_lbl.text)
+	_check(game.crpg_tooltip.visible and game.crpg_tooltip_lbl.text.begins_with("Left-click to read thread"), "hover tooltip over thread hotspot (text=%s)" % game.crpg_tooltip_lbl.text)
 	await _click_canvas(hs_scr)
 	await _frames(8)
 	_check(game.crpg_check_active and game.crpg_check_clue_id == thread_id, "real click on thread hotspot opens 2d6 check modal (active=%s clue=%s)" % [str(game.crpg_check_active), str(game.crpg_check_clue_id)])
 	_check(game.overlay_host.get_child_count() == 1 and game.crpg_check_die != null, "check modal visible with dice widget")
 	_check(not game.crpg_world.nameplates_enabled and bool(game.crpg_world.input_locked), "world input locked + nameplates hidden behind check modal")
-	var roll_btn: Button = _find_button(game.overlay_host, "掷骰")
-	_check(roll_btn != null, "check modal has 掷骰 · 2d6 button")
+	var roll_btn: Button = _find_button(game.overlay_host, "Roll")
+	_check(roll_btn != null, "check modal has Roll · 2d6 button")
 	game.set_rpg_rng_seed(20261226)
 	if roll_btn != null:
 		await _click_control(roll_btn)
@@ -268,16 +268,16 @@ func _initialize() -> void:
 	_check(game.save.rpg.checks.has(thread_id), "real-click check writes rpg.checks[%s]" % thread_id)
 	var roll_ok: bool = bool(game.crpg_check_result.get("success", false))
 	_check(roll_ok == RpgSystem.has_clue(game.save, thread_id), "check result success=%s matches clue bookkeeping" % str(roll_ok))
-	var after_btn: Button = _find_button(game.overlay_host, "收下线索")
+	var after_btn: Button = _find_button(game.overlay_host, "Take the clue")
 	if after_btn == null:
-		after_btn = _find_button(game.overlay_host, "稍后再来")
+		after_btn = _find_button(game.overlay_host, "Come back later")
 	_check(after_btn != null, "rolled modal offers close button")
 	if after_btn != null:
 		await _click_control(after_btn)
 		await _frames(6)
 	_check(not game.crpg_check_active and game.overlay_host.get_child_count() == 0, "real click closes check modal")
 	_check(not bool(game.crpg_world.input_locked) and game.crpg_world.nameplates_enabled, "world input + nameplates restored after modal close")
-	_check(game.crpg_pages_lbl != null and game.crpg_pages_lbl.text.begins_with("线索 "), "adventure handbook header shows clue counter (%s)" % (game.crpg_pages_lbl.text if game.crpg_pages_lbl != null else ""))
+	_check(game.crpg_pages_lbl != null and game.crpg_pages_lbl.text.begins_with("Clues "), "adventure handbook header shows clue counter (%s)" % (game.crpg_pages_lbl.text if game.crpg_pages_lbl != null else ""))
 
 	# ============ 13. R12 character panel: real header click -> skill/attr + -> reset -> close -> HUD plate click
 	game.save.rpg["skill_points"] = 1
@@ -290,8 +290,8 @@ func _initialize() -> void:
 	game.refresh_header()
 	game._crpg_refresh_all()
 	await _frames(4)
-	var h_char: Button = _find_header_button("角色")
-	_check(h_char != null, "header 角色 button exists")
+	var h_char: Button = _find_header_button("Character")
+	_check(h_char != null, "header Character button exists")
 	await _click_control(h_char)
 	await _frames(6)
 	_check(game.char_panel_open and game.overlay_host.get_child_count() == 1, "real header click opens character panel")
@@ -306,7 +306,7 @@ func _initialize() -> void:
 		await _click_control(splus)
 		await _frames(6)
 	_check(int(game.save.rpg.skills.evidence) == 3 and int(game.save.rpg.skill_points) == 0, "real click on skill + raises evidence 2 -> 3 and spends the point")
-	_check(game.toast_label.visible and game.toast_label.text.contains("技能点已分配"), "skill allocation toast visible after real click")
+	_check(game.toast_label.visible and game.toast_label.text.contains("Skill point spent"), "skill allocation toast visible after real click")
 	var arow = game.char_attr_rows.get("intellect")
 	var aplus: Button = _find_button(arow, "+")
 	_check(aplus != null, "character panel attribute row shows clickable +")
@@ -315,14 +315,14 @@ func _initialize() -> void:
 		await _frames(6)
 	_check(int(game.save.rpg.attributes.intellect) == 2 and int(game.save.rpg.attr_points) == 0, "real click on attribute + raises intellect 1 -> 2 and spends the point")
 	_check(game.char_skill_rows["evidence"].get_max_value() == 7, "attribute spend updates governed skill row to cap 7 in live panel")
-	var rbtn: Button = _find_button(game.overlay_host, "重置技能")
+	var rbtn: Button = _find_button(game.overlay_host, "Reset skills")
 	_check(rbtn != null, "reset-skills button clickable with 25 coins and 1 spent point")
 	if rbtn != null:
 		await _click_control(rbtn)
 		await _frames(6)
 	_check(int(game.save.get("coins", 0)) == 5 and int(game.save.rpg.skills.evidence) == 2 and int(game.save.rpg.skill_points) == 1, "real reset-skills click charges 20 coins, restores evidence 2, refunds 1 point")
-	_check(game.toast_label.text.contains("已重置技能"), "reset-skills toast visible after real click")
-	var cbtn: Button = _find_button(game.overlay_host, "关闭")
+	_check(game.toast_label.text.contains("Skills reset"), "reset-skills toast visible after real click")
+	var cbtn: Button = _find_button(game.overlay_host, "Close")
 	_check(cbtn != null, "character panel close button exists")
 	if cbtn != null:
 		await _click_control(cbtn)
@@ -338,7 +338,7 @@ func _initialize() -> void:
 		await _frames(6)
 		_check(game.char_panel_open and game.overlay_host.get_child_count() == 1, "real click on adventure HUD plate opens character panel")
 		if game.char_panel_open:
-			var cbtn2: Button = _find_button(game.overlay_host, "关闭")
+			var cbtn2: Button = _find_button(game.overlay_host, "Close")
 			if cbtn2 != null:
 				await _click_control(cbtn2)
 				await _frames(6)
@@ -357,10 +357,10 @@ func _initialize() -> void:
 	var strip_rect: Rect2 = game.studio_commentary_root.get_global_rect()
 	print("[e2e] R13 voice strip rect=", strip_rect, " viewport=", root.get_visible_rect().size)
 	_check(strip_rect.position.y >= 64.0 and strip_rect.end.x <= 1440.0 and strip_rect.end.y <= 860.0 and strip_rect.size.x >= 1200.0 and strip_rect.size.y >= 54.0 and strip_rect.size.y <= 140.0, "R13 voice strip fits 1440x860 below header (full width, compact height)")
-	_check(_find_label(game.screen_host, "内心声音") != null and _find_label_prefix(game.screen_host, "INNER VOICES") != null, "R13 strip shows 内心声音 title")
+	_check(_find_label(game.screen_host, "Inner voices") != null and _find_label_prefix(game.screen_host, "INNER VOICES") != null, "R13 strip shows Inner voices title")
 	_check(game.studio_commentary_entries.size() == 3 and game.studio_commentary_box.get_child_count() == 3, "R13 empty draft + 2 clues renders 3 cards")
 	_check(bool(game.studio_commentary_entries[0].get("fresh", false)) and bool(game.studio_commentary_entries[1].get("fresh", false)) and game.studio_commentary_clue_seen.size() == 2, "R13 two clue cards highlighted fresh once")
-	_check(_find_label_prefix(game.screen_host, "✦ 新线索 · 「钟楼里的年份刻痕」") != null, "R13 fresh clue card shows 新线索 + title")
+	_check(_find_label_prefix(game.screen_host, "✦ New clue · \"Year-marks in the bell tower\"") != null, "R13 fresh clue card shows New clue + title")
 	var cards_fit: bool = true
 	for c in game.studio_commentary_box.get_children():
 		if c is Control:
@@ -368,7 +368,7 @@ func _initialize() -> void:
 			if cr.position.x < strip_rect.position.x - 1.0 or cr.end.x > strip_rect.end.x + 1.0 or cr.position.y < strip_rect.position.y - 1.0 or cr.end.y > strip_rect.end.y + 1.0:
 				cards_fit = false
 	_check(cards_fit, "R13 all voice cards sit inside the strip (no overflow)")
-	_check(_find_button(game, "Submit 提交评分") != null and _find_button(game, "4 步教程") != null and _find_label_prefix(game.screen_host, "评分重点 · RUBRIC") != null, "R13 old studio controls preserved (Submit / 4步教程 / RUBRIC)")
+	_check(_find_button(game, "Submit for a score") != null and _find_button(game, "4-step guide") != null and _find_label_prefix(game.screen_host, "GRADING FOCUS · RUBRIC") != null, "R13 old studio controls preserved (Submit / 4-step guide / RUBRIC)")
 	var showcase_txt: String = "People in medieval towns threw trash into the streets. People did not care about the smell. People kept dumping waste outside their houses. Later, some people made rules, but people still threw trash everywhere."
 	game.editor_ref.text = showcase_txt
 	game._on_editor_changed()
@@ -379,34 +379,34 @@ func _initialize() -> void:
 		if bool(e.get("fresh", false)):
 			any_fresh = true
 	_check(not any_fresh and game.studio_commentary_clue_seen.size() == 2, "R13 clue highlight does not repeat on live refresh")
-	_check(_find_label(game.screen_host, "实时点评") != null and _find_label(game.screen_host, "共情") != null and _find_label(game.screen_host, "辩才") != null, "R13 live check cards show 实时点评 + 共情/辩才 voices")
-	var clear_b: Button = _find_button(game, "清空")
-	_check(clear_b != null, "R13 清空 button present in studio")
+	_check(_find_label(game.screen_host, "Live notes") != null and _find_label(game.screen_host, "Empathy") != null and _find_label(game.screen_host, "Oratory") != null, "R13 live check cards show Live notes + Empathy/Oratory voices")
+	var clear_b: Button = _find_button(game, "Clear")
+	_check(clear_b != null, "R13 Clear button present in studio")
 	if clear_b != null:
 		var clear_rect: Rect2 = clear_b.get_global_rect()
 		print("[e2e] R13 clear btn rect=", clear_rect)
-		_check(clear_rect.end.y <= 860.0 and clear_rect.position.y >= 64.0 and clear_rect.size.x > 20.0, "R13 清空 button visible inside 1440x860")
+		_check(clear_rect.end.y <= 860.0 and clear_rect.position.y >= 64.0 and clear_rect.size.x > 20.0, "R13 Clear button visible inside 1440x860")
 		await _click_control(clear_b)
 		await _frames(6)
-	_check(game.studio_text == "" and game.studio_commentary_entries.size() == 3 and _find_label_prefix(game.screen_host, "新线索") == null, "R13 real 清空 click resets editor + commentary to 3 cards (no repeat highlight)")
-	_check(_find_label_prefix(game, "先写明年代与出处") != null or _find_label(game.screen_host, "考据") != null, "R13 clue hints persist after clearing the draft")
-	var h_adv2: Button = _find_header_button("冒险")
+	_check(game.studio_text == "" and game.studio_commentary_entries.size() == 3 and _find_label_prefix(game.screen_host, "New clue") == null, "R13 real Clear click resets editor + commentary to 3 cards (no repeat highlight)")
+	_check(_find_label_prefix(game, "Name the date and the source first") != null or _find_label(game.screen_host, "Evidence") != null, "R13 clue hints persist after clearing the draft")
+	var h_adv2: Button = _find_header_button("Adventure")
 	await _click_control(h_adv2)
 	await _frames(6)
-	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R13 header 冒险 returns to adventure after studio check")
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R13 header Adventure returns to adventure after studio check")
 
 	# ============ 15. R14 read-post thread clue unlock + archive notebook clue notes (real clicks)
 	var ds14 = game.get_node("/root/DataStore")
 	for cid in ["clue_neutralpolitics_npc", "clue_neutralpolitics_spot", "clue_neutralpolitics_thread", "clue_askhistorians_spot"]:
 		game.save.rpg.clues.erase(cid)
 	game.refresh_header()
-	var h_arch14: Button = _find_header_button("档案室")
-	_check(h_arch14 != null, "R14 header 档案室 button exists")
+	var h_arch14: Button = _find_header_button("Archive")
+	_check(h_arch14 != null, "R14 header Archive button exists")
 	if h_arch14 != null:
 		await _click_control(h_arch14)
 		await _frames(8)
 	_check(game.current_screen == "archive", "R14 real header click opens archive (got %s)" % game.current_screen)
-	var tab_posts: Button = _find_button(game.screen_host, "原帖 · 20")
+	var tab_posts: Button = _find_button(game.screen_host, "Threads · 20")
 	if tab_posts != null:
 		await _click_control(tab_posts)
 		await _frames(6)
@@ -417,13 +417,13 @@ func _initialize() -> void:
 		await _click_control(np_filter)
 		await _frames(8)
 	_check(game.archive_sub_filter == "neutralpolitics" and game.archive_tab == "posts", "R14 real filter click shows NeutralPolitics posts")
-	var open_b14: Button = _find_button(game.screen_host, "打开原帖与评论")
-	_check(open_b14 != null, "R14 NeutralPolitics card has 打开原帖与评论 button")
+	var open_b14: Button = _find_button(game.screen_host, "Open thread & comments")
+	_check(open_b14 != null, "R14 NeutralPolitics card has Open thread & comments button")
 	var xp14_0: int = int(game.save.rpg.xp)
 	if open_b14 != null:
 		var obr: Rect2 = open_b14.get_global_rect()
 		print("[e2e] R14 open-post btn rect=", obr)
-		_check(obr.position.y >= 64.0 and obr.end.y <= 860.0 and obr.end.x <= 1440.0, "R14 打开原帖与评论 button on-screen inside 1440x860")
+		_check(obr.position.y >= 64.0 and obr.end.y <= 860.0 and obr.end.x <= 1440.0, "R14 Open thread & comments button on-screen inside 1440x860")
 		await _click_control(open_b14)
 		await _frames(8)
 	var mr14: Dictionary = game.post_modal_clue_result
@@ -434,34 +434,34 @@ func _initialize() -> void:
 		var clue_card_rect: Rect2 = game.post_modal_clue_card.get_global_rect()
 		print("[e2e] R14 post clue card rect=", clue_card_rect)
 		_check(clue_card_rect.position.x >= 0.0 and clue_card_rect.position.y >= 64.0 and clue_card_rect.end.x <= 1440.0 and clue_card_rect.end.y <= 860.0 and clue_card_rect.size.y >= 70.0, "R14 post clue slip fits inside 1440x860 viewport")
-	_check(_find_label_prefix(game.overlay_host, "✦ 新线索 · 「原帖里的争议焦点」") != null, "R14 clue slip shows 新线索 + clue title")
-	_check(_find_label_prefix(game.overlay_host, "原帖争的不是谁嗓门大") != null, "R14 clue slip shows clue text")
-	_check(_find_label_prefix(game.overlay_host, "「开头先定义争议，再用让步与证据收拢读者。」") != null, "R14 clue slip shows 辩才 voice line")
-	_check(_find_label_prefix(game.overlay_host, "+8 XP · 首次收录") != null, "R14 clue slip shows +8 XP 首次收录")
-	_check(game.toast_label.visible and game.toast_label.text.contains("读帖得线索") and game.toast_label.text.contains("原帖里的争议焦点"), "R14 toast 读帖得线索 visible (%s)" % game.toast_label.text)
-	var close_14: Button = _find_button(game.overlay_host, "关闭")
-	_check(close_14 != null and _find_button(game.overlay_host, "以此帖开始写作") != null, "R14 post modal footer keeps 以此帖开始写作 + 关闭")
+	_check(_find_label_prefix(game.overlay_host, "✦ New clue · \"What the thread really argues about\"") != null, "R14 clue slip shows New clue + clue title")
+	_check(_find_label_prefix(game.overlay_host, "The thread isn't about who is loudest") != null, "R14 clue slip shows clue text")
+	_check(_find_label_prefix(game.overlay_host, "\"Define the dispute first, then gather readers with concessions and evidence.\"") != null, "R14 clue slip shows Oratory voice line")
+	_check(_find_label_prefix(game.overlay_host, "+8 XP · first time found") != null, "R14 clue slip shows +8 XP first time found")
+	_check(game.toast_label.visible and game.toast_label.text.contains("Reading clue found") and game.toast_label.text.contains("What the thread really argues about"), "R14 toast Reading clue found visible (%s)" % game.toast_label.text)
+	var close_14: Button = _find_button(game.overlay_host, "Close")
+	_check(close_14 != null and _find_button(game.overlay_host, "Write from this thread") != null, "R14 post modal footer keeps Write from this thread + Close")
 	if close_14 != null:
 		await _click_control(close_14)
 		await _frames(6)
-	_check(game.overlay_host.get_child_count() == 0 and game.current_screen == "archive", "R14 real 关闭 closes post modal back to archive")
+	_check(game.overlay_host.get_child_count() == 0 and game.current_screen == "archive", "R14 real Close closes post modal back to archive")
 
 	# re-open same post -> no duplicate XP / compact 已收录 slip
 	var xp14_1: int = int(game.save.rpg.xp)
-	var open_b14b: Button = _find_button(game.screen_host, "打开原帖与评论")
+	var open_b14b: Button = _find_button(game.screen_host, "Open thread & comments")
 	if open_b14b != null:
 		await _click_control(open_b14b)
 		await _frames(8)
 	var mr14b: Dictionary = game.post_modal_clue_result
-	_check(not bool(mr14b.get("new", true)) and int(game.save.rpg.xp) == xp14_1 and _find_label_prefix(game.overlay_host, "✓ 已收录 · 「原帖里的争议焦点」") != null, "R14 re-open post shows ✓ 已收录 + no extra XP")
-	var close_14b: Button = _find_button(game.overlay_host, "关闭")
+	_check(not bool(mr14b.get("new", true)) and int(game.save.rpg.xp) == xp14_1 and _find_label_prefix(game.overlay_host, "✓ Found · \"What the thread really argues about\"") != null, "R14 re-open post shows ✓ Found + no extra XP")
+	var close_14b: Button = _find_button(game.overlay_host, "Close")
 	if close_14b != null:
 		await _click_control(close_14b)
 		await _frames(6)
 
 	# real MADOC library stays pure reading
-	var h_real14: Button = _find_header_button("原帖库")
-	_check(h_real14 != null, "R14 header 原帖库 button exists")
+	var h_real14: Button = _find_header_button("Real Threads")
+	_check(h_real14 != null, "R14 header Real Threads button exists")
 	if h_real14 != null:
 		await _click_control(h_real14)
 		await _frames(8)
@@ -469,25 +469,25 @@ func _initialize() -> void:
 	var real_xp14: int = int(game.save.rpg.xp)
 	var real_clues14: int = RpgSystem.clue_count(game.save, "", ds14.rpg_content)
 	var real_res14: String = JSON.stringify(game.post_modal_clue_result)
-	var real_read_b: Button = _find_button(game.screen_host, "阅读全文")
-	_check(real_read_b != null, "R14 real library has 阅读全文 button")
+	var real_read_b: Button = _find_button(game.screen_host, "Read full text")
+	_check(real_read_b != null, "R14 real library has Read full text button")
 	if real_read_b != null:
 		await _click_control(real_read_b)
 		await _frames(8)
 	_check(game.current_screen == "real" and game.overlay_host.get_child_count() > 0, "R14 real library thread modal opens")
 	_check(int(game.save.rpg.xp) == real_xp14 and RpgSystem.clue_count(game.save, "", ds14.rpg_content) == real_clues14 and JSON.stringify(game.post_modal_clue_result) == real_res14, "R14 real library modal never unlocks clues or changes XP")
-	_check(_find_label_prefix(game.overlay_host, "真实原帖仅提供标题/正文与话题标签") != null and _find_button(game.overlay_host, "打开档案室") != null, "R14 real modal keeps 纯阅读不计分 note + 打开档案室 entry")
-	var close_real14: Button = _find_button(game.overlay_host, "关闭")
+	_check(_find_label_prefix(game.overlay_host, "Real posts provide only title / body and topic tags") != null and _find_button(game.overlay_host, "Open Archive") != null, "R14 real modal keeps Reading only note + Open Archive entry")
+	var close_real14: Button = _find_button(game.overlay_host, "Close")
 	if close_real14 != null:
 		await _click_control(close_real14)
 		await _frames(6)
 
 	# archive notebook clue notes: 2/3, 1/3, 0/3... + texts + old notebook UI
-	var h_arch14b: Button = _find_header_button("档案室")
+	var h_arch14b: Button = _find_header_button("Archive")
 	if h_arch14b != null:
 		await _click_control(h_arch14b)
 		await _frames(8)
-	var tab_nb: Button = _find_button(game.screen_host, "笔记本 ·")
+	var tab_nb: Button = _find_button(game.screen_host, "Notebook ·")
 	_check(tab_nb != null, "R14 archive notebook tab button present")
 	if tab_nb != null:
 		await _click_control(tab_nb)
@@ -497,20 +497,20 @@ func _initialize() -> void:
 	var nb_hdr_ok: bool = true
 	for k in ["askhistorians", "neutralpolitics", "amitheasshole", "explainlikeimfive", "historymemes"]:
 		var hl = game.archive_notebook_clue_headers.get(k)
-		var want: String = "线索 0/3"
+		var want: String = "Clues 0/3"
 		if k == "askhistorians":
-			want = "线索 2/3"
+			want = "Clues 2/3"
 		elif k == "neutralpolitics":
-			want = "线索 1/3"
+			want = "Clues 1/3"
 		if hl == null or hl.text != want:
 			nb_hdr_ok = false
 	_check(nb_hdr_ok, "R14 notebook per-gate headers 2/3 (askhistorians, 1 thread unlocked) / 1/3 (neutralpolitics) / 0/3 (rest)")
-	var nb_h1: bool = _find_label_prefix(game.screen_host, "◆ 线索笔记") != null
-	var nb_t1: bool = _find_label(game.screen_host, "钟楼里的年份刻痕") != null
-	var nb_x1: bool = _find_label_prefix(game.screen_host, "学院猫艾达用爪尖敲了敲钟楼石壁") != null
+	var nb_h1: bool = _find_label_prefix(game.screen_host, "◆ Clue notes") != null
+	var nb_t1: bool = _find_label(game.screen_host, "Year-marks in the bell tower") != null
+	var nb_x1: bool = _find_label_prefix(game.screen_host, "Scholar Cat Ada taps the bell-tower stone with a claw") != null
 	_check(nb_h1 and nb_t1 and nb_x1, "R14 notebook shows found clue titles + texts")
-	_check(_find_label_prefix(game.screen_host, "原帖里的时间线") != null and _find_label_prefix(game.screen_host, "原帖里的争议焦点") != null, "R14 notebook shows read-post clues unlocked from threads")
-	_check(_find_label_prefix(game.screen_host, "尚未发现") != null, "R14 notebook unfound clues render 尚未发现 placeholders")
+	_check(_find_label_prefix(game.screen_host, "The timeline in the thread") != null and _find_label_prefix(game.screen_host, "What the thread really argues about") != null, "R14 notebook shows read-post clues unlocked from threads")
+	_check(_find_label_prefix(game.screen_host, "Not found yet") != null, "R14 notebook unfound clues render Not found yet placeholders")
 	var first_cell: Control = null
 	var rows0: Array = game.archive_notebook_clue_rows.get("askhistorians", [])
 	if rows0.size() == 3:
@@ -521,12 +521,12 @@ func _initialize() -> void:
 		print("[e2e] R14 notebook first clue cell rect=", nc_rect)
 		nc_rect_ok = nc_rect.position.x >= 0.0 and nc_rect.end.x <= 1440.0 and nc_rect.position.y >= 64.0 and nc_rect.position.y < 860.0 and nc_rect.size.x > 120.0 and nc_rect.size.y >= 44.0
 	_check(nc_rect_ok, "R14 notebook clue cell is readable inside 1440x860 (first cell on-screen)")
-	_check(_find_label(game.screen_host, "总提交") != null and _find_button(game.screen_host, "打开本关") != null and _find_label_prefix(game.screen_host, "笔记本：每一关的") != null, "R14 old notebook stats + 打开本关 + description preserved")
-	var h_adv14: Button = _find_header_button("冒险")
+	_check(_find_label(game.screen_host, "Submissions") != null and _find_button(game.screen_host, "Open stage") != null and _find_label_prefix(game.screen_host, "Notebook: every stage's") != null, "R14 old notebook stats + Open stage + description preserved")
+	var h_adv14: Button = _find_header_button("Adventure")
 	if h_adv14 != null:
 		await _click_control(h_adv14)
 		await _frames(6)
-	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R14 header 冒险 returns cleanly to adventure")
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R14 header Adventure returns cleanly to adventure")
 
 	# ============ 16. R15 thought cabinet (real clicks)
 	print("[e2e] ---- R15 thought cabinet ----")
@@ -546,18 +546,18 @@ func _initialize() -> void:
 	game._crpg_refresh_all()
 	await _frames(8)
 	print("[e2e] R15 unlocked=", str(nu15), " badges=", str(game.save.get("badges", [])))
-	var h_th15: Button = _find_header_button("思维阁")
-	_check(h_th15 != null, "R15 header 思维阁 button present")
+	var h_th15: Button = _find_header_button("Thoughts")
+	_check(h_th15 != null, "R15 header Thoughts button present")
 	if h_th15 != null:
 		await _click_control(h_th15)
 		await _frames(8)
-	_check(game.thought_panel_open and game.current_screen == "adventure" and game.overlay_host.get_child_count() == 1 and game.thought_panel_paper != null, "R15 real click header 思维阁 opens cabinet over adventure")
+	_check(game.thought_panel_open and game.current_screen == "adventure" and game.overlay_host.get_child_count() == 1 and game.thought_panel_paper != null, "R15 real click header Thoughts opens cabinet over adventure")
 	_check(game.crpg_world.input_locked and not game.crpg_world.nameplates_enabled, "R15 cabinet locks world input and hides nameplates")
 	_check(game.thought_cards.size() == 8, "R15 cabinet renders 8 thought cards (got %d)" % game.thought_cards.size())
-	_check(_find_label(game.overlay_host, "铁证如山") != null and _find_label(game.overlay_host, "梗是历史的回声") != null and _find_label(game.overlay_host, "夜航灯") != null and _find_label(game.overlay_host, "不耻下问") != null, "R15 thought names render on the 8 cards")
-	_check(_find_label(game.overlay_host, "锁定条件 · 获得徽章 Meme Archivist") != null and _find_label(game.overlay_host, "锁定条件 · 首次掌握启蒙门") != null, "R15 two locked cards show exact unlock conditions")
-	_check(game.thought_slot_widgets.size() == 3 and game.thought_slots_pill_lbl.text == "槽位 0/3" and game.thought_unlocked_pill_lbl.text == "已解锁 6/8", "R15 slot strip + pills show 槽位 0/3 + 已解锁 6/8")
-	_check(game.thought_cards["meme_echo"].btn.disabled and game.thought_cards["meme_echo"].btn.text == "未解锁" and not game.thought_cards["iron_evidence"].btn.disabled and game.thought_cards["iron_evidence"].btn.text == "装备", "R15 locked button shows 未解锁; unlocked button shows enabled 装备")
+	_check(_find_label(game.overlay_host, "Iron Evidence") != null and _find_label(game.overlay_host, "Meme Echo") != null and _find_label(game.overlay_host, "Night Lamp") != null and _find_label(game.overlay_host, "Unashamed Question") != null, "R15 thought names render on the 8 cards")
+	_check(_find_label(game.overlay_host, "Unlock condition · Earn the Meme Archivist badge") != null and _find_label(game.overlay_host, "Unlock condition · Master the ELI5 Gate for the first time") != null, "R15 two locked cards show exact unlock conditions")
+	_check(game.thought_slot_widgets.size() == 3 and game.thought_slots_pill_lbl.text == "Slots 0/3" and game.thought_unlocked_pill_lbl.text == "Unlocked 6/8", "R15 slot strip + pills show Slots 0/3 + Unlocked 6/8")
+	_check(game.thought_cards["meme_echo"].btn.disabled and game.thought_cards["meme_echo"].btn.text == "Locked" and not game.thought_cards["iron_evidence"].btn.disabled and game.thought_cards["iron_evidence"].btn.text == "Equip", "R15 locked button shows Locked; unlocked button shows enabled Equip")
 	var paper_rect15: Rect2 = game.thought_panel_paper.get_global_rect()
 	var card_first15: Rect2 = game.thought_cards["iron_evidence"]["card"].get_global_rect()
 	var card_last15: Rect2 = game.thought_cards["unashamed_question"]["card"].get_global_rect()
@@ -567,47 +567,47 @@ func _initialize() -> void:
 	# real click: equip iron_evidence -> 1/3
 	await _click_control(game.thought_cards["iron_evidence"].btn)
 	await _frames(8)
-	_check(RpgSystem.thought_equipped(game.save, "iron_evidence") and game.thought_slots_pill_lbl.text == "槽位 1/3" and str(game.thought_slot_widgets[0].name_lbl.text).contains("「铁证如山」") and str(game.thought_cards["iron_evidence"].btn.text) == "卸下", "R15 real click 装备 iron_evidence fills slot 1/3 and flips button to 卸下")
-	_check(game.toast_label.text.begins_with("已装备思绪「铁证如山」 · 槽位 1/3") and game.thought_summary_lbl.text.contains("考据检定 +1"), "R15 equip toast + active effect summary show iron_evidence")
+	_check(RpgSystem.thought_equipped(game.save, "iron_evidence") and game.thought_slots_pill_lbl.text == "Slots 1/3" and str(game.thought_slot_widgets[0].name_lbl.text).contains("\"Iron Evidence\"") and str(game.thought_cards["iron_evidence"].btn.text) == "Unequip", "R15 real click Equip iron_evidence fills slot 1/3 and flips button to Unequip")
+	_check(game.toast_label.text.begins_with("Equipped thought \"Iron Evidence\" · slots 1/3") and game.thought_summary_lbl.text.contains("Evidence checks +1"), "R15 equip toast + active effect summary show iron_evidence")
 	# real click: equip warm_rhetoric -> 2/3
 	await _click_control(game.thought_cards["warm_rhetoric"].btn)
 	await _frames(8)
-	_check(RpgSystem.thought_equipped(game.save, "warm_rhetoric") and game.thought_slots_pill_lbl.text == "槽位 2/3" and game.thought_summary_lbl.text.contains("墨币奖励 +10%") and RpgSystem.bonus_coin_pct(game.save, rules15, content15) == 10, "R15 real click 装备 warm_rhetoric fills slot 2/3 (+10% coin effect active)")
+	_check(RpgSystem.thought_equipped(game.save, "warm_rhetoric") and game.thought_slots_pill_lbl.text == "Slots 2/3" and game.thought_summary_lbl.text.contains("Coin rewards +10%") and RpgSystem.bonus_coin_pct(game.save, rules15, content15) == 10, "R15 real click Equip warm_rhetoric fills slot 2/3 (+10% coin effect active)")
 	# real click: equip night_lamp -> 3/3 full + hotspot radius 77.5
 	await _click_control(game.thought_cards["night_lamp"].btn)
 	await _frames(8)
-	_check(RpgSystem.thought_equipped(game.save, "night_lamp") and game.thought_slots_pill_lbl.text == "槽位 3/3" and game.thought_summary_lbl.text.contains("热点高亮半径 +25%"), "R15 real click 装备 night_lamp fills slot 3/3 + summary")
+	_check(RpgSystem.thought_equipped(game.save, "night_lamp") and game.thought_slots_pill_lbl.text == "Slots 3/3" and game.thought_summary_lbl.text.contains("Hotspot highlight radius +25%"), "R15 real click Equip night_lamp fills slot 3/3 + summary")
 	_check(abs(game.crpg_world.hotspot_screen_radius - 77.5) < 0.01, "R15 night_lamp widens world hotspot radius to 77.5 (+25%%) in real window")
-	_check(game.thought_cards["hold_conclusion"].btn.disabled and str(game.thought_cards["hold_conclusion"].btn.text) == "槽位已满" and game.thought_cards["five_gates_regular"].btn.disabled and str(game.thought_cards["five_gates_regular"].btn.text) == "槽位已满", "R15 with 3/3 equipped remaining unlocked cards show disabled 槽位已满")
+	_check(game.thought_cards["hold_conclusion"].btn.disabled and str(game.thought_cards["hold_conclusion"].btn.text) == "Slots are full" and game.thought_cards["five_gates_regular"].btn.disabled and str(game.thought_cards["five_gates_regular"].btn.text) == "Slots are full", "R15 with 3/3 equipped remaining unlocked cards show disabled Slots are full")
 	# real click: unequip iron_evidence -> 2/3 + hole appears + hold_conclusion re-enabled
 	await _click_control(game.thought_cards["iron_evidence"].btn)
 	await _frames(8)
-	_check((game.save.rpg.thoughts_equipped as Array) == ["warm_rhetoric", "night_lamp"] and game.thought_slots_pill_lbl.text == "槽位 2/3" and str(game.thought_slot_widgets[2].name_lbl.text).contains("空槽"), "R15 real click 卸下 iron_evidence frees slot -> 2/3 with empty slot 3")
-	_check(not game.thought_cards["hold_conclusion"].btn.disabled and str(game.thought_cards["hold_conclusion"].btn.text) == "装备" and not game.thought_summary_lbl.text.contains("考据检定 +1") and game.toast_label.text.begins_with("已卸下思绪「铁证如山」 · 槽位 2/3"), "R15 unequip updates summary, re-enables 装备, shows 卸下 toast")
+	_check((game.save.rpg.thoughts_equipped as Array) == ["warm_rhetoric", "night_lamp"] and game.thought_slots_pill_lbl.text == "Slots 2/3" and str(game.thought_slot_widgets[2].name_lbl.text).contains("Empty slot"), "R15 real click Unequip iron_evidence frees slot -> 2/3 with empty slot 3")
+	_check(not game.thought_cards["hold_conclusion"].btn.disabled and str(game.thought_cards["hold_conclusion"].btn.text) == "Equip" and not game.thought_summary_lbl.text.contains("Evidence checks +1") and game.toast_label.text.begins_with("Unequipped thought \"Iron Evidence\" · slots 2/3"), "R15 unequip updates summary, re-enables Equip, shows Unequip toast")
 	var d15: Dictionary = {}
 	if FileAccess.file_exists(tmp15_abs):
 		var parsed15 = JSON.parse_string(FileAccess.get_file_as_string(tmp15_abs))
 		d15 = parsed15 if typeof(parsed15) == TYPE_DICTIONARY else {}
 	_check((d15.get("rpg", {}).get("thoughts_equipped", []) as Array) == ["warm_rhetoric", "night_lamp"], "R15 equip/unequip state persisted to disk save")
 	# real click close -> world restored
-	var close_th15: Button = _find_button(game.overlay_host, "关闭")
-	_check(close_th15 != null, "R15 cabinet has 关闭 button")
+	var close_th15: Button = _find_button(game.overlay_host, "Close")
+	_check(close_th15 != null, "R15 cabinet has Close button")
 	if close_th15 != null:
 		await _click_control(close_th15)
 		await _frames(8)
 	_check(not game.thought_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled, "R15 closing cabinet unlocks world + restores nameplates")
 	# character panel footer entry: 思维阁 · 2/3 -> back to cabinet with equipped state kept
-	var h_char15: Button = _find_header_button("角色")
+	var h_char15: Button = _find_header_button("Character")
 	if h_char15 != null:
 		await _click_control(h_char15)
 		await _frames(8)
-	var ct_b15: Button = _find_button(game.overlay_host, "思维阁 · 2/3")
-	_check(game.char_panel_open and ct_b15 != null, "R15 character panel footer shows 思维阁 · 2/3 (equipped state kept)")
+	var ct_b15: Button = _find_button(game.overlay_host, "Thought Cabinet · 2/3")
+	_check(game.char_panel_open and ct_b15 != null, "R15 character panel footer shows Thought Cabinet · 2/3 (equipped state kept)")
 	if ct_b15 != null:
 		await _click_control(ct_b15)
 		await _frames(8)
-	_check(game.thought_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 1 and (game.save.rpg.thoughts_equipped as Array).size() == 2, "R15 real click 思维阁 · 2/3 in character panel returns to cabinet with 2 equipped")
-	var close_th15b: Button = _find_button(game.overlay_host, "关闭")
+	_check(game.thought_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 1 and (game.save.rpg.thoughts_equipped as Array).size() == 2, "R15 real click Thought Cabinet · 2/3 in character panel returns to cabinet with 2 equipped")
+	var close_th15b: Button = _find_button(game.overlay_host, "Close")
 	if close_th15b != null:
 		await _click_control(close_th15b)
 		await _frames(8)
@@ -676,31 +676,30 @@ func _initialize() -> void:
 		game.refresh_header()
 		game._crpg_refresh_all()
 		await _frames(8)
-	# 17a. HUD tracker entry 案件簿 / 展开 ▸
-	_check(game.crpg_casebook_open_btn != null and game.crpg_casebook_open_btn.text == "展开 ▸" and _find_label_prefix(game.crpg_hud_root, "案件簿") != null, "R16 HUD tracker shows 案件簿 + 展开 ▸ button")
+	_check(game.crpg_casebook_open_btn != null and game.crpg_casebook_open_btn.text == "Expand ▸" and _find_label_prefix(game.crpg_hud_root, "Casebook") != null, "R16 HUD tracker shows Casebook + Expand ▸ button")
 	var open16: Button = game.crpg_casebook_open_btn
 	await _click_control(open16)
 	await _frames(10)
-	_check(game.casebook_panel_open and game.current_screen == "adventure" and game.overlay_host.get_child_count() == 1 and game.casebook_panel_paper != null, "R16 real click 展开 ▸ opens casebook paper over adventure")
+	_check(game.casebook_panel_open and game.current_screen == "adventure" and game.overlay_host.get_child_count() == 1 and game.casebook_panel_paper != null, "R16 real click Expand ▸ opens casebook paper over adventure")
 	_check(game.crpg_world.input_locked and not game.crpg_world.nameplates_enabled, "R16 casebook locks world input + hides nameplates")
 	var pr16: Rect2 = game.casebook_panel_paper.get_global_rect()
 	print("[e2e] R16 casebook paper=", pr16, " gate0=", game.casebook_gate_cards["askhistorians"]["card"].get_global_rect() if game.casebook_gate_cards.has("askhistorians") else Rect2())
 	_check(pr16.position.x >= 0.0 and pr16.end.x <= 1440.0 and pr16.position.y >= 64.0 and pr16.end.y <= 860.0 and pr16.size.x >= 1100.0, "R16 casebook paper fits 1440x860 below the header")
 	_check(game.casebook_gate_cards.size() == 5 and game.casebook_question_widgets.size() == 20 and game.casebook_rep_rows.size() == 5, "R16 real panel builds 5 gate cards x 4 questions + 5 reputation bars")
 	var top16_ok: bool = true
-	for txt16 in ["案件簿 · CASEBOOK", "已读 3/20", "已掌握 1/20", "可领奖 1", "已领 1", "线索 2/15", "等级 Lv.1"]:
+	for txt16 in ["CASEBOOK", "Read 3/20", "Mastered 1/20", "Reward ready 1", "Claimed 1", "Clues 2/15", "Level Lv.1"]:
 		if _find_label(game.overlay_host, txt16) == null:
 			top16_ok = false
 			print("[e2e] R16 missing top pill: ", txt16)
-	_check(top16_ok, "R16 top pills show 已读 3/20 · 已掌握 1/20 · 可领奖 1 · 已领 1 · 线索 2/15 · 等级 Lv.1")
-	_check(str(game.casebook_gate_cards["askhistorians"].status_lbl.text) == "可领奖" and str(game.casebook_gate_cards["neutralpolitics"].status_lbl.text) == "已领" and str(game.casebook_gate_cards["amitheasshole"].status_lbl.text) == "未读" and str(game.casebook_gate_cards["explainlikeimfive"].status_lbl.text) == "进行中" and str(game.casebook_gate_cards["historymemes"].status_lbl.text) == "未读", "R16 gate headers show 可领奖 / 已领 / 未读 / 进行中 / 未读")
+	_check(top16_ok, "R16 top pills show Read 3/20 · Mastered 1/20 · Reward ready 1 · Claimed 1 · Clues 2/15 · Level Lv.1")
+	_check(str(game.casebook_gate_cards["askhistorians"].status_lbl.text) == "Reward ready" and str(game.casebook_gate_cards["neutralpolitics"].status_lbl.text) == "Claimed" and str(game.casebook_gate_cards["amitheasshole"].status_lbl.text) == "Unread" and str(game.casebook_gate_cards["explainlikeimfive"].status_lbl.text) == "In progress" and str(game.casebook_gate_cards["historymemes"].status_lbl.text) == "Unread", "R16 gate headers show Reward ready / Claimed / Unread / In progress / Unread")
 	var statuses16_ok: bool = true
-	for st16 in ["已掌握", "可领奖", "已领", "进行中", "未读"]:
+	for st16 in ["Mastered", "Reward ready", "Claimed", "In progress", "Unread"]:
 		if _find_label(game.overlay_host, st16) == null:
 			statuses16_ok = false
 			print("[e2e] R16 missing status label: ", st16)
-	_check(statuses16_ok, "R16 real overlay visibly renders all five statuses 已掌握/可领奖/已领/进行中/未读")
-	_check(str(game.casebook_question_widgets[h1_16].status_lbl.text) == "已掌握" and str(game.casebook_question_widgets[h1_16].meta_lbl.text) == "已读 · 线索 2/3 · 最佳 92" and str(game.casebook_question_widgets[h2_16].status_lbl.text) == "可领奖", "R16 question rows show per-question status + 已读 · 线索 n/3 · 最佳分")
+	_check(statuses16_ok, "R16 real overlay visibly renders all five statuses Mastered/Reward ready/Claimed/In progress/Unread")
+	_check(str(game.casebook_question_widgets[h1_16].status_lbl.text) == "Mastered" and str(game.casebook_question_widgets[h1_16].meta_lbl.text) == "Read · Clues 2/3 · Best 92" and str(game.casebook_question_widgets[h2_16].status_lbl.text) == "Reward ready", "R16 question rows show per-question status + Read · Clues n/3 · Best")
 	_check(abs(float(game.casebook_rep_rows["askhistorians"].bar.value) - 30.0) < 0.01 and str(game.casebook_rep_rows["askhistorians"].value_lbl.text) == "30" and str(game.casebook_rep_rows["askhistorians"].tier_lbl.text) != "" and abs(float(game.casebook_rep_rows["neutralpolitics"].bar.value) - 55.0) < 0.01, "R16 5 reputation bars render values (AskHistorians 30 / NeutralPolitics 55) + tiers")
 	var gate0_rect16: Rect2 = game.casebook_gate_cards["askhistorians"]["card"].get_global_rect()
 	var gate4_rect16: Rect2 = game.casebook_gate_cards["historymemes"]["card"].get_global_rect()
@@ -708,20 +707,20 @@ func _initialize() -> void:
 	# close via real click
 	await _click_control(game.casebook_close_btn)
 	await _frames(8)
-	_check(not game.casebook_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled, "R16 real click 关闭 × restores HUD/world")
+	_check(not game.casebook_panel_open and game.overlay_host.get_child_count() == 0 and not game.crpg_world.input_locked and game.crpg_world.nameplates_enabled, "R16 real click Close × restores HUD/world")
 	# 17b. footer switch: 角色面板 → / 思维阁 →
 	await _click_control(game.crpg_casebook_open_btn)
 	await _frames(8)
 	await _click_control(game.casebook_char_btn)
 	await _frames(8)
-	_check(game.char_panel_open and not game.casebook_panel_open and game.overlay_host.get_child_count() == 1 and game.char_rep_rows.size() == 5, "R16 real click 角色面板 → opens character panel with 5 reputation rows")
+	_check(game.char_panel_open and not game.casebook_panel_open and game.overlay_host.get_child_count() == 1 and game.char_rep_rows.size() == 5, "R16 real click Character Sheet → opens character panel with 5 reputation rows")
 	await _click_control(game.char_close_btn)
 	await _frames(8)
 	await _click_control(game.crpg_casebook_open_btn)
 	await _frames(8)
 	await _click_control(game.casebook_thought_btn)
 	await _frames(8)
-	_check(game.thought_panel_open and not game.casebook_panel_open and game.overlay_host.get_child_count() == 1 and game.thought_cards.size() == 8, "R16 real click 思维阁 → opens thought cabinet (8 thoughts)")
+	_check(game.thought_panel_open and not game.casebook_panel_open and game.overlay_host.get_child_count() == 1 and game.thought_cards.size() == 8, "R16 real click Thought Cabinet → opens thought cabinet (8 thoughts)")
 	await _click_control(game.thought_close_btn)
 	await _frames(8)
 	_check(game.overlay_host.get_child_count() == 0 and not game.thought_panel_open and not game.char_panel_open, "R16 cabinet/char panels closed cleanly")
@@ -732,12 +731,12 @@ func _initialize() -> void:
 	await _click_control(qrow16)
 	await _frames(10)
 	_check(game.current_screen == "studio" and game.active_stage_idx == 0 and game.studio_thread_idx == 1 and not game.casebook_panel_open, "R16 real click question Q2 opens writing studio at stage 0 thread 1")
-	var h_adv16: Button = _find_header_button("冒险")
-	_check(h_adv16 != null, "R16 header 冒险 button present to return from studio")
+	var h_adv16: Button = _find_header_button("Adventure")
+	_check(h_adv16 != null, "R16 header Adventure button present to return from studio")
 	if h_adv16 != null:
 		await _click_control(h_adv16)
 		await _frames(8)
-	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R16 header 冒险 returns to adventure")
+	_check(game.current_screen == "adventure" and game.overlay_host.get_child_count() == 0, "R16 header Adventure returns to adventure")
 	if game.crpg_casebook_open_btn == null:
 		game.show_screen("adventure", {"fresh": true})
 		game.refresh_header()
@@ -747,34 +746,34 @@ func _initialize() -> void:
 	game._crpg_open_dialogue("npc_historian", false)
 	await _frames(8)
 	_check(game.crpg_dialog_open and game.crpg_dialog_npc == "npc_historian", "R16 historian dialogue open at ready state for claim")
-	var claim16: Button = _find_button(game.crpg_dialog, "领取通关奖励")
-	_check(claim16 != null, "R16 dialogue offers 领取通关奖励")
+	var claim16: Button = _find_button(game.crpg_dialog, "Claim stage reward")
+	_check(claim16 != null, "R16 dialogue offers Claim stage reward")
 	if claim16 != null:
 		await _click_control(claim16)
 		await _frames(10)
 	_check(bool(game.save.crpg.claimed.get("0", false)) and RpgSystem.get_reputation(game.save, "askhistorians") == 40, "R16 real click claim: quest claimed + AskHistorians reputation 30 -> 40")
 	_check(int(game.save.rpg.xp) == 85 and int(game.save.rpg.level) == 2 and int(game.save.rpg.rewards_claimed_level) == 2, "R16 claim +25 RPG XP (60 -> 85) reaches Lv.2 and claims Lv2 rewards")
-	_check(int(game.save.coins) == 33 and int(game.save.inspiration) == 3 and int(game.save.rpg.skill_points) == 1 and int(game.save.xp) == 25 and int(game.save.karma) == 515, "R16 claim keeps legacy +15/+8/+25 and adds Lv2 +5 墨币/+1 灵感/+1 技能点 (coins 33, insp 3)")
+	_check(int(game.save.coins) == 33 and int(game.save.inspiration) == 3 and int(game.save.rpg.skill_points) == 1 and int(game.save.xp) == 25 and int(game.save.karma) == 515, "R16 claim keeps legacy +15/+8/+25 and adds Lv2 +5 coins/+1 inspiration/+1 skill point (coins 33, insp 3)")
 	_check(int(game.save.rpg.attr_points) == 0 and RpgSystem.thought_slots_unlocked(game.save, rules16) == 2 and (game.save.rpg.thoughts_unlocked as Array).has("iron_evidence") and (game.save.rpg.thoughts_unlocked as Array).has("night_lamp"), "R16 Lv2 unlocks 2nd thought slot + iron_evidence/night_lamp thoughts")
-	_check(game.crpg_reward_banner.visible and _find_label(game.crpg_reward_box, "+15 Karma") != null and _find_label(game.crpg_reward_box, "+10 声望 · AskHistorians") != null and _find_label(game.crpg_reward_box, "+25 经验") != null and _find_label(game.crpg_reward_box, "升级 Lv.2") != null, "R16 reward banner shows legacy pills + +10 声望 · AskHistorians + +25 经验 + 升级 Lv.2")
-	_check(_find_label_prefix(game.crpg_reward_box, "Lv.2 奖励 · ") != null and _find_label_prefix(game.crpg_reward_box, "✦ 新思绪 · ") != null, "R16 reward banner shows Lv.2 奖励 summary + 新思绪 pills")
-	_check(game.toast_label.visible and game.toast_label.text.begins_with("升级！Lv.2") and game.toast_label.text.contains("技能点 +1") and game.toast_label.text.contains("2 个思维槽"), "R16 level-up toast announces 升级！Lv.2 + summary (got %s)" % game.toast_label.text)
+	_check(game.crpg_reward_banner.visible and _find_label(game.crpg_reward_box, "+15 Karma") != null and _find_label(game.crpg_reward_box, "+10 reputation · AskHistorians") != null and _find_label(game.crpg_reward_box, "+25 XP") != null and _find_label(game.crpg_reward_box, "Level up: Lv.2") != null, "R16 reward banner shows legacy pills + +10 reputation · AskHistorians + +25 XP + Level up Lv.2")
+	_check(_find_label_prefix(game.crpg_reward_box, "Lv.2 reward · ") != null and _find_label_prefix(game.crpg_reward_box, "✦ New thought · ") != null, "R16 reward banner shows Lv.2 reward summary + New thought pills")
+	_check(game.toast_label.visible and game.toast_label.text.begins_with("Level up! Lv.2") and game.toast_label.text.contains("Skill points +1") and game.toast_label.text.contains("2 thought slot(s)"), "R16 level-up toast announces Level up! Lv.2 + summary (got %s)" % game.toast_label.text)
 	var disk16: Dictionary = {}
 	if FileAccess.file_exists(tmp16_abs):
 		var parsed16 = JSON.parse_string(FileAccess.get_file_as_string(tmp16_abs))
 		disk16 = parsed16 if typeof(parsed16) == TYPE_DICTIONARY else {}
 	_check(int(disk16.get("rpg", {}).get("level", 0)) == 2 and int(disk16.get("rpg", {}).get("rewards_claimed_level", 0)) == 2 and int(disk16.get("rpg", {}).get("skill_points", 0)) == 1 and int(disk16.get("rpg", {}).get("reputation", {}).get("askhistorians", 0)) == 40 and int(disk16.get("coins", 0)) == 33 and int(disk16.get("inspiration", 0)) == 3, "R16 Lv2 + reputation + coins persisted to disk save")
-	_check(_find_button(game.crpg_dialog, "再写一版 · 打开写作台") != null, "R16 dialogue refreshed to claimed state after level-up")
-	var leave16: Button = _find_button(game.crpg_dialog, "离开")
+	_check(_find_button(game.crpg_dialog, "Write another version · open the Writing Studio") != null, "R16 dialogue refreshed to claimed state after level-up")
+	var leave16: Button = _find_button(game.crpg_dialog, "Leave")
 	if leave16 != null:
 		await _click_control(leave16)
 		await _frames(6)
-	_check(not bool(game.crpg_dialog_open), "R16 离开 closes dialogue after claim")
+	_check(not bool(game.crpg_dialog_open), "R16 Leave closes dialogue after claim")
 	# 17e. reopen casebook: statuses/rep/level refreshed live
 	await _click_control(game.crpg_casebook_open_btn)
 	await _frames(8)
-	_check(game.casebook_panel_open and str(game.casebook_gate_cards["askhistorians"].status_lbl.text) == "已领" and str(game.casebook_question_widgets[h1_16].status_lbl.text) == "已掌握" and str(game.casebook_question_widgets[h2_16].status_lbl.text) == "已领", "R16 reopened casebook shows AskHistorians gate + questions now 已领/已掌握")
-	_check(abs(float(game.casebook_rep_rows["askhistorians"].bar.value) - 40.0) < 0.01 and _find_label(game.overlay_host, "已领 2") != null and _find_label(game.overlay_host, "可领奖 0") != null and _find_label(game.overlay_host, "等级 Lv.2") != null, "R16 casebook refreshed after claim: rep 40, 已领 2, 可领奖 0, 等级 Lv.2")
+	_check(game.casebook_panel_open and str(game.casebook_gate_cards["askhistorians"].status_lbl.text) == "Claimed" and str(game.casebook_question_widgets[h1_16].status_lbl.text) == "Mastered" and str(game.casebook_question_widgets[h2_16].status_lbl.text) == "Claimed", "R16 reopened casebook shows AskHistorians gate + questions now Claimed/Mastered")
+	_check(abs(float(game.casebook_rep_rows["askhistorians"].bar.value) - 40.0) < 0.01 and _find_label(game.overlay_host, "Claimed 2") != null and _find_label(game.overlay_host, "Reward ready 0") != null and _find_label(game.overlay_host, "Level Lv.2") != null, "R16 casebook refreshed after claim: rep 40, Claimed 2, Reward ready 0, Level Lv.2")
 	await _click_control(game.casebook_close_btn)
 	await _frames(8)
 	if FileAccess.file_exists(tmp16_abs):
@@ -818,34 +817,34 @@ func _initialize() -> void:
 	game.refresh_header()
 	game._crpg_refresh_all()
 	await _frames(10)
-	_check(game.crpg_btn_shop != null and is_instance_valid(game.crpg_btn_shop), "R17 adventure HUD action bar has 书报亭 button")
+	_check(game.crpg_btn_shop != null and is_instance_valid(game.crpg_btn_shop), "R17 adventure HUD action bar has Shop button")
 	# 18a. real click HUD 书报亭 -> shop panel
 	await _click_control(game.crpg_btn_shop)
 	await _frames(8)
-	_check(game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.shop_panel_paper != null and str(game.shop_panel_paper.name) == "ShopPaper", "R17 clicking HUD 书报亭 opens shop paper panel")
+	_check(game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.shop_panel_paper != null and str(game.shop_panel_paper.name) == "ShopPaper", "R17 clicking HUD Shop opens shop paper panel")
 	_check(bool(game.crpg_world.input_locked) and not bool(game.crpg_world.nameplates_enabled), "R17 shop locks world input + hides nameplates")
 	var vs17: Vector2 = game.get_viewport().get_visible_rect().size
 	var pr17: Rect2 = game.shop_panel_paper.get_global_rect()
 	_check(pr17.size.x >= 1100.0 and pr17.position.x >= -0.5 and pr17.position.y >= 60.0 and pr17.end.x <= vs17.x + 0.5 and pr17.end.y <= vs17.y + 0.5, "R17 shop paper fits 1440x860 below header (rect=%s)" % str(pr17))
 	_check(game.shop_slot_cards.size() == 4 and game.shop_item_widgets.size() == 12, "R17 shop shows 4 slot cards + 12 item cards")
-	_check(str(game.shop_pills["coins"].text) == "墨币 100" and str(game.shop_pills["owned"].text) == "已购 6/12" and str(game.shop_pills["equipped"].text) == "已装备 4/4" and str(game.shop_pills["slots"].text) == "槽位 4/4" and str(game.shop_pills["level"].text) == "等级 Lv.3", "R17 shop pills show 墨币 100 / 已购 6/12 / 已装备 4/4 / 槽位 4/4 / 等级 Lv.3")
-	_check(str(game.shop_item_widgets["nib_brass"].state) == "equipped" and str(game.shop_item_widgets["nib_wolf"].state) == "owned" and str(game.shop_item_widgets["nib_quill_old"].state) == "buyable" and str(game.shop_item_widgets["ink_ember"].state) == "coins_low", "R17 shop shows 已装备 / 已拥有 / 可购买 / 墨币不足 state cards")
+	_check(str(game.shop_pills["coins"].text) == "Coins 100" and str(game.shop_pills["owned"].text) == "Owned 6/12" and str(game.shop_pills["equipped"].text) == "Equipped 4/4" and str(game.shop_pills["slots"].text) == "Slots 4/4" and str(game.shop_pills["level"].text) == "Level Lv.3", "R17 shop pills show Coins 100 / Owned 6/12 / Equipped 4/4 / Slots 4/4 / Level Lv.3")
+	_check(str(game.shop_item_widgets["nib_brass"].state) == "equipped" and str(game.shop_item_widgets["nib_wolf"].state) == "owned" and str(game.shop_item_widgets["nib_quill_old"].state) == "buyable" and str(game.shop_item_widgets["ink_ember"].state) == "coins_low", "R17 shop shows Equipped / Owned / Buy / Not enough coins state cards")
 	# 18b. real click 装备 on owned nib_wolf -> replaces nib_brass
 	await _click_control(game.shop_item_widgets["nib_wolf"].btn)
 	await _frames(8)
-	_check(str(game.save.rpg.stationery_equipped["nib"]) == "nib_wolf" and str(game.shop_item_widgets["nib_wolf"].state) == "equipped" and str(game.shop_item_widgets["nib_brass"].state) == "owned", "R17 click 装备 on 狼毫小楷 equips it; 黄铜蘸水笔 returns to 已拥有")
-	_check(str(game.shop_slot_cards["nib"].name_lbl.text).contains("狼毫小楷") and str(game.shop_summary_lbl.text).contains("辩才检定 +1") and not str(game.shop_summary_lbl.text).contains("修辞检定 +1"), "R17 nib slot strip + active summary switch to 狼毫小楷 / 辩才检定 +1")
-	_check(game.toast_label.visible and game.toast_label.text.contains("已装备文具「狼毫小楷」") and game.toast_label.text.contains("辩才检定 +1"), "R17 equip toast shows 已装备文具「狼毫小楷」 + 辩才检定 +1")
+	_check(str(game.save.rpg.stationery_equipped["nib"]) == "nib_wolf" and str(game.shop_item_widgets["nib_wolf"].state) == "equipped" and str(game.shop_item_widgets["nib_brass"].state) == "owned", "R17 click Equip on Wolf-Hair Fine Brush equips it; Brass Dip Pen returns to Owned")
+	_check(str(game.shop_slot_cards["nib"].name_lbl.text).contains("Wolf-Hair Fine Brush") and str(game.shop_summary_lbl.text).contains("Oratory checks +1") and not str(game.shop_summary_lbl.text).contains("Rhetoric checks +1"), "R17 nib slot strip + active summary switch to Wolf-Hair Fine Brush / Oratory checks +1")
+	_check(game.toast_label.visible and game.toast_label.text.contains("Equipped \"Wolf-Hair Fine Brush\"") and game.toast_label.text.contains("Oratory checks +1"), "R17 equip toast shows Equipped \"Wolf-Hair Fine Brush\" + Oratory checks +1")
 	# 18c. real click 购买 on 午夜蓝墨 (70) -> coins 30; then 装备 it
 	await _click_control(game.shop_item_widgets["ink_midnight"].btn)
 	await _frames(8)
-	_check(int(game.save.coins) == 30 and (game.save.rpg.stationery_owned as Array).has("ink_midnight") and str(game.shop_item_widgets["ink_midnight"].state) == "owned", "R17 click 购买 on 午夜蓝墨: coins 100 -> 30, card becomes 已拥有")
-	_check(str(game.shop_pills["coins"].text) == "墨币 30" and str(game.shop_pills["owned"].text) == "已购 7/12" and str(game.shop_item_widgets["nib_quill_old"].state) == "coins_low", "R17 pills refresh (墨币 30 / 已购 7/12) and 100-coin 旧鹅毛笔 flips to 墨币不足")
-	_check(game.toast_label.text.contains("已购买文具「午夜蓝墨」") and game.toast_label.text.contains("-70"), "R17 buy toast 已购买文具「午夜蓝墨」 -70")
+	_check(int(game.save.coins) == 30 and (game.save.rpg.stationery_owned as Array).has("ink_midnight") and str(game.shop_item_widgets["ink_midnight"].state) == "owned", "R17 click Buy on Midnight Blue Ink: coins 100 -> 30, card becomes Owned")
+	_check(str(game.shop_pills["coins"].text) == "Coins 30" and str(game.shop_pills["owned"].text) == "Owned 7/12" and str(game.shop_item_widgets["nib_quill_old"].state) == "coins_low", "R17 pills refresh (Coins 30 / Owned 7/12) and 100-coin Old Goose-Quill flips to Not enough coins")
+	_check(game.toast_label.text.contains("Bought \"Midnight Blue Ink\"") and game.toast_label.text.contains("-70"), "R17 buy toast Bought \"Midnight Blue Ink\" -70")
 	await _click_control(game.shop_item_widgets["ink_midnight"].btn)
 	await _frames(8)
-	_check(str(game.save.rpg.stationery_equipped["ink"]) == "ink_midnight" and str(game.shop_item_widgets["ink_midnight"].state) == "equipped" and str(game.shop_item_widgets["ink_archive_waterproof"].state) == "owned", "R17 click 装备 on 午夜蓝墨 equips it; 防水档案墨 returns to 已拥有")
-	_check(str(game.shop_summary_lbl.text).contains("逻辑检定 +1") and not str(game.shop_summary_lbl.text).contains("墨币奖励 +15%"), "R17 active summary after 午夜蓝墨: 逻辑检定 +1 replaces 墨币奖励 +15%")
+	_check(str(game.save.rpg.stationery_equipped["ink"]) == "ink_midnight" and str(game.shop_item_widgets["ink_midnight"].state) == "equipped" and str(game.shop_item_widgets["ink_archive_waterproof"].state) == "owned", "R17 click Equip on Midnight Blue Ink equips it; Waterproof Archive Ink returns to Owned")
+	_check(str(game.shop_summary_lbl.text).contains("Logic checks +1") and not str(game.shop_summary_lbl.text).contains("Coin rewards +15%"), "R17 active summary after Midnight Blue Ink: Logic checks +1 replaces Coin rewards +15%")
 	var disk17: Dictionary = {}
 	if FileAccess.file_exists(tmp17_abs):
 		var parsed17 = JSON.parse_string(FileAccess.get_file_as_string(tmp17_abs))
@@ -855,17 +854,17 @@ func _initialize() -> void:
 	# 18d. real click 卸下 on ink_midnight
 	await _click_control(game.shop_item_widgets["ink_midnight"].btn)
 	await _frames(8)
-	_check(str(game.save.rpg.stationery_equipped["ink"]) == "" and str(game.shop_item_widgets["ink_midnight"].state) == "owned" and str(game.shop_slot_cards["ink"].name_lbl.text).contains("空槽"), "R17 click 卸下 empties ink slot and card returns to 已拥有")
-	_check(game.toast_label.text.contains("已卸下文具「午夜蓝墨」") and game.toast_label.text.contains("墨槽空出"), "R17 unequip toast 已卸下文具「午夜蓝墨」 墨槽空出")
+	_check(str(game.save.rpg.stationery_equipped["ink"]) == "" and str(game.shop_item_widgets["ink_midnight"].state) == "owned" and str(game.shop_slot_cards["ink"].name_lbl.text).contains("Empty slot"), "R17 click Unequip empties ink slot and card returns to Owned")
+	_check(game.toast_label.text.contains("Unequipped \"Midnight Blue Ink\"") and game.toast_label.text.contains("Ink slot free"), "R17 unequip toast Unequipped \"Midnight Blue Ink\" Ink slot free")
 	# 18e. real click footer 角色面板 → then footer 书报亭 · 文具 4/4 back to shop
 	await _click_control(game.shop_char_btn)
 	await _frames(8)
-	_check(game.char_panel_open and not game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.char_panel_paper != null, "R17 click 角色面板 → switches to character panel")
-	var char_shop17: Button = _find_button(game.overlay_host, "书报亭")
-	_check(char_shop17 != null and str(char_shop17.text).contains("3/4"), "R17 character panel footer shows 书报亭 · 文具 3/4 after unequip (got %s)" % (str(char_shop17.text) if char_shop17 != null else "null"))
+	_check(game.char_panel_open and not game.shop_panel_open and game.overlay_host.get_child_count() == 1 and game.char_panel_paper != null, "R17 click Character Sheet → switches to character panel")
+	var char_shop17: Button = _find_button(game.overlay_host, "Bookstall")
+	_check(char_shop17 != null and str(char_shop17.text).contains("3/4"), "R17 character panel footer shows Bookstall · stationery 3/4 after unequip (got %s)" % (str(char_shop17.text) if char_shop17 != null else "null"))
 	await _click_control(char_shop17)
 	await _frames(8)
-	_check(game.shop_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 1 and game.shop_item_widgets.size() == 12, "R17 click character panel 书报亭 · 文具 returns to shop")
+	_check(game.shop_panel_open and not game.char_panel_open and game.overlay_host.get_child_count() == 1 and game.shop_item_widgets.size() == 12, "R17 click character panel Bookstall · stationery returns to shop")
 	# 18f. real click 关闭 -> clean close
 	await _click_control(game.shop_close_btn)
 	await _frames(8)
@@ -894,42 +893,42 @@ func _initialize() -> void:
 	game._crpg_refresh_all()
 	await _frames(10)
 	# 19a. real click header 档案室 -> real click 徽章 tab -> paper wall
-	var arch18: Button = _find_header_button("档案室")
-	_check(arch18 != null, "R18 header 档案室 button exists")
+	var arch18: Button = _find_header_button("Archive")
+	_check(arch18 != null, "R18 header Archive button exists")
 	await _click_control(arch18)
 	await _frames(10)
-	_check(game.current_screen == "archive" and game.archive_tab == "posts", "R18 header 档案室 opens archive (posts tab)")
-	var tab18: Button = _find_button(game, "徽章 · 8/12")
-	_check(tab18 != null, "R18 archive tab shows 徽章 · 8/12 button")
+	_check(game.current_screen == "archive" and game.archive_tab == "posts", "R18 header Archive opens archive (posts tab)")
+	var tab18: Button = _find_button(game, "Badges · 8/12")
+	_check(tab18 != null, "R18 archive tab shows Badges · 8/12 button")
 	await _click_control(tab18)
 	await _frames(10)
-	_check(game.current_screen == "archive" and game.archive_tab == "badges" and game.badge_wall_panel != null and game.badge_wall_cards.size() == 12, "R18 clicking 徽章 tab renders v4 paper wall with 12 badge cards")
+	_check(game.current_screen == "archive" and game.archive_tab == "badges" and game.badge_wall_panel != null and game.badge_wall_cards.size() == 12, "R18 clicking Badges tab renders v4 paper wall with 12 badge cards")
 	var pr18: Rect2 = game.badge_wall_panel.get_global_rect()
 	var vs18: Vector2 = game.get_viewport().get_visible_rect().size
 	_check(pr18.position.x >= 0.0 and pr18.position.y >= 60.0 and pr18.size.x >= 700.0 and pr18.end.x <= vs18.x + 0.5 and pr18.end.y <= vs18.y + 0.5, "R18 badge wall paper fits 1440x860 below header (rect=%s)" % str(pr18))
-	_check(str(game.badge_wall_pills["earned"].text) == "已点亮 8/12" and str(game.badge_wall_pills["xp"].text) == "首获 +25 经验/枚" and str(game.badge_wall_pills["remaining"].text) == "未点亮 4 枚" and str(game.badge_wall_pills["potential"].text) == "可再得 +100 经验", "R18 wall pills: 已点亮 8/12 / 首获 +25 经验/枚 / 未点亮 4 枚 / 可再得 +100 经验")
+	_check(str(game.badge_wall_pills["earned"].text) == "8/12 lit" and str(game.badge_wall_pills["xp"].text) == "+25 XP for each first unlock" and str(game.badge_wall_pills["remaining"].text) == "4 unlit" and str(game.badge_wall_pills["potential"].text) == "+100 XP still to earn", "R18 wall pills: 8/12 lit / +25 XP for each first unlock / 4 unlit / +100 XP still to earn")
 	_check(game.badge_wall_progress != null and abs(game.badge_wall_progress.value - 8.0) < 0.01 and abs(game.badge_wall_progress.max_value - 12.0) < 0.01, "R18 wall progress bar shows 8 / 12")
-	_check(game.badge_wall_next_lbl != null and game.badge_wall_next_lbl.text == "下一枚 · 「Meme Archivist」 · 最佳 84 / 85 分", "R18 wall next-badge line shows Meme Archivist 84/85 (got %s)" % (game.badge_wall_next_lbl.text if game.badge_wall_next_lbl != null else "null"))
+	_check(game.badge_wall_next_lbl != null and game.badge_wall_next_lbl.text == "Next up · \"Meme Archivist\" · Best 84 / 85", "R18 wall next-badge line shows Meme Archivist 84/85 (got %s)" % (game.badge_wall_next_lbl.text if game.badge_wall_next_lbl != null else "null"))
 	var wg18: GridContainer = game.badge_wall_panel.find_child("BadgeWallGrid", true, false) as GridContainer
 	_check(wg18 != null and wg18.columns == 4 and wg18.get_child_count() == 12, "R18 badge grid 4 columns x 3 rows = 12")
-	_check(str(game.badge_wall_cards["historian"].state_lbl.text) == "已获得" and str(game.badge_wall_cards["meme_archivist"].state_lbl.text) == "下一枚" and str(game.badge_wall_cards["streak3"].state_lbl.text) == "未解锁" and str(game.badge_wall_cards["level5"].progress_lbl.text) == "Lv.2 / Lv.5 · Karma 420 / 1300", "R18 cards show 已获得 / 下一枚 / 未解锁 + live Karma 420/1300 progress")
-	_check(str(game.badge_wall_cards["meme_archivist"].progress_lbl.text) == "最佳 84 / 85 分" and str(game.badge_wall_cards["meme_archivist"].hint_lbl.text) == "条件 · 第 5 关 85+", "R18 next badge card shows 最佳 84 / 85 分 + 条件 第 5 关 85+")
+	_check(str(game.badge_wall_cards["historian"].state_lbl.text) == "Earned" and str(game.badge_wall_cards["meme_archivist"].state_lbl.text) == "Next up" and str(game.badge_wall_cards["streak3"].state_lbl.text) == "Locked" and str(game.badge_wall_cards["level5"].progress_lbl.text) == "Lv.2 / Lv.5 · Karma 420 / 1300", "R18 cards show Earned / Next up / Locked + live Karma 420/1300 progress")
+	_check(str(game.badge_wall_cards["meme_archivist"].progress_lbl.text) == "Best 84 / 85" and str(game.badge_wall_cards["meme_archivist"].hint_lbl.text) == "Condition · Stage 5: 85+", "R18 next badge card shows Best 84 / 85 + Condition Stage 5: 85+")
 	# 19b. real click 笔记本 tab then back to 徽章 tab
-	var nb_tab18: Button = _find_button(game, "笔记本 · 12")
-	_check(nb_tab18 != null, "R18 archive tab 笔记本 · 12 present")
+	var nb_tab18: Button = _find_button(game, "Notebook · 12")
+	_check(nb_tab18 != null, "R18 archive tab Notebook · 12 present")
 	await _click_control(nb_tab18)
 	await _frames(8)
-	_check(game.archive_tab == "notebook" and game.badge_wall_panel == null, "R18 click 笔记本 switches tab and clears badge wall refs")
-	var badge_tab18: Button = _find_button(game, "徽章 · 8/12")
+	_check(game.archive_tab == "notebook" and game.badge_wall_panel == null, "R18 click Notebook switches tab and clears badge wall refs")
+	var badge_tab18: Button = _find_button(game, "Badges · 8/12")
 	await _click_control(badge_tab18)
 	await _frames(10)
-	_check(game.archive_tab == "badges" and game.badge_wall_panel != null and game.badge_wall_cards.size() == 12, "R18 click 徽章 again re-renders the 12-card wall")
+	_check(game.archive_tab == "badges" and game.badge_wall_panel != null and game.badge_wall_cards.size() == 12, "R18 click Badges again re-renders the 12-card wall")
 	# 19c. real click header 冒险 -> studio submit: new badge Amateur Historian (+25 XP) + per-question mastery (+30 XP)
-	var adv18: Button = _find_header_button("冒险")
-	_check(adv18 != null, "R18 header 冒险 button exists")
+	var adv18: Button = _find_header_button("Adventure")
+	_check(adv18 != null, "R18 header Adventure button exists")
 	await _click_control(adv18)
 	await _frames(10)
-	_check(game.current_screen == "adventure" and game.crpg_world != null and bool(game.crpg_world.active), "R18 header 冒险 returns to CRPG world")
+	_check(game.current_screen == "adventure" and game.crpg_world != null and bool(game.crpg_world.active), "R18 header Adventure returns to CRPG world")
 	var s18_sub: Dictionary = _make_save_r18_e2e(rules18, 0)
 	var all_ids18: Array = []
 	for b in DS18.badges():
@@ -958,7 +957,7 @@ func _initialize() -> void:
 	await _frames(8)
 	game._demo_fill_text()
 	await _frames(4)
-	var submit18: Button = _find_button(game, "Submit 提交评分")
+	var submit18: Button = _find_button(game, "Submit for a score")
 	_check(submit18 != null, "R18 studio Submit button present")
 	await _click_control(submit18)
 	await _frames(10)
@@ -969,7 +968,7 @@ func _initialize() -> void:
 	var base18: int = RpgSystem.xp_for_submission(score18, true, true, rules18)
 	_check(score18 >= 85 and int(res18.get("rpg_xp_base", -1)) == base18 and base18 == 20 + score18 / 5 + 30, "R18 real submit on new question in mastered stage: score %d, base %d (first 20+score/5 + first-question mastery 30)" % [score18, int(res18.get("rpg_xp_base", -1))])
 	_check(int(res18.get("rpg_xp_gained", -1)) == base18 + 25 and int(game.save.rpg.xp) == 100 + base18 + 25, "R18 real submit: +25 badge XP included -> +%d XP, rpg.xp 100 -> %d" % [base18 + 25, int(game.save.rpg.xp)])
-	_check((game.save.badges as Array).has("historian") and _find_label_prefix(game.overlay_host, "★ 新徽章 · Amateur Historian · +25 经验") != null and _find_label_prefix(game.overlay_host, "+%d 经验" % (base18 + 25)) != null, "R18 result modal shows ★ 新徽章 · Amateur Historian · +25 经验 and +%d 经验" % (base18 + 25))
+	_check((game.save.badges as Array).has("historian") and _find_label_prefix(game.overlay_host, "★ New badge · Amateur Historian · +25 XP") != null and _find_label_prefix(game.overlay_host, "+%d XP" % (base18 + 25)) != null, "R18 result modal shows ★ New badge · Amateur Historian · +25 XP and +%d XP" % (base18 + 25))
 	_check(int(game.save.question_progress[str(game.save.stages["0"].task_id)].best) == score18 and (game.save.mastered_questions as Array).has(str(game.save.stages["0"].task_id)), "R18 question_progress + mastered_questions record the submitted question")
 	var disk18: Dictionary = {}
 	if FileAccess.file_exists(tmp18_abs):
@@ -978,8 +977,8 @@ func _initialize() -> void:
 			disk18 = parsed18
 	var disk_q18: String = str((((disk18.get("stages", {}) as Dictionary).get("0", {}) as Dictionary)).get("task_id", ""))
 	_check(int(disk18.get("rpg", {}).get("xp", 0)) == 100 + base18 + 25 and (disk18.get("badges", []) as Array).has("historian") and int((disk18.get("question_progress", {}) as Dictionary).get(disk_q18, {}).get("best", 0)) == score18, "R18 +25 badge XP + per-question mastery persisted to disk")
-	var stay18: Button = _find_button(game.overlay_host, "留在本关")
-	_check(stay18 != null, "R18 result modal has 留在本关 button")
+	var stay18: Button = _find_button(game.overlay_host, "Stay on this stage")
+	_check(stay18 != null, "R18 result modal has Stay on this stage button")
 	await _click_control(stay18)
 	await _frames(8)
 	if FileAccess.file_exists(tmp18_abs):
@@ -988,7 +987,7 @@ func _initialize() -> void:
 	_check(not FileAccess.file_exists(tmp18_abs) and game.overlay_host.get_child_count() == 0, "R18 result modal closed and temp save removed")
 
 	# ============ 20. R19 painterly filter controls in settings modal + motion counters (real window clicks)
-	print("[e2e] ---- R19 settings 油画滤镜 sliders + quality linkage + motion ----")
+	print("[e2e] ---- R19 settings Painterly filter sliders + quality linkage + motion ----")
 	var prev_path19: String = game.save_path
 	game.save_path = "res://.cache/e2e_r19_save.json"
 	var tmp19_abs: String = ProjectSettings.globalize_path("res://.cache/e2e_r19_save.json")
@@ -1006,60 +1005,60 @@ func _initialize() -> void:
 	var mc_modal19: int = int(game.motion_counts.get("modal", 0))
 	var mc_paper19: int = int(game.motion_counts.get("paper", 0))
 	# 20a. real click header 画质 → settings modal with painterly controls
-	var qbtn19: Button = _find_header_button("画质")
-	_check(qbtn19 != null, "R19 header has 画质 button")
+	var qbtn19: Button = _find_header_button("Quality")
+	_check(qbtn19 != null, "R19 header has Quality button")
 	if qbtn19 != null:
 		await _click_control(qbtn19)
 	await create_timer(0.24).timeout
 	await _frames(4)
-	_check(game.settings_open and game.settings_panel_ref != null and game.settings_panel_ref.modulate.a > 0.98 and game.settings_panel_ref.position == Vector2.ZERO, "R19 real click 画质 opens settings modal; fade+rise settles at alpha 1 / position (0,0)")
+	_check(game.settings_open and game.settings_panel_ref != null and game.settings_panel_ref.modulate.a > 0.98 and game.settings_panel_ref.position == Vector2.ZERO, "R19 real click Quality opens settings modal; fade+rise settles at alpha 1 / position (0,0)")
 	_check(int(game.motion_counts.get("modal", 0)) == mc_modal19 + 1, "R19 modal motion counter +1 on opening settings")
 	var pr19: Rect2 = game.settings_panel_ref.get_global_rect()
 	_check(pr19.size.x == 780.0 and pr19.size.y == 680.0 and pr19.position.x >= 0.0 and pr19.position.y >= 0.0 and pr19.end.x <= 1440.5 and pr19.end.y <= 860.5, "R19 settings modal fits 1440x860 (rect=%s)" % str(pr19))
-	_check(game.settings_painterly_toggle != null and game.settings_painterly_toggle.text.begins_with("油画滤镜") and game.settings_painterly_toggle.text.contains("● 开"), "R19 modal shows 油画滤镜 toggle ● 开")
-	_check(game.settings_painterly_sliders.size() == 3 and game.settings_painterly_sliders["strength"] is HSlider and game.settings_painterly_sliders["grain"] is HSlider and game.settings_painterly_sliders["vignette"] is HSlider, "R19 modal shows 3 real HSlider widgets (笔触强度 / 画布颗粒 / 暗角)")
-	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 0.9) < 0.001 and abs(float(game.settings_painterly_sliders["grain"].value) - 0.06) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.42) < 0.001, "R19 sliders start at default 高 values 0.90 / 0.060 / 0.42")
+	_check(game.settings_painterly_toggle != null and game.settings_painterly_toggle.text.begins_with("Painterly filter") and game.settings_painterly_toggle.text.contains("   ● On"), "R19 modal shows Painterly filter toggle ● On")
+	_check(game.settings_painterly_sliders.size() == 3 and game.settings_painterly_sliders["strength"] is HSlider and game.settings_painterly_sliders["grain"] is HSlider and game.settings_painterly_sliders["vignette"] is HSlider, "R19 modal shows 3 real HSlider widgets (Brush strength / Canvas grain / Vignette)")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 0.9) < 0.001 and abs(float(game.settings_painterly_sliders["grain"].value) - 0.06) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.42) < 0.001, "R19 sliders start at default High values 0.90 / 0.060 / 0.42")
 	# 20b. real click 极致 preset → tier linkage live in Scene3D
-	var ub19: Button = _find_button(game.overlay_host, "极致")
-	_check(ub19 != null, "R19 settings shows 极致 preset button")
+	var ub19: Button = _find_button(game.overlay_host, "Epic")
+	_check(ub19 != null, "R19 settings shows Epic preset button")
 	if ub19 != null:
 		await _click_control(ub19)
 	await create_timer(0.24).timeout
 	await _frames(4)
 	var sp19: Dictionary = game.scene3d.get_painterly_params()
-	_check(str(game.save.settings.quality) == "ultra" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 1.0) < 0.001 and abs(float(game.save.settings.painterly_grain) - 0.07) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.48) < 0.001, "R19 click 极致 links painterly to 1.00 / 0.070 / 0.48, preference stays on")
+	_check(str(game.save.settings.quality) == "ultra" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 1.0) < 0.001 and abs(float(game.save.settings.painterly_grain) - 0.07) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.48) < 0.001, "R19 click Epic links painterly to 1.00 / 0.070 / 0.48, preference stays on")
 	_check(bool(sp19.get("enabled", false)) and abs(float(sp19.get("brush_strength", 0.0)) - 1.0) < 0.001 and abs(float(sp19.get("grain", 0.0)) - 0.07) < 0.001 and abs(float(sp19.get("vignette", 0.0)) - 0.48) < 0.001 and str(sp19.get("quality", "")) == "ultra", "R19 ultra applied live to Scene3D painterly shader params")
 	# 20c. real click 低 preset → filter forced off, preference + sliders preserved, low note visible
-	var lb19: Button = _find_button(game.overlay_host, "低")
-	_check(lb19 != null, "R19 settings shows 低 preset button")
+	var lb19: Button = _find_button(game.overlay_host, "Low")
+	_check(lb19 != null, "R19 settings shows Low preset button")
 	if lb19 != null:
 		await _click_control(lb19)
 	await create_timer(0.24).timeout
 	await _frames(4)
 	sp19 = game.scene3d.get_painterly_params()
-	_check(str(game.save.settings.quality) == "low" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 1.0) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.48) < 0.001 and not bool(sp19.get("enabled", true)) and str(sp19.get("quality", "")) == "low", "R19 click 低 forces filter off in Scene3D while keeping painterly=true + sliders 1.00 / 0.48")
-	_check(_find_label_prefix(game.overlay_host, "低档强制关闭油画滤镜 · 偏好已保留") != null and _find_label_prefix(game.overlay_host, "▸ 低：70% 渲染分辨率") != null, "R19 低 tier shows 低档强制关闭 note + 低 preset description")
-	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 1.0) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.48) < 0.001, "R19 低 tier slider widgets keep showing preserved values 1.00 / 0.48")
+	_check(str(game.save.settings.quality) == "low" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 1.0) < 0.001 and abs(float(game.save.settings.painterly_vignette) - 0.48) < 0.001 and not bool(sp19.get("enabled", true)) and str(sp19.get("quality", "")) == "low", "R19 click Low forces filter off in Scene3D while keeping painterly=true + sliders 1.00 / 0.48")
+	_check(_find_label_prefix(game.overlay_host, "Low preset forces the painterly filter off · preferences kept") != null and _find_label_prefix(game.overlay_host, "▸ Low: 70% render resolution") != null, "R19 Low tier shows low-preset-forced-off note + Low preset description")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 1.0) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.48) < 0.001, "R19 Low tier slider widgets keep showing preserved values 1.00 / 0.48")
 	# 20d. real click 油画滤镜 toggle twice at low → preference flips, effective stays off
 	await _click_control(game.settings_painterly_toggle)
 	await create_timer(0.24).timeout
 	await _frames(4)
-	_check(not bool(game.save.settings.painterly) and game.settings_painterly_toggle != null and game.settings_painterly_toggle.text.contains("○ 关") and not bool(game.scene3d.get_painterly_params().get("enabled", true)), "R19 toggle off at low: save painterly=false, button ○ 关, Scene3D still disabled")
-	_check(_find_label_prefix(game.overlay_host, "低档强制关闭油画滤镜 · 偏好已保留") != null, "R19 low note still shown when preference is off")
+	_check(not bool(game.save.settings.painterly) and game.settings_painterly_toggle != null and game.settings_painterly_toggle.text.contains("   ○ Off") and not bool(game.scene3d.get_painterly_params().get("enabled", true)), "R19 toggle off at low: save painterly=false, button ○ Off, Scene3D still disabled")
+	_check(_find_label_prefix(game.overlay_host, "Low preset forces the painterly filter off · preferences kept") != null, "R19 low note still shown when preference is off")
 	await _click_control(game.settings_painterly_toggle)
 	await create_timer(0.24).timeout
 	await _frames(4)
-	_check(bool(game.save.settings.painterly) and game.settings_painterly_toggle.text.contains("● 开") and not bool(game.scene3d.get_painterly_params().get("enabled", true)), "R19 toggle on again at low: preference back to true (● 开), effective still off")
+	_check(bool(game.save.settings.painterly) and game.settings_painterly_toggle.text.contains("   ● On") and not bool(game.scene3d.get_painterly_params().get("enabled", true)), "R19 toggle on again at low: preference back to true (● On), effective still off")
 	# 20e. real click 中 preset → tier values applied + sliders refreshed + enabled
-	var mb19: Button = _find_button(game.overlay_host, "中")
-	_check(mb19 != null, "R19 settings shows 中 preset button")
+	var mb19: Button = _find_button(game.overlay_host, "Medium")
+	_check(mb19 != null, "R19 settings shows Medium preset button")
 	if mb19 != null:
 		await _click_control(mb19)
 	await create_timer(0.24).timeout
 	await _frames(4)
 	sp19 = game.scene3d.get_painterly_params()
-	_check(str(game.save.settings.quality) == "medium" and bool(sp19.get("enabled", false)) and abs(float(sp19.get("brush_strength", 0.0)) - 0.75) < 0.001 and abs(float(sp19.get("grain", 0.0)) - 0.045) < 0.001 and abs(float(sp19.get("vignette", 0.0)) - 0.36) < 0.001, "R19 click 中 links painterly 0.75 / 0.045 / 0.36 and re-enables Scene3D filter")
-	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 0.75) < 0.001 and abs(float(game.settings_painterly_sliders["grain"].value) - 0.045) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.36) < 0.001, "R19 中 preset refreshes all 3 slider widgets to 0.75 / 0.045 / 0.36")
+	_check(str(game.save.settings.quality) == "medium" and bool(sp19.get("enabled", false)) and abs(float(sp19.get("brush_strength", 0.0)) - 0.75) < 0.001 and abs(float(sp19.get("grain", 0.0)) - 0.045) < 0.001 and abs(float(sp19.get("vignette", 0.0)) - 0.36) < 0.001, "R19 click Medium links painterly 0.75 / 0.045 / 0.36 and re-enables Scene3D filter")
+	_check(abs(float(game.settings_painterly_sliders["strength"].value) - 0.75) < 0.001 and abs(float(game.settings_painterly_sliders["grain"].value) - 0.045) < 0.001 and abs(float(game.settings_painterly_sliders["vignette"].value) - 0.36) < 0.001, "R19 Medium preset refreshes all 3 slider widgets to 0.75 / 0.045 / 0.36")
 	# 20f. real click on 笔触强度 slider track (~60%) → value changes, persists, live-applies
 	var sl19: HSlider = game.settings_painterly_sliders["strength"]
 	var slr19: Rect2 = sl19.get_global_rect()
@@ -1067,59 +1066,59 @@ func _initialize() -> void:
 	await _frames(6)
 	var sv19: float = float(sl19.value)
 	sp19 = game.scene3d.get_painterly_params()
-	_check(sv19 > 0.5 and sv19 < 0.7 and abs(sv19 - 0.75) > 0.05, "R19 real click on 笔触强度 track moves slider from 0.75 to %.2f" % sv19)
+	_check(sv19 > 0.5 and sv19 < 0.7 and abs(sv19 - 0.75) > 0.05, "R19 real click on Brush strength track moves slider from 0.75 to %.2f" % sv19)
 	_check(abs(float(game.save.settings.painterly_strength) - sv19) < 0.001 and abs(float(sp19.get("brush_strength", 0.0)) - sv19) < 0.001, "R19 slider change persists (%.2f) + live-applies to Scene3D brush_strength" % sv19)
-	_check(game.settings_painterly_value_lbls["strength"].text == "%.2f" % sv19 and game.settings_painterly_state_lbl.text.contains("%.2f" % sv19) and game.settings_cur_lbl.text.contains("油画滤镜 开"), "R19 value label + state note + summary refresh live (%.2f / 油画滤镜 开)" % sv19)
+	_check(game.settings_painterly_value_lbls["strength"].text == "%.2f" % sv19 and game.settings_painterly_state_lbl.text.contains("%.2f" % sv19) and game.settings_cur_lbl.text.contains("Painterly filter On"), "R19 value label + state note + summary refresh live (%.2f / Painterly filter On)" % sv19)
 	var slg19: HSlider = game.settings_painterly_sliders["grain"]
 	var slgr19: Rect2 = slg19.get_global_rect()
 	await _click_canvas(Vector2(slgr19.position.x + slgr19.size.x * 0.55, slgr19.get_center().y))
 	await _frames(6)
 	var gv19: float = float(slg19.value)
 	sp19 = game.scene3d.get_painterly_params()
-	_check(gv19 > 0.09 and gv19 < 0.14 and abs(float(game.save.settings.painterly_grain) - gv19) < 0.001 and abs(float(sp19.get("grain", 0.0)) - gv19) < 0.001, "R19 real click on 画布颗粒 track moves grain to %.3f and live-applies" % gv19)
+	_check(gv19 > 0.09 and gv19 < 0.14 and abs(float(game.save.settings.painterly_grain) - gv19) < 0.001 and abs(float(sp19.get("grain", 0.0)) - gv19) < 0.001, "R19 real click on Canvas grain track moves grain to %.3f and live-applies" % gv19)
 	var disk19: Dictionary = {}
 	if FileAccess.file_exists(tmp19_abs):
 		var parsed19 = JSON.parse_string(FileAccess.get_file_as_string(tmp19_abs))
 		if typeof(parsed19) == TYPE_DICTIONARY:
 			disk19 = parsed19
-	_check(abs(float(disk19.get("settings", {}).get("painterly_strength", 0.0)) - sv19) < 0.001 and abs(float(disk19.get("settings", {}).get("painterly_grain", 0.0)) - gv19) < 0.001 and str(disk19.get("settings", {}).get("quality", "")) == "medium", "R19 slider values + 中 tier persisted to disk save")
+	_check(abs(float(disk19.get("settings", {}).get("painterly_strength", 0.0)) - sv19) < 0.001 and abs(float(disk19.get("settings", {}).get("painterly_grain", 0.0)) - gv19) < 0.001 and str(disk19.get("settings", {}).get("quality", "")) == "medium", "R19 slider values + Medium tier persisted to disk save")
 	# 20g. real click 恢复默认 → defaults back; 完成 closes
-	var rb19: Button = _find_button(game.overlay_host, "恢复默认")
-	_check(rb19 != null, "R19 settings shows 恢复默认 button")
+	var rb19: Button = _find_button(game.overlay_host, "Restore defaults")
+	_check(rb19 != null, "R19 settings shows Restore defaults button")
 	if rb19 != null:
 		await _click_control(rb19)
 	await create_timer(0.24).timeout
 	await _frames(4)
 	sp19 = game.scene3d.get_painterly_params()
-	_check(str(game.save.settings.quality) == "high" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 0.9) < 0.001 and abs(float(sp19.get("brush_strength", 0.0)) - 0.9) < 0.001 and abs(float(sp19.get("vignette", 0.0)) - 0.42) < 0.001 and bool(sp19.get("enabled", false)), "R19 click 恢复默认 restores 高 + 0.90 / 0.060 / 0.42 enabled")
-	var db19: Button = _find_button(game.overlay_host, "完成")
-	_check(db19 != null, "R19 settings shows 完成 button")
+	_check(str(game.save.settings.quality) == "high" and bool(game.save.settings.painterly) and abs(float(game.save.settings.painterly_strength) - 0.9) < 0.001 and abs(float(sp19.get("brush_strength", 0.0)) - 0.9) < 0.001 and abs(float(sp19.get("vignette", 0.0)) - 0.42) < 0.001 and bool(sp19.get("enabled", false)), "R19 click Restore defaults restores High + 0.90 / 0.060 / 0.42 enabled")
+	var db19: Button = _find_button(game.overlay_host, "Done")
+	_check(db19 != null, "R19 settings shows Done button")
 	if db19 != null:
 		await _click_control(db19)
 	await _frames(8)
-	_check(game.overlay_host.get_child_count() == 0 and not game.settings_open, "R19 click 完成 closes settings modal + clears settings_open")
+	_check(game.overlay_host.get_child_count() == 0 and not game.settings_open, "R19 click Done closes settings modal + clears settings_open")
 	_check(int(game.motion_counts.get("modal", 0)) >= mc_modal19 + 6, "R19 modal motion counted on open + preset/toggle/reset rebuilds (%d → %d)" % [mc_modal19, int(game.motion_counts.get("modal", 0))])
 	# 20h. real click header 角色 → paper reveal motion; close
-	var charb19: Button = _find_header_button("角色")
-	_check(charb19 != null, "R19 header has 角色 button")
+	var charb19: Button = _find_header_button("Character")
+	_check(charb19 != null, "R19 header has Character button")
 	if charb19 != null:
 		await _click_control(charb19)
 	await _frames(8)
-	_check(game.char_panel_open and int(game.motion_counts.get("paper", 0)) == mc_paper19 + 1, "R19 real click 角色 opens character paper panel + paper reveal counter +1")
+	_check(game.char_panel_open and int(game.motion_counts.get("paper", 0)) == mc_paper19 + 1, "R19 real click Character opens character paper panel + paper reveal counter +1")
 	await create_timer(0.38).timeout
 	await _frames(6)
 	_check(game.char_panel_paper != null and abs(float(game.char_panel_paper.modulate.a) - 1.0) < 0.01 and game.overlay_host.find_child("MotionPageCover", true, false) == null, "R19 character panel reveals fully (alpha 1) and temporary page cover is freed")
-	var cclose19: Button = _find_button(game.overlay_host, "关闭")
+	var cclose19: Button = _find_button(game.overlay_host, "Close")
 	if cclose19 != null:
 		await _click_control(cclose19)
 	await _frames(8)
-	_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0, "R19 click 关闭 closes character panel")
+	_check(not game.char_panel_open and game.overlay_host.get_child_count() == 0, "R19 click Close closes character panel")
 	# 20i. real click header 档案室 → screen fade transition counted
-	var arcb19: Button = _find_header_button("档案室")
+	var arcb19: Button = _find_header_button("Archive")
 	if arcb19 != null:
 		await _click_control(arcb19)
 	await _frames(4)
-	_check(game.current_screen == "archive" and int(game.motion_counts.get("screen", 0)) == mc_screen19 + 1 and float(game.screen_host.modulate.a) <= 1.0, "R19 real click 档案室 switches screen and triggers a 160ms fade (counter %d → %d)" % [mc_screen19, int(game.motion_counts.get("screen", 0))])
+	_check(game.current_screen == "archive" and int(game.motion_counts.get("screen", 0)) == mc_screen19 + 1 and float(game.screen_host.modulate.a) <= 1.0, "R19 real click Archive switches screen and triggers a 160ms fade (counter %d → %d)" % [mc_screen19, int(game.motion_counts.get("screen", 0))])
 	await create_timer(0.32).timeout
 	await _frames(4)
 	_check(abs(float(game.screen_host.modulate.a) - 1.0) < 0.01, "R19 screen fade settles to alpha 1")
@@ -1191,8 +1190,8 @@ func _initialize() -> void:
 		h_sp = cam20.unproject_position((h_rec.root as Node3D).position + Vector3(0.0, 1.35, 0.0))
 	await _move_mouse(h_sp)
 	await _frames(6)
-	_check(game.crpg_hover_kind == "npc" and game.crpg_hover_id == h_id and game.crpg_tooltip != null and game.crpg_tooltip.visible, "R20 real mouse hover over 艾达 shows tooltip (kind=%s id=%s)" % [game.crpg_hover_kind, game.crpg_hover_id])
-	_check(game.crpg_tooltip is KQPaperPanel and game.crpg_tooltip_title.text.contains("艾达") and game.crpg_tooltip_state.text == "可交谈" and game.crpg_tooltip_sub.text.contains("尚未结识") and game.crpg_tooltip_lbl.text.begins_with("左键交谈"), "R20 tooltip v4 old-paper card: %s / %s / %s" % [game.crpg_tooltip_title.text, game.crpg_tooltip_state.text, game.crpg_tooltip_sub.text])
+	_check(game.crpg_hover_kind == "npc" and game.crpg_hover_id == h_id and game.crpg_tooltip != null and game.crpg_tooltip.visible, "R20 real mouse hover over Ada shows tooltip (kind=%s id=%s)" % [game.crpg_hover_kind, game.crpg_hover_id])
+	_check(game.crpg_tooltip is KQPaperPanel and game.crpg_tooltip_title.text.contains("Ada") and game.crpg_tooltip_state.text == "Talk" and game.crpg_tooltip_sub.text.contains("not met yet") and game.crpg_tooltip_lbl.text.begins_with("Left-click to talk"), "R20 tooltip v4 old-paper card: %s / %s / %s" % [game.crpg_tooltip_title.text, game.crpg_tooltip_state.text, game.crpg_tooltip_sub.text])
 	var tr20: Rect2 = game.crpg_tooltip.get_global_rect()
 	_check(tr20.size.x >= 316.0 and tr20.size.x <= 760.0 and tr20.size.y >= 64.0 and tr20.size.y <= 130.0 and tr20.position.x >= 7.0 and tr20.position.y >= 68.0 and tr20.end.x <= 1433.0 and tr20.end.y <= 853.0, "R20 tooltip v4 card %.0fx%.0f clamped in 1440x860 (rect=%s)" % [tr20.size.x, tr20.size.y, str(tr20)])
 	# real mouse hover: locked NPC (stage 3 → Karma ≥ 120)
@@ -1204,7 +1203,7 @@ func _initialize() -> void:
 		l_sp = s3d20.get_camera().unproject_position((l_rec.root as Node3D).position + Vector3(0.0, 1.35, 0.0))
 	await _move_mouse(l_sp)
 	await _frames(6)
-	_check(game.crpg_hover_id == l_id and game.crpg_tooltip.visible and game.crpg_tooltip_state.text == "未解锁" and game.crpg_tooltip_sub.text.contains("Karma ≥ 120"), "R20 real hover locked NPC: state 未解锁 + Karma ≥ 120 (kind=%s sub=%s)" % [game.crpg_hover_kind, game.crpg_tooltip_sub.text])
+	_check(game.crpg_hover_id == l_id and game.crpg_tooltip.visible and game.crpg_tooltip_state.text == "Locked" and game.crpg_tooltip_sub.text.contains("unlocks at 120 Karma"), "R20 real hover locked NPC: state Locked + unlocks at 120 Karma (kind=%s sub=%s)" % [game.crpg_hover_kind, game.crpg_tooltip_sub.text])
 	# move away → hover cleared / tooltip hidden
 	await _move_mouse(Vector2(1365, 755))
 	await _frames(6)
@@ -1214,8 +1213,8 @@ func _initialize() -> void:
 	_check(game.sfx_players.size() == 4 and game.sfx_players.has("click") and game.sfx_players.has("notify"), "R20 4 sfx players ready (click/notify/success/error)")
 	# real click HUD bottom-bar 写作台 → click sfx counted, studio stops ambience + particles
 	var click_cnt20: int = int(game.sfx_counts.get("click", 0))
-	var studio_btn20: Button = _find_button(game.crpg_hud_root, "写作台")
-	_check(studio_btn20 != null, "R20 HUD bottom bar 写作台 button present")
+	var studio_btn20: Button = _find_button(game.crpg_hud_root, "Writing Studio")
+	_check(studio_btn20 != null, "R20 HUD bottom bar Writing Studio button present")
 	if studio_btn20 != null:
 		await _click_control(studio_btn20)
 		await _frames(10)
@@ -1228,38 +1227,38 @@ func _initialize() -> void:
 		await _frames(4)
 		_check(game.ambient_town and game.ambient_player.playing and game.scene3d.particles_town_rain.emitting, "R20 returning to adventure restarts rain ambience + particles")
 	# real click header 画质 → 低 → low stops rain/mist; then 高 restores; close 完成
-	var qb20: Button = _find_header_button("画质")
-	_check(qb20 != null, "R20 header 画质 button present")
+	var qb20: Button = _find_header_button("Quality")
+	_check(qb20 != null, "R20 header Quality button present")
 	if qb20 != null:
 		await _click_control(qb20)
 		await _frames(8)
 		await create_timer(0.25).timeout
 		await _frames(4)
-		var low_btn20: Button = _find_button(game.overlay_host, "低")
-		_check(low_btn20 != null, "R20 settings modal has 低 preset button")
+		var low_btn20: Button = _find_button(game.overlay_host, "Low")
+		_check(low_btn20 != null, "R20 settings modal has Low preset button")
 		if low_btn20 != null:
 			await _click_control(low_btn20)
 			await _frames(8)
 			await create_timer(0.1).timeout
 			await _frames(4)
-			_check(not game.scene3d.particles_town_rain.emitting and not game.scene3d.particles_town_rain.visible and int(game.scene3d.town_atmosphere_info().get("mist_visible", 1)) == 0, "R20 real click 低 preset turns rain + mist particles off")
+			_check(not game.scene3d.particles_town_rain.emitting and not game.scene3d.particles_town_rain.visible and int(game.scene3d.town_atmosphere_info().get("mist_visible", 1)) == 0, "R20 real click Low preset turns rain + mist particles off")
 			_check(float(game.scene3d.town_atmosphere_info().get("fog_base", 0.0)) >= 0.006 and game.scene3d._town_puddles.size() == 10, "R20 low preset keeps fog / puddles / reflections")
-		var high_btn20: Button = _find_button(game.overlay_host, "高")
+		var high_btn20: Button = _find_button(game.overlay_host, "High")
 		if high_btn20 != null:
 			await _click_control(high_btn20)
 			await _frames(8)
 			await create_timer(0.1).timeout
 			await _frames(4)
-		var done20: Button = _find_button(game.overlay_host, "完成")
+		var done20: Button = _find_button(game.overlay_host, "Done")
 		if done20 != null:
 			await _click_control(done20)
 			await _frames(6)
-		_check(not game.settings_open and game.overlay_host.get_child_count() == 0, "R20 settings modal closed via 完成")
+		_check(not game.settings_open and game.overlay_host.get_child_count() == 0, "R20 settings modal closed via Done")
 		# After closing, re-apply high particles (fresh save had quality=high; ensure rain emitting again)
 		await _frames(8)
 		await create_timer(0.2).timeout
 		await _frames(4)
-		_check(game.scene3d.particles_town_rain.emitting and int(game.scene3d.town_atmosphere_info().get("mist_visible", 0)) == 6, "R20 after 高 + close: rain + mist emitting again")
+		_check(game.scene3d.particles_town_rain.emitting and int(game.scene3d.town_atmosphere_info().get("mist_visible", 0)) == 6, "R20 after High + close: rain + mist emitting again")
 	# restore
 	game.save = _make_save_r18_e2e(rules18, 8)
 	game.save_path = prev_path20
@@ -1348,9 +1347,9 @@ func _move_mouse(canvas_pos: Vector2) -> void:
 func _click_canvas(canvas_pos: Vector2) -> void:
 	var wp: Vector2 = _canvas_to_window(canvas_pos)
 	Input.warp_mouse(wp)
-	await _frames(1)
+	await _frames(2)
 	_push_motion(canvas_pos)
-	await _frames(1)
+	await _frames(2)
 	var mb := InputEventMouseButton.new()
 	mb.position = wp
 	mb.global_position = wp

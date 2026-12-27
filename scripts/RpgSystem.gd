@@ -221,11 +221,11 @@ static func claim_level_rewards(save: Dictionary, up_to_level: int, rules: Dicti
 		rpg["attr_points"] = _to_int(rpg.get("attr_points", 0), 0) + ap
 		var ms: Array = []
 		if e.has("thought_slots"):
-			ms.append("%d 个思维槽" % _to_int(e["thought_slots"], 1))
+			ms.append("%d thought slot(s)" % _to_int(e["thought_slots"], 1))
 		if e.has("stationery_slots"):
-			ms.append("文具四槽全开")
+			ms.append("All four stationery slots open")
 		if bool(e.get("quality_hint", false)):
-			ms.append("极致画质默认开启提示")
+			ms.append("Hint that Epic graphics is available")
 		if not ms.is_empty():
 			if typeof(rpg.get("milestones", null)) != TYPE_ARRAY:
 				rpg["milestones"] = []
@@ -655,7 +655,7 @@ static func add_reputation(save: Dictionary, stage_id: String, amount: int, rule
 
 static func reputation_tier(value: int, content: Dictionary = {}) -> Dictionary:
 	var tiers: Array = _as_array(content.get("reputation_tiers", []))
-	var best: Dictionary = {"min": 0, "label": "陌生访客"}
+	var best: Dictionary = {"min": 0, "label": "Curious Stranger"}
 	var found: bool = false
 	for t in tiers:
 		if typeof(t) != TYPE_DICTIONARY:
@@ -811,16 +811,16 @@ static func question_status(save: Dictionary, stage_unlocked: bool, stage_master
 static func casebook_status_label(status: String) -> String:
 	match status:
 		"mastered":
-			return "已掌握"
+			return "Mastered"
 		"active":
-			return "进行中"
+			return "In progress"
 		"ready":
-			return "可领奖"
+			return "Reward ready"
 		"claimed":
-			return "已领"
+			return "Claimed"
 		"locked":
-			return "未解锁"
-	return "未读"
+			return "Locked"
+	return "Unread"
 
 ## Build the full 5 gates x 4 questions casebook view model (pure read-only).
 static func casebook_data(save: Dictionary, rules: Dictionary, content: Dictionary, campaign: Array, post_titles: Dictionary = {}) -> Dictionary:
@@ -876,10 +876,10 @@ static func casebook_data(save: Dictionary, rules: Dictionary, content: Dictiona
 			questions.append({
 				"idx": qi, "q_no": qi + 1, "post_id": pid,
 				"title": str(post_titles.get(pid, pid)),
-				"read": q_read, "read_label": "已读" if q_read else "未读",
+				"read": q_read, "read_label": "Read" if q_read else "Unread",
 				"clues_found": clues_found, "clues_total": clues_total,
-				"clues_text": "线索 %d/%d" % [clues_found, clues_total],
-				"best": q_best, "best_text": ("最佳 %d" % q_best) if q_best > 0 else "最佳 —",
+				"clues_text": "Clues %d/%d" % [clues_found, clues_total],
+				"best": q_best, "best_text": ("Best %d" % q_best) if q_best > 0 else "Best —",
 				"attempts": q_attempts, "mastered": q_mastered,
 				"status": q_status, "status_label": casebook_status_label(q_status)
 			})
@@ -903,9 +903,9 @@ static func casebook_data(save: Dictionary, rules: Dictionary, content: Dictiona
 			"unlocked": stage_unlocked, "lock_karma": _to_int(st.get("unlockAt", 0), 0),
 			"mastered": stage_mastered, "claimed": stage_claimed,
 			"clues_found": clues_found, "clues_total": clues_total,
-			"clues_text": "线索 %d/%d" % [clues_found, clues_total],
+			"clues_text": "Clues %d/%d" % [clues_found, clues_total],
 			"clue_complete": clues_total > 0 and clues_found >= clues_total,
-			"rep": rep, "rep_tier": str(tier.get("label", "陌生访客")),
+			"rep": rep, "rep_tier": str(tier.get("label", "Curious Stranger")),
 			"read_count": read_count, "mastered_count": mastered_count, "attempt_count": attempt_count,
 			"status": gate_status, "status_label": casebook_status_label(gate_status),
 			"questions": questions
@@ -1093,7 +1093,7 @@ static func stationery_equipped_item(save: Dictionary, slot: String, content: Di
 static func stationery_slot_labels(rules: Dictionary = {}) -> Dictionary:
 	var st: Dictionary = _as_dict(_as_dict(rules.get("slots", {})).get("stationery", {}))
 	var labels: Dictionary = _as_dict(st.get("labels", {}))
-	var fallback: Dictionary = {"nib": "笔", "ink": "墨", "paper": "纸", "lamp": "灯"}
+	var fallback: Dictionary = {"nib": "Nib", "ink": "Ink", "paper": "Paper", "lamp": "Lamp"}
 	var out: Dictionary = {}
 	for slot in _slot_order(rules):
 		var s: String = str(slot)
@@ -1163,19 +1163,19 @@ static func stationery_item_state(save: Dictionary, item_id: String, rules: Dict
 	var coins: int = _to_int(save.get("coins", 0), 0)
 	var affordable: bool = coins >= price
 	var state: String = "buyable"
-	var state_label: String = "可购买"
+	var state_label: String = "Buy"
 	if equipped:
 		state = "equipped"
-		state_label = "已装备"
+		state_label = "Equipped"
 	elif not unlocked:
 		state = "slot_locked"
-		state_label = "槽位未解锁"
+		state_label = "Slot locked"
 	elif owned:
 		state = "owned"
-		state_label = "已拥有"
+		state_label = "Owned"
 	elif not affordable:
 		state = "coins_low"
-		state_label = "墨币不足"
+		state_label = "Not enough coins"
 	return {
 		"ok": true, "item_id": item_id, "item": item, "slot": slot,
 		"slot_name": str(item.get("slot_name", slot)),
@@ -1216,20 +1216,20 @@ static func stationery_bonus_summary(save: Dictionary, rules: Dictionary = {}, c
 		"hotspot_radius_pct": _to_int(eff.get("hotspot_radius_pct", 0), 0),
 		"skill_mods": {}, "lines": []
 	}
-	var skill_names: Dictionary = {"evidence": "考据", "logic": "逻辑", "rhetoric": "修辞", "empathy": "共情", "oratory": "辩才", "composure": "淡定"}
+	var skill_names: Dictionary = {"evidence": "Evidence", "logic": "Logic", "rhetoric": "Rhetoric", "empathy": "Empathy", "oratory": "Oratory", "composure": "Composure"}
 	for sid in _skill_order(rules):
 		var v: int = _to_int(smods.get(str(sid), 0), 0)
 		if v != 0:
 			out["skill_mods"][str(sid)] = v
-			out["lines"].append("%s检定 +%d" % [str(skill_names.get(str(sid), str(sid))), v])
+			out["lines"].append("%s checks +%d" % [str(skill_names.get(str(sid), str(sid))), v])
 	if int(out["xp_bonus_pct"]) != 0:
-		out["lines"].append("经验 +%d%%" % int(out["xp_bonus_pct"]))
+		out["lines"].append("XP +%d%%" % int(out["xp_bonus_pct"]))
 	if int(out["coin_bonus_pct"]) != 0:
-		out["lines"].append("墨币奖励 +%d%%" % int(out["coin_bonus_pct"]))
+		out["lines"].append("Coin rewards +%d%%" % int(out["coin_bonus_pct"]))
 	if int(out["clue_xp_bonus_pct"]) != 0:
-		out["lines"].append("线索经验 +%d%%" % int(out["clue_xp_bonus_pct"]))
+		out["lines"].append("Clue XP +%d%%" % int(out["clue_xp_bonus_pct"]))
 	if int(out["hotspot_radius_pct"]) != 0:
-		out["lines"].append("热点高亮半径 +%d%%" % int(out["hotspot_radius_pct"]))
+		out["lines"].append("Hotspot highlight radius +%d%%" % int(out["hotspot_radius_pct"]))
 	return out
 
 ## R17: full 4-slot summary for the stationery panel (slots + active effects + bonus totals).
@@ -1270,7 +1270,7 @@ static func stationery_summary(save: Dictionary, rules: Dictionary = {}, content
 		"total_items": total_items, "equipped_count": eq_count,
 		"slot_unlocked_count": unlocked.size(), "active_lines": active_lines,
 		"bonuses": bonuses,
-		"summary_text": ("  ｜  ".join(active_lines) if not active_lines.is_empty() else "尚未装备文具 · 检定、奖励与提示保持原样。")
+		"summary_text": ("  |  ".join(active_lines) if not active_lines.is_empty() else "No stationery equipped · checks, rewards and hints stay as they are.")
 	}
 
 static func shop_catalog(save: Dictionary, rules: Dictionary = {}, content: Dictionary = {}) -> Array:
@@ -1307,10 +1307,10 @@ static func coin_reward_breakdown(save: Dictionary, base_coins: int, rules: Dict
 	var item_part: int = maxi(0, bonus - thought_part)
 	var note_parts: Array = []
 	if thought_part > 0:
-		note_parts.append("思绪 +%d" % thought_part)
+		note_parts.append("Thoughts +%d" % thought_part)
 	if item_part > 0:
-		note_parts.append("文具 +%d" % item_part)
-	var note: String = "" if bonus <= 0 else ("（含" + "、".join(note_parts) + "）" if not note_parts.is_empty() else "")
+		note_parts.append("Stationery +%d" % item_part)
+	var note: String = "" if bonus <= 0 else (" (incl. " + ", ".join(note_parts) + ")" if not note_parts.is_empty() else "")
 	return {
 		"base": base, "total": total, "bonus": bonus, "pct": total_pct,
 		"thought_pct": thought_pct, "item_pct": item_pct,
@@ -1338,18 +1338,18 @@ static func legacy_karma_level_idx(karma: int, rules: Dictionary = {}) -> int:
 
 static func badge_hint(id: String) -> String:
 	match id:
-		"first_reply": return "任意提交一次"
-		"historian": return "第 1 关 85+"
-		"diplomat": return "第 2 关 85+ 且无语气警告"
-		"judge": return "第 3 关 85+"
-		"explainer": return "第 4 关 85+"
-		"meme_archivist": return "第 5 关 85+"
-		"wordsmith": return "收集 15 张卡片"
-		"streak3": return "连续 3 天写作"
-		"karma100": return "Karma 达到 100"
-		"explorer": return "5 个社区各 85+"
-		"polymath": return "3 个社区 80+"
-		"level5": return "达到 Lv.5"
+		"first_reply": return "Submit any reply once"
+		"historian": return "Stage 1: 85+"
+		"diplomat": return "Stage 2: 85+ with no tone warnings"
+		"judge": return "Stage 3: 85+"
+		"explainer": return "Stage 4: 85+"
+		"meme_archivist": return "Stage 5: 85+"
+		"wordsmith": return "Collect 15 word cards"
+		"streak3": return "Write 3 days in a row"
+		"karma100": return "Reach 100 Karma"
+		"explorer": return "85+ in all 5 communities"
+		"polymath": return "80+ in 3 communities"
+		"level5": return "Reach Lv.5"
 	return ""
 
 static func _badge_stage_idx(id: String) -> int:
@@ -1412,29 +1412,29 @@ static func badge_wall_data(save: Dictionary, badges: Array, rules: Dictionary =
 			cur = mini(best, 85)
 			frac = 1.0 if smaster else clampf(float(best) / 85.0, 0.0, 1.0)
 			if got:
-				ptext = "最佳 %d 分 ≥ 85" % best
+				ptext = "Best %d ≥ 85" % best
 			elif id == "diplomat" and smaster and warnings > 0:
 				frac = minf(frac, 0.86)
-				ptext = "85+ 已达成，但有 %d 次语气警告（需 0）" % warnings
+				ptext = "85+ reached, but %d tone warning(s) (need 0)" % warnings
 			elif best > 0:
-				ptext = "最佳 %d / 85 分" % best
+				ptext = "Best %d / 85" % best
 			else:
-				ptext = "尚未提交 · 目标 85 分"
+				ptext = "No submission yet · goal 85"
 		elif id == "first_reply":
 			tgt = 1
 			cur = mini(submissions, 1)
 			frac = 1.0 if (got or cur >= 1) else 0.0
-			ptext = ("已提交 %d 篇" % submissions) if got else "已提交 0 / 1 篇"
+			ptext = ("%d submitted" % submissions) if got else "0 / 1 submitted"
 		elif id == "wordsmith":
 			tgt = 15
 			cur = mini(cards, 15)
 			frac = clampf(float(cards) / 15.0, 0.0, 1.0)
-			ptext = "单词卡片 %d / 15" % cards
+			ptext = "Word cards %d / 15" % cards
 		elif id == "streak3":
 			tgt = 3
 			cur = mini(streak, 3)
 			frac = clampf(float(streak) / 3.0, 0.0, 1.0)
-			ptext = "连续写作 %d / 3 天" % streak
+			ptext = "Writing streak %d / 3 days" % streak
 		elif id == "karma100":
 			tgt = 100
 			cur = mini(karma, 100)
@@ -1444,12 +1444,12 @@ static func badge_wall_data(save: Dictionary, badges: Array, rules: Dictionary =
 			tgt = 5
 			cur = mini(mastered, 5)
 			frac = clampf(float(mastered) / 5.0, 0.0, 1.0)
-			ptext = "五门掌握 %d / 5" % mastered
+			ptext = "Gates mastered %d / 5" % mastered
 		elif id == "polymath":
 			tgt = 3
 			cur = mini(ge80, 3)
 			frac = clampf(float(ge80) / 3.0, 0.0, 1.0)
-			ptext = "80+ 社区 %d / 3" % ge80
+			ptext = "80+ communities %d / 3" % ge80
 		elif id == "level5":
 			tgt = lv5_karma
 			cur = mini(karma, lv5_karma)
@@ -1475,9 +1475,9 @@ static func badge_wall_data(save: Dictionary, badges: Array, rules: Dictionary =
 	var total: int = items.size()
 	var remaining: int = maxi(0, total - got_n)
 	var xp_each: int = badge_xp_value(rules)
-	var summary_text: String = "12 枚徽章已全部点亮 · 徽章经验已全部入账"
+	var summary_text: String = "12/12 badges lit · all badge XP credited"
 	if remaining > 0:
-		summary_text = "已点亮 %d/%d · 下一枚「%s」 · 还差 %d 枚，可再得 +%d 经验" % [got_n, total, str(next_entry.get("name", "")), remaining, remaining * xp_each]
+		summary_text = "%d/%d lit · next \"%s\" · %d to go, +%d XP still to earn" % [got_n, total, str(next_entry.get("name", "")), remaining, remaining * xp_each]
 	return {
 		"items": items, "earned_count": got_n, "total": total, "remaining": remaining,
 		"pct": float(got_n) / float(maxi(1, total)), "xp_per_badge": xp_each,

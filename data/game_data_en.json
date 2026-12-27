@@ -1,0 +1,305 @@
+{
+  "_meta": {
+    "note": "R22 English overlay for the read-only data/game_data.json (hash-locked). Merged in memory by DataStore._merge_en_overlay; game_data.json itself is never edited.",
+    "covers": [
+      "tutorial",
+      "subs.*.scaffold[].zh",
+      "UPGRADE_POOL.*[].zh"
+    ]
+  },
+  "tutorial": {
+    "kicker": "HOW TO PLAY · BEGINNER'S GUIDE",
+    "title": "First time here? Follow 4 steps",
+    "lead": "This is an English writing game: read a real thread → write a reply in English → get a local score → earn Karma to unlock the next community. No grammar drills, no vocabulary tests — just say what you think clearly.",
+    "steps": [
+      {
+        "n": 1,
+        "title": "Open the Campaign page",
+        "desc": "Click Campaign in the left navigation. The top of the page shows your virtual cat-scholar persona, level, Karma and completion progress; below it the 3D diorama holds 5 community stations — the lit ones are open to play."
+      },
+      {
+        "n": 2,
+        "title": "Pick a stage and hit Start stage",
+        "desc": "Each stage is one English reply task. Click Start stage at the bottom right of a stage card to open the Writing Studio with the prompt pinned on the right."
+      },
+      {
+        "n": 3,
+        "title": "Write your English reply in the Writing Studio",
+        "desc": "100–130 words is the sweet spot (the goal bar sits at the bottom left of the editor; 100 words fills it). Stuck? Click a 1-2-3 template or a phrase on the right and it is inserted at the cursor; drafts save automatically."
+      },
+      {
+        "n": 4,
+        "title": "Submit, score, and unlock",
+        "desc": "Hit Submit to see a 0–100 score, line-by-line revision notes, Karma and XP at once. 85+ earns badges; enough Karma unlocks r/ExplainLikeImFive and r/HistoryMemes."
+      }
+    ],
+    "tip": "One line to remember: pick a stage in Campaign → Start stage opens the prompt → write 100+ words in English → Submit. Not in the mood to campaign? Open Real threads to browse 20,000+ real posts — reading only, never scored.",
+    "foot": "Tip: the ? button in the top bar reopens this guide at any time. Everything in the game is in English; the Quality button in the top bar adjusts graphics, fullscreen and V-Sync.",
+    "cta_primary": "Take me to stage 1 (opens the prompt) →",
+    "cta_real": "Browse Real threads first",
+    "cta_close": "Got it, I'll explore",
+    "quick_banner": {
+      "title": "First time? Score on stage 1 in 2 minutes",
+      "body": "1) Click “Take me to stage 1” → 2) Write 100+ words of English from the prompt → 3) Hit Submit to see your score. Stuck? Use the templates on the right.",
+      "cta": "Take me to stage 1 →",
+      "cta_help": "Read the 4-step guide"
+    },
+    "onboarding": [
+      {
+        "en_title": "Pick a thread",
+        "en": "Open r/AskHistorians, r/NeutralPolitics or r/AmITheAsshole — or grab a daily task on the right.",
+        "zh": "Open a post in any community, or use a Daily task on the right."
+      },
+      {
+        "en_title": "Write a reply in the Studio",
+        "en": "Use scaffolds, phrase banks and the live word goal. Drafts auto-save.",
+        "zh": "Write a 100+ word English reply in the Writing Studio; templates, phrases and the live word count sit on the right and drafts save automatically."
+      },
+      {
+        "en_title": "Get graded & earn Karma",
+        "en": "Every piece gets a score, a revision, fixes and 3–5 phrases worth stealing.",
+        "zh": "Submit to get a 0–100 score, line-by-line revision notes, Karma and XP at once."
+      },
+      {
+        "en_title": "Unlock more of Reddit",
+        "en": "r/ExplainLikeImFive opens at 120 Karma · r/HistoryMemes at 420. Watch your persona grow.",
+        "zh": "Earn Karma to unlock more communities: r/ExplainLikeImFive at 120, r/HistoryMemes at 420 — your persona levels up too."
+      }
+    ],
+    "toast_first_mission": "Stage 1 is open: write about 100 words from the prompt on the right, then hit Submit."
+  },
+  "subs": {
+    "askhistorians": {
+      "scaffold": [
+        {
+          "zh": "State the answer first"
+        },
+        {
+          "zh": "Place and year"
+        },
+        {
+          "zh": "Evidence"
+        },
+        {
+          "zh": "Explain why it mattered"
+        },
+        {
+          "zh": "Close like a source"
+        }
+      ]
+    },
+    "neutralpolitics": {
+      "scaffold": [
+        {
+          "zh": "Take a side"
+        },
+        {
+          "zh": "The evidence"
+        },
+        {
+          "zh": "Steelman the other side"
+        },
+        {
+          "zh": "Concede a point"
+        },
+        {
+          "zh": "Weigh and conclude"
+        }
+      ]
+    },
+    "amitheasshole": {
+      "scaffold": [
+        {
+          "zh": "Timeline"
+        },
+        {
+          "zh": "The conflict"
+        },
+        {
+          "zh": "What I did"
+        },
+        {
+          "zh": "The verdict"
+        }
+      ]
+    },
+    "explainlikeimfive": {
+      "scaffold": [
+        {
+          "zh": "One-line definition"
+        },
+        {
+          "zh": "Everyday analogy"
+        },
+        {
+          "zh": "Three clear steps"
+        },
+        {
+          "zh": "One-line recap"
+        }
+      ]
+    },
+    "historymemes": {
+      "scaffold": [
+        {
+          "zh": "Title"
+        },
+        {
+          "zh": "Caption / context"
+        }
+      ]
+    }
+  },
+  "UPGRADE_POOL": {
+    "history": [
+      {
+        "zh": "Name the main cause without overclaiming"
+      },
+      {
+        "zh": "Soon after a major event"
+      },
+      {
+        "zh": "Cite period accounts carefully"
+      },
+      {
+        "zh": "Link an event to its consequence"
+      },
+      {
+        "zh": "Anchor the period precisely"
+      },
+      {
+        "zh": "Frame how something should be read"
+      },
+      {
+        "zh": "Hedge with real evidence"
+      },
+      {
+        "zh": "Zoom out to long-term effects"
+      }
+    ],
+    "politics": [
+      {
+        "zh": "Open with a fair concession"
+      },
+      {
+        "zh": "Pivot on the evidence"
+      },
+      {
+        "zh": "Make the strongest case"
+      },
+      {
+        "zh": "Test a policy with a conditional"
+      },
+      {
+        "zh": "Weigh both sides and decide"
+      },
+      {
+        "zh": "State the other side's worry fairly"
+      },
+      {
+        "zh": "Own the real cost of a choice"
+      },
+      {
+        "zh": "Bring the argument down to practice"
+      }
+    ],
+    "aita": [
+      {
+        "zh": "Give credit where it's due"
+      },
+      {
+        "zh": "Mark the time jump"
+      },
+      {
+        "zh": "Mark the turning point"
+      },
+      {
+        "zh": "Empathise, then hold your ground"
+      },
+      {
+        "zh": "Name the verdict"
+      },
+      {
+        "zh": "Own your part in it"
+      },
+      {
+        "zh": "Reflect after the fact"
+      },
+      {
+        "zh": "Name the limit you drew"
+      }
+    ],
+    "eli5": [
+      {
+        "zh": "Reach for an analogy"
+      },
+      {
+        "zh": "Walk through it in order"
+      },
+      {
+        "zh": "Sum it up simply"
+      },
+      {
+        "zh": "Give the reason"
+      },
+      {
+        "zh": "Put the reader in the scene"
+      },
+      {
+        "zh": "Demystify it"
+      },
+      {
+        "zh": "Point at the key idea"
+      },
+      {
+        "zh": "Start from everyday experience"
+      }
+    ],
+    "meme": [
+      {
+        "zh": "Point of view"
+      },
+      {
+        "zh": "Set the scene"
+      },
+      {
+        "zh": "The classic nobody / event setup"
+      },
+      {
+        "zh": "Give it an entrance line"
+      },
+      {
+        "zh": "Show, don't tell"
+      },
+      {
+        "zh": "Name the vibe"
+      },
+      {
+        "zh": "Self-deprecating aside"
+      },
+      {
+        "zh": "Point at the telling detail"
+      }
+    ],
+    "general": [
+      {
+        "zh": "Point at the key detail"
+      },
+      {
+        "zh": "Explain why it matters"
+      },
+      {
+        "zh": "Give an example"
+      },
+      {
+        "zh": "Add a fair concession"
+      },
+      {
+        "zh": "State the takeaway"
+      },
+      {
+        "zh": "Move to practice"
+      }
+    ]
+  }
+}

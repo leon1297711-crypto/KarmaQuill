@@ -1356,7 +1356,7 @@ func _process(delta: float) -> void:
 				continue
 			var f: float = town_lamp_flicker(t, li)
 			ls.scale = Vector3(0.92 + 0.10 * f, 1.0, 0.94 + 0.12 * f)
-		# depth fog breathes slowly (墨绿 ↔ 雾蓝)
+		# depth fog breathes slowly (ink-green ↔ mist-blue)
 		if world_env != null and world_env.environment != null:
 			world_env.environment.fog_density = _town_fog_base * (1.0 + 0.07 * sin(t * 0.23))
 			world_env.environment.fog_light_energy = _town_fog_energy_base * (1.0 + 0.08 * sin(t * 0.19 + 1.0))

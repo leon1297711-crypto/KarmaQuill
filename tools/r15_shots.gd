@@ -68,7 +68,7 @@ func _setup_showcase_save() -> void:
 	rpg["attr_points_spent"] = 1
 	rpg["rewards_claimed_level"] = 4
 	rpg["migrated_from"] = "v3.1"
-	rpg["milestones"] = ["Lv2 · 2 个思维槽", "Lv3 · 文具四槽全开", "Lv4 · 3 个思维槽"]
+	rpg["milestones"] = ["Lv2 · 2 thought slot(s)", "Lv3 · All four stationery slots open", "Lv4 · 3 thought slot(s)"]
 	rpg["attributes"] = {"intellect": 2, "psyche": 1, "expression": 1, "composure": 1}
 	rpg["skills"] = {"evidence": 4, "logic": 3, "rhetoric": 3, "empathy": 2, "oratory": 2, "composure": 3}
 	rpg["reputation"] = {
@@ -90,7 +90,7 @@ func _setup_showcase_save() -> void:
 		"attempts": 2, "best": 92, "mastered": true, "task_id": "", "mode": "History Answer",
 		"last_text": "Medieval towns were not simply rivers of sewage; they were unevenly regulated by guilds and councils.",
 		"last_words": 128, "last_score": 92,
-		"last_feedback": ["把年代写在开头，再让证据落地。", "第二段补一个让步，论证会更稳。"],
+		"last_feedback": ["Name the date up front, then let the evidence land.", "Add a concession in the second paragraph to steady the argument."],
 		"updated": "2026-12-26 15:00"
 	}
 	game.save["studio_draft"] = {"stage": 0, "thread": 0, "text": "", "mode": "History Answer"}

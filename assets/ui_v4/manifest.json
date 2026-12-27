@@ -20,7 +20,7 @@
       "w": 192,
       "h": 192,
       "bytes": 71961,
-      "note": "旧纸卷宗面板（九宫格 36px）",
+      "note": "old-paper dossier panel (9-slice 36px)",
       "slice": {
         "left": 36,
         "top": 36,
@@ -33,7 +33,7 @@
       "w": 256,
       "h": 256,
       "bytes": 115453,
-      "note": "稿纸/卡片浅纸底（九宫格 28px，毛边）",
+      "note": "light manuscript/card paper sheet (9-slice 28px, deckle edge)",
       "slice": {
         "left": 28,
         "top": 28,
@@ -46,7 +46,7 @@
       "w": 192,
       "h": 192,
       "bytes": 56607,
-      "note": "墨绿半透明深色面板（九宫格 36px）",
+      "note": "ink-green translucent dark panel (9-slice 36px)",
       "slice": {
         "left": 36,
         "top": 36,
@@ -59,28 +59,28 @@
       "w": 512,
       "h": 12,
       "bytes": 3618,
-      "note": "手绘墨线分隔（横向拉伸）"
+      "note": "hand-inked divider (stretch horizontally)"
     },
     {
       "name": "divider_ochre.png",
       "w": 512,
       "h": 12,
       "bytes": 4327,
-      "note": "手绘墨线分隔（横向拉伸）"
+      "note": "hand-inked divider (stretch horizontally)"
     },
     {
       "name": "tab_underline.png",
       "w": 256,
       "h": 12,
       "bytes": 2890,
-      "note": "激活页签手绘赭金下划线"
+      "note": "active-tab hand-painted ochre underline"
     },
     {
       "name": "btn_primary_normal.png",
       "w": 128,
       "h": 56,
       "bytes": 10267,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -93,7 +93,7 @@
       "w": 128,
       "h": 56,
       "bytes": 10248,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -106,7 +106,7 @@
       "w": 128,
       "h": 56,
       "bytes": 9500,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -119,7 +119,7 @@
       "w": 128,
       "h": 56,
       "bytes": 9081,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -132,7 +132,7 @@
       "w": 128,
       "h": 56,
       "bytes": 9402,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -145,7 +145,7 @@
       "w": 128,
       "h": 56,
       "bytes": 8671,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -158,7 +158,7 @@
       "w": 128,
       "h": 56,
       "bytes": 7873,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -171,7 +171,7 @@
       "w": 128,
       "h": 56,
       "bytes": 8512,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -184,7 +184,7 @@
       "w": 128,
       "h": 56,
       "bytes": 7415,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -197,7 +197,7 @@
       "w": 128,
       "h": 56,
       "bytes": 10309,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -210,7 +210,7 @@
       "w": 128,
       "h": 56,
       "bytes": 10688,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -223,7 +223,7 @@
       "w": 128,
       "h": 56,
       "bytes": 10455,
-      "note": "手绘按钮（九宫格 20/18）",
+      "note": "hand-painted button (9-slice 20/18)",
       "slice": {
         "left": 20,
         "top": 18,
@@ -235,57 +235,57 @@
       "name": "stamp_seal.png",
       "w": 160,
       "h": 160,
-      "bytes": 27906,
-      "note": "铁锈红圆形印章「卷」"
+      "bytes": 29323,
+      "note": "rust-red round seal \"KQ\""
     },
     {
       "name": "stamp_closed.png",
       "w": 220,
       "h": 84,
-      "bytes": 22886,
-      "note": "铁锈红矩形印章「已结案」"
+      "bytes": 24821,
+      "note": "rust-red rectangular stamp \"CLOSED\""
     },
     {
       "name": "stamp_mastered.png",
       "w": 220,
       "h": 84,
-      "bytes": 23681,
-      "note": "赭金矩形印章「已掌握」"
+      "bytes": 24165,
+      "note": "ochre rectangular stamp \"MASTERED\""
     },
     {
       "name": "vignette.png",
       "w": 512,
       "h": 512,
       "bytes": 23581,
-      "note": "全屏墨绿暗角遮罩（拉伸铺满）"
+      "note": "full-screen ink-green vignette overlay (stretch to fill)"
     },
     {
       "name": "paper_grain.png",
       "w": 256,
       "h": 256,
       "bytes": 75160,
-      "note": "可平铺画布纤维颗粒叠层（Tile）"
+      "note": "tileable canvas-fibre grain overlay (tile)"
     },
     {
       "name": "portrait_frame.png",
       "w": 320,
       "h": 320,
       "bytes": 145686,
-      "note": "肖像画框叠层（中间透明 20px 纸边，320×320）"
+      "note": "portrait frame overlay (transparent 20px paper ring centre, 320x320)"
     },
     {
       "name": "portrait_bg.png",
       "w": 512,
       "h": 512,
       "bytes": 319673,
-      "note": "肖像底纸（暖光旧纸 + 角落排线，512×512）"
+      "note": "portrait backdrop paper (warm old paper + corner hatching, 512x512)"
     },
     {
       "name": "xp_track.png",
       "w": 128,
       "h": 24,
       "bytes": 4497,
-      "note": "经验条墨槽（九宫格 8px）",
+      "note": "XP bar ink track (9-slice 8px)",
       "slice": {
         "left": 8,
         "top": 8,
@@ -298,7 +298,7 @@
       "w": 128,
       "h": 24,
       "bytes": 4435,
-      "note": "经验条赭金笔触填充（九宫格 8px）",
+      "note": "XP bar ochre brush fill (9-slice 8px)",
       "slice": {
         "left": 8,
         "top": 8,
@@ -311,7 +311,7 @@
       "w": 96,
       "h": 96,
       "bytes": 13040,
-      "note": "骰子旧纸底面（96×96，点数由 DieRoll 绘制）",
+      "note": "die old-paper face (96x96, pips drawn by DieRoll)",
       "slice": {
         "left": 14,
         "top": 14,

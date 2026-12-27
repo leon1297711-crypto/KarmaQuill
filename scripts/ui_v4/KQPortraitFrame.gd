@@ -20,9 +20,9 @@ var _status_wrap: PanelContainer
 var _status_lbl: Label
 var _status_sb: StyleBoxFlat
 
-var _name_text: String = "未命名学者"
-var _subtitle: String = "五门镇学者"
-var _status_text: String = "待交谈"
+var _name_text: String = "Unnamed Scholar"
+var _subtitle: String = "Five Gates Scholar"
+var _status_text: String = "Not met yet"
 var _status_color: Color = Color("#6f8f9a")
 
 
@@ -60,7 +60,7 @@ func _init() -> void:
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_placeholder = Label.new()
-	_placeholder.text = "喵"
+	_placeholder.text = "Meow"
 	_placeholder.add_theme_font_override("font", KQUi.font_serif_bold())
 	_placeholder.add_theme_font_size_override("font_size", 88)
 	_placeholder.add_theme_color_override("font_color", Color(C_INK.r, C_INK.g, C_INK.b, 0.20))
@@ -137,9 +137,9 @@ func _build_style() -> void:
 		add_theme_stylebox_override("panel", fb)
 
 
-## Chainable setup: frame.setup("艾达", "可交谈", Color("#6f8f9a"), "历史门 · AskHistorians")
-func setup(p_name: String, p_status: String = "待交谈", p_status_color: Color = Color("#6f8f9a"),
-		p_subtitle: String = "五门镇学者") -> KQPortraitFrame:
+## Chainable setup: frame.setup("Ada", "Talk", Color("#6f8f9a"), "History Gate · AskHistorians")
+func setup(p_name: String, p_status: String = "Not met yet", p_status_color: Color = Color("#6f8f9a"),
+		p_subtitle: String = "Five Gates Scholar") -> KQPortraitFrame:
 	_name_text = p_name
 	_status_text = p_status
 	_status_color = p_status_color

@@ -34,25 +34,25 @@ static func grade(sub_id: String, mode: String, text: String, ctx: Dictionary) -
 
 	# ---------- generic checks ----------
 	var length_frac: float = clampf(float(words) / 100.0, 0.0, 1.0)
-	checks.append({"label": "Length", "zh": "篇幅", "frac": length_frac, "note": ("%d words — reaches the 100-word goal." % words) if words >= 100 else ("%d words — add about %d more to reach 100+." % [words, 100 - words])})
+	checks.append({"label": "Length", "zh": "Length", "frac": length_frac, "note": ("%d words — reaches the 100-word goal." % words) if words >= 100 else ("%d words — add about %d more to reach 100+." % [words, 100 - words])})
 	if words < 100:
-		issues.append({"type": "rubric", "excerpt": "Word goal: %d / 100" % words, "suggestion": "Expand your answer by another %d words with one more concrete detail or example." % (100 - words), "explanation": "关卡目标 100+ 词；写满 100–130 词最稳。"})
+		issues.append({"type": "rubric", "excerpt": "Word goal: %d / 100" % words, "suggestion": "Expand your answer by another %d words with one more concrete detail or example." % (100 - words), "explanation": "Stage goal is 100+ words; 100–130 words is the sweet spot."})
 
 	var dev_frac: float = clampf(float(sentences.size()) / 5.0, 0.15, 1.0)
-	checks.append({"label": "Development", "zh": "展开", "frac": dev_frac, "note": "%d sentences — aim for at least 5 developed sentences." % sentences.size()})
+	checks.append({"label": "Development", "zh": "Development", "frac": dev_frac, "note": "%d sentences — aim for at least 5 developed sentences." % sentences.size()})
 	var paras: int = 0
 	for chunk in raw_text.split("\n"):
 		if chunk.strip_edges() != "":
 			paras += 1
 	var transitions: int = count_matches(lower, ["however", "because", "therefore", "for example", "first", "finally", "according to", "on the other hand", "as a result", "in addition"])
 	var struct_frac: float = clampf((float(paras) * 0.45) + (float(mini(transitions, 3)) / 3.0) * 0.55, 0.15, 1.0)
-	checks.append({"label": "Structure", "zh": "结构", "frac": struct_frac, "note": "%d paragraph(s), %d linking phrase(s) — use paragraphs and connectives." % [paras, transitions]})
+	checks.append({"label": "Structure", "zh": "Structure", "frac": struct_frac, "note": "%d paragraph(s), %d linking phrase(s) — use paragraphs and connectives." % [paras, transitions]})
 	if paras < 2 and words >= 60:
-		issues.append({"type": "structure", "excerpt": "Single long paragraph", "suggestion": "Split into 2–3 paragraphs: claim, evidence, then why it matters.", "explanation": "分段能让论证层次更清楚。"})
+		issues.append({"type": "structure", "excerpt": "Single long paragraph", "suggestion": "Split into 2–3 paragraphs: claim, evidence, then why it matters.", "explanation": "Paragraphs make the layers of your argument clearer."})
 
 	var unique_ratio: float = vocab_ratio(raw_text)
 	var vocab_frac: float = clampf((unique_ratio - 0.24) / 0.22, 0.2, 1.0) if words > 10 else 0.2
-	checks.append({"label": "Word choice", "zh": "用词", "frac": vocab_frac, "note": "Vocabulary variety %.0f%% — vary repeated words." % (unique_ratio * 100.0)})
+	checks.append({"label": "Word choice", "zh": "Word choice", "frac": vocab_frac, "note": "Vocabulary variety %.0f%% — vary repeated words." % (unique_ratio * 100.0)})
 
 	# mechanics: spelling + capitalisation + ending punctuation + long sentence
 	var spell_hits: Array = []
@@ -60,14 +60,14 @@ static func grade(sub_id: String, mode: String, text: String, ctx: Dictionary) -
 		if _word_in(lower, str(wrong)):
 			spell_hits.append(wrong)
 	for wh in spell_hits:
-		issues.append({"type": "spelling", "excerpt": str(wh), "suggestion": str(SPELLING[wh]), "explanation": "拼写错误：%s → %s" % [wh, SPELLING[wh]]})
+		issues.append({"type": "spelling", "excerpt": str(wh), "suggestion": str(SPELLING[wh]), "explanation": "Spelling: %s → %s" % [wh, SPELLING[wh]]})
 	var mech_frac: float = 1.0 - minf(float(spell_hits.size()) * 0.25, 0.75)
 	if raw_text != "" and not _starts_upper(raw_text):
 		mech_frac -= 0.15
-		issues.append({"type": "punctuation", "excerpt": raw_text.substr(0, mini(36, raw_text.length())), "suggestion": "Start with a capital letter.", "explanation": "句首字母需要大写。"})
+		issues.append({"type": "punctuation", "excerpt": raw_text.substr(0, mini(36, raw_text.length())), "suggestion": "Start with a capital letter.", "explanation": "Start the reply with a capital letter."})
 	if raw_text != "" and not _ends_punct(raw_text):
 		mech_frac -= 0.15
-		issues.append({"type": "punctuation", "excerpt": raw_text.right(36), "suggestion": "End the reply with a full stop (or ? / !).", "explanation": "段落结尾需要标点。"})
+		issues.append({"type": "punctuation", "excerpt": raw_text.right(36), "suggestion": "End the reply with a full stop (or ? / !).", "explanation": "End the reply with punctuation."})
 	var long_hit: String = ""
 	for s in sentences:
 		if word_count(str(s)) > 38:
@@ -75,90 +75,90 @@ static func grade(sub_id: String, mode: String, text: String, ctx: Dictionary) -
 			break
 	if long_hit != "":
 		mech_frac -= 0.15
-		issues.append({"type": "structure", "excerpt": _clip(long_hit, 80), "suggestion": "Split this sentence in two — it runs past 38 words.", "explanation": "长句拆成两句，读起来更清楚。"})
+		issues.append({"type": "structure", "excerpt": _clip(long_hit, 80), "suggestion": "Split this sentence in two — it runs past 38 words.", "explanation": "Split the long sentence in two — it reads more clearly."})
 	mech_frac = clampf(mech_frac, 0.1, 1.0)
-	checks.append({"label": "Mechanics", "zh": "语法与标点", "frac": mech_frac, "note": "%d spelling hit(s); %s" % [spell_hits.size(), "capitals and ending punctuation look clean." if spell_hits.is_empty() and mech_frac >= 0.95 else "check the flagged fixes below."]})
+	checks.append({"label": "Mechanics", "zh": "Mechanics", "frac": mech_frac, "note": "%d spelling hit(s); %s" % [spell_hits.size(), "capitals and ending punctuation look clean." if spell_hits.is_empty() and mech_frac >= 0.95 else "check the flagged fixes below."]})
 
 	# ---------- rubric-specific checks ----------
 	var rubric_checks: Array = []
 	match rubric:
 		"history":
 			var dates: int = count_regex(lower, r"\b(1[0-9]{3}|[1-9][0-9]{2}|[0-9]{1,2}th|century|centuries|bc|bce|ad|ce)\b")
-			rubric_checks.append(_chk("Dates & period terms", "年代与时期", clampf(float(dates) / 2.0, 0.0, 1.0), "%d period/date marker(s)." % dates))
+			rubric_checks.append(_chk("Dates & period terms", "Dates & period", clampf(float(dates) / 2.0, 0.0, 1.0), "%d period/date marker(s)." % dates))
 			var causal: int = count_matches(lower, ["because", "as a result", "therefore", "led to", "due to", "driven by", "caused", "so that", "since"])
-			rubric_checks.append(_chk("Causal links", "因果链", clampf(float(causal) / 2.0, 0.0, 1.0), "%d causal link(s) — explain why, not just what." % causal))
+			rubric_checks.append(_chk("Causal links", "Causal links", clampf(float(causal) / 2.0, 0.0, 1.0), "%d causal link(s) — explain why, not just what." % causal))
 			var src: int = count_matches(lower, ["according to", "source", "evidence", "record", "chronicle", "court rolls", "archive", "historian", "further reading", "primary account", "documents"])
-			rubric_checks.append(_chk("Evidence / source-style ending", "史料与来源", clampf(float(src) / 2.0, 0.0, 1.0), "%d evidence/source marker(s)." % src))
+			rubric_checks.append(_chk("Evidence / source-style ending", "Evidence & sources", clampf(float(src) / 2.0, 0.0, 1.0), "%d evidence/source marker(s)." % src))
 			var kw_hits: int = keyword_hits(lower, keywords)
-			rubric_checks.append(_chk("Question focus", "贴合题目", clampf(float(kw_hits) / 3.0, 0.0, 1.0), "%d topic keyword(s) from the thread." % kw_hits))
+			rubric_checks.append(_chk("Question focus", "Question focus", clampf(float(kw_hits) / 3.0, 0.0, 1.0), "%d topic keyword(s) from the thread." % kw_hits))
 			var avoid_n: int = count_matches(lower, ["nowadays", "today's society", "back in the day", "everyone knows", "obviously"])
-			rubric_checks.append(_chk("No presentism", "避免现代视角", 1.0 if avoid_n == 0 else 0.4, "No presentism flags." if avoid_n == 0 else "%d modern-judgement phrase(s) found." % avoid_n))
+			rubric_checks.append(_chk("No presentism", "No presentism", 1.0 if avoid_n == 0 else 0.4, "No presentism flags." if avoid_n == 0 else "%d modern-judgement phrase(s) found." % avoid_n))
 		"politics":
 			var concede: int = count_matches(lower, ["admittedly", "however", "on the other hand", "critics argue", "supporters", "opponents", "there is a case", "granted"])
-			rubric_checks.append(_chk("Concession & balance", "让步与平衡", clampf(float(concede) / 2.0, 0.0, 1.0), "%d balancing/concession phrase(s)." % concede))
+			rubric_checks.append(_chk("Concession & balance", "Concession & balance", clampf(float(concede) / 2.0, 0.0, 1.0), "%d balancing/concession phrase(s)." % concede))
 			var evidence: int = count_regex(lower, r"\b\d+(?:\.\d+)?\s?(%|percent|million|billion|years|studies|states|countries)") + count_matches(lower, ["evidence", "data", "study", "research", "source", "for example"])
-			rubric_checks.append(_chk("Evidence for claims", "证据支撑", clampf(float(evidence) / 2.0, 0.0, 1.0), "%d evidence marker(s)." % evidence))
+			rubric_checks.append(_chk("Evidence for claims", "Evidence for claims", clampf(float(evidence) / 2.0, 0.0, 1.0), "%d evidence marker(s)." % evidence))
 			var cond: int = count_matches(lower, [" if ", "unless", "were ", "would ", "could "])
-			rubric_checks.append(_chk("Conditional reasoning", "条件推理", clampf(float(cond) / 2.0, 0.0, 1.0), "%d conditional phrase(s)." % cond))
+			rubric_checks.append(_chk("Conditional reasoning", "Conditional reasoning", clampf(float(cond) / 2.0, 0.0, 1.0), "%d conditional phrase(s)." % cond))
 			var kw_hits: int = keyword_hits(lower, keywords)
-			rubric_checks.append(_chk("Policy focus", "政策焦点", clampf(float(kw_hits) / 3.0, 0.0, 1.0), "%d topic keyword(s)." % kw_hits))
+			rubric_checks.append(_chk("Policy focus", "Policy focus", clampf(float(kw_hits) / 3.0, 0.0, 1.0), "%d topic keyword(s)." % kw_hits))
 			var bad_tone: int = count_insults(lower)
-			rubric_checks.append(_chk("Civil tone", "文明语气", 1.0 if bad_tone == 0 else 0.2, "Civil tone — no personal attacks." if bad_tone == 0 else "%d insulting phrase(s) — remove them." % bad_tone))
+			rubric_checks.append(_chk("Civil tone", "Civil tone", 1.0 if bad_tone == 0 else 0.2, "Civil tone — no personal attacks." if bad_tone == 0 else "%d insulting phrase(s) — remove them." % bad_tone))
 			if bad_tone > 0:
 				warnings.append("tone")
 		"aita":
 			var verdict_ok: int = count_regex(lower, r"\b(nta|yta|esh|nah)\b")
-			rubric_checks.append(_chk("Clear verdict", "明确判定", 1.0 if verdict_ok > 0 else 0.15, "Verdict named (NTA/YTA/ESH/NAH)." if verdict_ok > 0 else "Name a verdict: NTA / YTA / ESH / NAH."))
+			rubric_checks.append(_chk("Clear verdict", "Clear verdict", 1.0 if verdict_ok > 0 else 0.15, "Verdict named (NTA/YTA/ESH/NAH)." if verdict_ok > 0 else "Name a verdict: NTA / YTA / ESH / NAH."))
 			var timec: int = count_matches(lower, ["then", "later", "that night", "the next", "after", "when", "so i", "a few", "eventually", "the following"])
-			rubric_checks.append(_chk("Timeline connectives", "时间线", clampf(float(timec) / 3.0, 0.0, 1.0), "%d time connective(s)." % timec))
+			rubric_checks.append(_chk("Timeline connectives", "Timeline", clampf(float(timec) / 3.0, 0.0, 1.0), "%d time connective(s)." % timec))
 			var pastc: int = count_regex(lower, r"\b(was|were|had|did|said|told|went|got|felt|asked|called|refused|decided)\b")
-			rubric_checks.append(_chk("Past-tense storytelling", "过去时叙事", clampf(float(pastc) / 4.0, 0.0, 1.0), "%d past-tense verb(s)." % pastc))
+			rubric_checks.append(_chk("Past-tense storytelling", "Past-tense story", clampf(float(pastc) / 4.0, 0.0, 1.0), "%d past-tense verb(s)." % pastc))
 			var empath: int = count_matches(lower, ["feel", "felt", "understand", "boundary", "respect", "fair", "hurt", "upset", "apologize", "perspective"])
-			rubric_checks.append(_chk("Empathy & boundaries", "共情与边界", clampf(float(empath) / 2.0, 0.0, 1.0), "%d empathy/boundary phrase(s)." % empath))
+			rubric_checks.append(_chk("Empathy & boundaries", "Empathy & boundaries", clampf(float(empath) / 2.0, 0.0, 1.0), "%d empathy/boundary phrase(s)." % empath))
 			var kw_hits: int = keyword_hits(lower, keywords)
-			rubric_checks.append(_chk("Conflict detail", "冲突细节", clampf(float(kw_hits) / 3.0, 0.0, 1.0), "%d detail keyword(s)." % kw_hits))
+			rubric_checks.append(_chk("Conflict detail", "Conflict detail", clampf(float(kw_hits) / 3.0, 0.0, 1.0), "%d detail keyword(s)." % kw_hits))
 		"eli5":
 			var short_ok: float = 1.0 if avg_sent <= 18.0 else clampf(1.0 - (avg_sent - 18.0) / 20.0, 0.2, 0.95)
-			rubric_checks.append(_chk("Short sentences", "短句", short_ok, "Average %.1f words/sentence — keep it under 18." % avg_sent))
+			rubric_checks.append(_chk("Short sentences", "Short sentences", short_ok, "Average %.1f words/sentence — keep it under 18." % avg_sent))
 			var analogy: int = count_matches(lower, ["imagine", "like ", "think of", "picture", "similar to", "as if", "it's basically"])
-			rubric_checks.append(_chk("Everyday analogy", "生活类比", clampf(float(analogy) / 1.0, 0.0, 1.0), "Analogy found." if analogy > 0 else "Add an analogy: Imagine… / Think of it like…"))
+			rubric_checks.append(_chk("Everyday analogy", "Everyday analogy", clampf(float(analogy) / 1.0, 0.0, 1.0), "Analogy found." if analogy > 0 else "Add an analogy: Imagine… / Think of it like…"))
 			var jargon: int = count_matches(lower, LONG_WORDS_AVOID)
-			rubric_checks.append(_chk("Plain language", "少术语", 1.0 if jargon == 0 else 0.35, "Jargon-free." if jargon == 0 else "%d jargon word(s) — swap for plain words." % jargon))
+			rubric_checks.append(_chk("Plain language", "Plain language", 1.0 if jargon == 0 else 0.35, "Jargon-free." if jargon == 0 else "%d jargon word(s) — swap for plain words." % jargon))
 			var seq: int = count_matches(lower, ["first", "next", "then", "finally", "step", "start with", "after that"])
-			rubric_checks.append(_chk("Clear sequence", "顺序", clampf(float(seq) / 2.0, 0.0, 1.0), "%d sequence marker(s)." % seq))
+			rubric_checks.append(_chk("Clear sequence", "Clear sequence", clampf(float(seq) / 2.0, 0.0, 1.0), "%d sequence marker(s)." % seq))
 			var recap: int = count_matches(lower, ["in short", "basically", "that's why", "so ", "the point is", "remember", "means that"])
-			rubric_checks.append(_chk("One-line recap", "一句话总结", clampf(float(recap) / 2.0, 0.0, 1.0), "%d recap phrase(s)." % recap))
+			rubric_checks.append(_chk("One-line recap", "One-line recap", clampf(float(recap) / 2.0, 0.0, 1.0), "%d recap phrase(s)." % recap))
 		"meme":
 			var title_len: int = raw_text.length()
 			var is_title: bool = mode.to_lower().contains("title") or mode.to_lower().contains("caption")
 			var len_frac: float = 1.0 if (not is_title or title_len <= 90) else clampf(1.0 - float(title_len - 90) / 120.0, 0.15, 0.9)
-			rubric_checks.append(_chk("Short & punchy", "短而有力", len_frac, "%d characters%s." % [title_len, " — under the 90-char title limit." if title_len <= 90 else " — trim toward 90 characters."]))
+			rubric_checks.append(_chk("Short & punchy", "Short & punchy", len_frac, "%d characters%s." % [title_len, " — under the 90-char title limit." if title_len <= 90 else " — trim toward 90 characters."]))
 			var hook: int = count_matches(lower, ["when ", "pov", "nobody", "vs", "me when", ":", "hello", "bonjour"])
-			rubric_checks.append(_chk("Internet-natural hook", "网感钩子", clampf(float(hook) / 1.0, 0.0, 1.0), "Hook pattern found." if hook > 0 else "Try When / POV / Nobody / vs."))
+			rubric_checks.append(_chk("Internet-natural hook", "Internet hook", clampf(float(hook) / 1.0, 0.0, 1.0), "Hook pattern found." if hook > 0 else "Try When / POV / Nobody / vs."))
 			var history_hook: int = count_regex(lower, r"\b(1[0-9]{3}|[1-9][0-9]{2}|rome|roman|napoleon|voltaire|bastille|tax|empire|war|king|border)\b") + keyword_hits(lower, keywords)
-			rubric_checks.append(_chk("Real history hook", "真实历史梗", clampf(float(history_hook) / 2.0, 0.0, 1.0), "%d history anchor(s)." % history_hook))
+			rubric_checks.append(_chk("Real history hook", "Real history hook", clampf(float(history_hook) / 2.0, 0.0, 1.0), "%d history anchor(s)." % history_hook))
 			var punch: int = 1 if sentences.size() <= 3 else clampf(3.0 / float(sentences.size()), 0.25, 1.0)
-			rubric_checks.append(_chk("Punchline economy", "笑点克制", punch, "%d sentence(s)." % sentences.size()))
+			rubric_checks.append(_chk("Punchline economy", "Punchline economy", punch, "%d sentence(s)." % sentences.size()))
 			var bad_tone: int = count_insults(lower) + count_matches(lower, ["hate", "slur", "kill", "worthless", "cringe"])
-			rubric_checks.append(_chk("Dark, not cruel", "不冒犯", 1.0 if bad_tone == 0 else 0.2, "Tone stays playful." if bad_tone == 0 else "%d edge/insult phrase(s)." % bad_tone))
+			rubric_checks.append(_chk("Dark, not cruel", "Dark, not cruel", 1.0 if bad_tone == 0 else 0.2, "Tone stays playful." if bad_tone == 0 else "%d edge/insult phrase(s)." % bad_tone))
 			if bad_tone > 0:
 				warnings.append("tone")
 		_:
 			var thesis: int = count_matches(lower, ["i argue", "i think", "in my view", "the answer", "i believe", "should", "must"])
-			rubric_checks.append(_chk("Clear position", "明确观点", clampf(float(thesis) / 1.0, 0.0, 1.0), "Position stated." if thesis > 0 else "State your position in the first sentence."))
+			rubric_checks.append(_chk("Clear position", "Clear position", clampf(float(thesis) / 1.0, 0.0, 1.0), "Position stated." if thesis > 0 else "State your position in the first sentence."))
 			var reason: int = count_matches(lower, ["because", "since", "so that", "as a result", "therefore", "which means"])
-			rubric_checks.append(_chk("Reasons", "理由", clampf(float(reason) / 2.0, 0.0, 1.0), "%d reason marker(s)." % reason))
+			rubric_checks.append(_chk("Reasons", "Reasons", clampf(float(reason) / 2.0, 0.0, 1.0), "%d reason marker(s)." % reason))
 			var example: int = count_matches(lower, ["for example", "for instance", "such as", "take ", "imagine"])
-			rubric_checks.append(_chk("Examples", "例子", clampf(float(example) / 1.0, 0.0, 1.0), "Example found." if example > 0 else "Add one concrete example."))
+			rubric_checks.append(_chk("Examples", "Examples", clampf(float(example) / 1.0, 0.0, 1.0), "Example found." if example > 0 else "Add one concrete example."))
 			var closing: int = count_matches(lower, ["in short", "to sum", "ultimately", "in the end", "so ", "therefore", "overall"])
-			rubric_checks.append(_chk("Closing", "收束", clampf(float(closing) / 1.0, 0.0, 1.0), "Closing found." if closing > 0 else "End with a one-line takeaway."))
+			rubric_checks.append(_chk("Closing", "Closing", clampf(float(closing) / 1.0, 0.0, 1.0), "Closing found." if closing > 0 else "End with a one-line takeaway."))
 			var kw_hits: int = keyword_hits(lower, keywords)
-			rubric_checks.append(_chk("Thread focus", "紧扣题目", clampf(float(kw_hits) / 3.0, 0.0, 1.0), "%d topic keyword(s)." % kw_hits))
+			rubric_checks.append(_chk("Thread focus", "Thread focus", clampf(float(kw_hits) / 3.0, 0.0, 1.0), "%d topic keyword(s)." % kw_hits))
 
 	for rc in rubric_checks:
 		checks.append(rc)
 		if float(rc["frac"]) < 0.5:
-			issues.append({"type": "rubric", "excerpt": str(rc["label"]), "suggestion": str(rc["note"]), "explanation": "评分重点未达成：" + str(rc["label"]) + "。"})
+			issues.append({"type": "rubric", "excerpt": str(rc["label"]), "suggestion": str(rc["note"]), "explanation": "Grading point missed: " + str(rc["label"]) + "."})
 
 	# warn about jargon / avoid words for every rubric
 	var sub_avoid: Array = sub.get("avoid", [])
@@ -166,15 +166,15 @@ static func grade(sub_id: String, mode: String, text: String, ctx: Dictionary) -
 		var avs := str(av).to_lower()
 		if avs.length() >= 4 and lower.find(avs) >= 0 and not _has_issue_excerpt(issues, str(av)):
 			if rubric != "politics" and rubric != "meme":
-				issues.append({"type": "vocab", "excerpt": str(av), "suggestion": "Avoid “%s” — try a more precise, natural alternative." % str(av), "explanation": "这个表达在本社区不太自然。"})
+				issues.append({"type": "vocab", "excerpt": str(av), "suggestion": "Avoid “%s” — try a more precise, natural alternative." % str(av), "explanation": "This expression is not natural in this community."})
 	if count_matches(lower, ["very ", "really ", "a lot of"]) >= 3:
-		issues.append({"type": "vocab", "excerpt": "very / really / a lot of", "suggestion": "Replace vague intensifiers with a precise verb or detail.", "explanation": "少用 very/really，换成更具体的描述。"})
+		issues.append({"type": "vocab", "excerpt": "very / really / a lot of", "suggestion": "Replace vague intensifiers with a precise verb or detail.", "explanation": "Cut very/really; reach for a more specific description."})
 	var words_seen: Dictionary = {}
 	for w in regex_all(raw_text.to_lower(), r"[a-z][a-z'\-]+"):
 		words_seen[w] = int(words_seen.get(w, 0)) + 1
 	for w in words_seen.keys():
 		if int(words_seen[w]) >= 5 and not w in ["the", "and", "that", "this", "with", "have", "for", "not", "are", "was", "were", "but"]:
-			issues.append({"type": "vocab", "excerpt": str(w), "suggestion": "“%s” appears %d times — vary it or cut one." % [str(w), int(words_seen[w])], "explanation": "同一个词重复过多。"})
+			issues.append({"type": "vocab", "excerpt": str(w), "suggestion": "“%s” appears %d times — vary it or cut one." % [str(w), int(words_seen[w])], "explanation": "The same word repeats too often."})
 			break
 
 	# ---------- score ----------

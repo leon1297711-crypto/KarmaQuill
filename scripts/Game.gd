@@ -20,6 +20,14 @@ var hdr_streak_lbl: Label = null
 var hdr_karma_lbl: Label = null
 var hdr_level_lbl: Label = null
 var hdr_avatar_btn: Button = null
+# R22 english-fit: responsive header density (regular at >= 1340 px, compact below)
+var _hdr_hb: HBoxContainer = null
+var _hdr_brand: Button = null
+var _hdr_brand_icon: Texture2D = null
+var _hdr_tool_btns: Array = []
+var _hdr_pills: Array = []
+var _header_compact: bool = false
+var _header_density_ready: bool = false
 
 var current_screen: String = "launch"
 var active_stage_idx: int = 0
@@ -64,7 +72,7 @@ var real_side_lbl: Label = null
 var real_search_edit: LineEdit = null
 var _real_ready: bool = false
 
-# ---- CRPG adventure (五门广场) runtime state
+# ---- CRPG adventure (Five Gates Plaza) runtime state
 var crpg_hud_root: Control = null
 var crpg_dialog: PanelContainer = null
 var crpg_dialog_open: bool = false
@@ -214,7 +222,7 @@ var crpg_btn_shop: Button = null
 
 const CRPG_PORTAL_POS := [[-2.65, -5.15], [3.85, -4.72], [6.02, -0.30], [-4.15, 4.05], [4.15, 4.18]]
 const CRPG_QUALITY_ORDER := ["low", "medium", "high", "ultra"]
-const CRPG_QUALITY_NAMES := {"low": "低", "medium": "中", "high": "高（默认）", "ultra": "极致"}
+const CRPG_QUALITY_NAMES := {"low": "Low", "medium": "Medium", "high": "High (default)", "ultra": "Epic"}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -274,6 +282,9 @@ func _build_ui() -> void:
 	header.offset_bottom = 64.0
 	add_child(header)
 	_build_header_contents()
+	if get_viewport() != null and not get_viewport().size_changed.is_connected(_update_header_compact):
+		get_viewport().size_changed.connect(_update_header_compact)
+	_update_header_compact.call_deferred()
 	var hline := TextureRect.new()
 	hline.texture = KQUiV4.load_tex("divider_ochre.png")
 	hline.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -378,13 +389,13 @@ func _grant_level_rewards(reports = null) -> Dictionary:
 				milestones.append(ms)
 	var parts: Array = []
 	if sp > 0:
-		parts.append("技能点 +%d" % sp)
+		parts.append("Skill points +%d" % sp)
 	if ap > 0:
-		parts.append("属性点 +%d" % ap)
+		parts.append("Attribute points +%d" % ap)
 	if coins > 0:
-		parts.append("墨币 +%d" % coins)
+		parts.append("Coins +%d" % coins)
 	if insp > 0:
-		parts.append("灵感 +%d" % insp)
+		parts.append("Inspiration +%d" % insp)
 	for ms_v in milestones:
 		parts.append(str(ms_v))
 	if levels_gained <= 0 and not levels.is_empty():
@@ -448,13 +459,13 @@ func _grant_summary_from_report(report: Dictionary) -> String:
 				milestones.append(ms)
 	var parts: Array = []
 	if sp > 0:
-		parts.append("技能点 +%d" % sp)
+		parts.append("Skill points +%d" % sp)
 	if ap > 0:
-		parts.append("属性点 +%d" % ap)
+		parts.append("Attribute points +%d" % ap)
 	if coins > 0:
-		parts.append("墨币 +%d" % coins)
+		parts.append("Coins +%d" % coins)
 	if insp > 0:
-		parts.append("灵感 +%d" % insp)
+		parts.append("Inspiration +%d" % insp)
 	for ms_v in milestones:
 		parts.append(str(ms_v))
 	return " · ".join(parts)
@@ -621,13 +632,16 @@ func _avg_best() -> int:
 # ============================================================ header / nav
 func _build_header_contents() -> void:
 	var hb := KQUi.hbox(10)
+	_hdr_hb = hb
 	header.add_child(hb)
 	var brand := Button.new()
 	brand.flat = true
 	brand.focus_mode = Control.FOCUS_NONE
 	brand.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	brand.text = "  Karma & Quill"
+	brand.text = " Karma & Quill"
 	brand.icon = load("res://icon.svg") if ResourceLoader.exists("res://icon.svg") else null
+	_hdr_brand = brand
+	_hdr_brand_icon = brand.icon
 	brand.expand_icon = true
 	brand.add_theme_constant_override("icon_max_width", 32)
 	brand.add_theme_font_override("font", KQUi.font_serif_bold())
@@ -648,7 +662,7 @@ func _build_header_contents() -> void:
 	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(sep)
 
-	var nav_specs: Array = [["adventure", "冒险"], ["home", "启动台"], ["campaign", "闯关"], ["archive", "档案室"], ["real", "原帖库"]]
+	var nav_specs: Array = [["adventure", "Adventure"], ["home", "Home"], ["campaign", "Campaign"], ["archive", "Archive"], ["real", "Real Threads"]]
 	for spec in nav_specs:
 		var key: String = str(spec[0])
 		var nb: KQInkButton = KQUiV4.ink_button(str(spec[1]), "secondary", true)
@@ -661,14 +675,18 @@ func _build_header_contents() -> void:
 	# stat pills (v4 ink-green plates with ochre / mist edges)
 	hdr_level_lbl = _make_header_pill(hb, "● Lv.0 · Lurker", KQUiV4.C_PAPER_LIGHT, KQUiV4.C_PAPER_LIGHT, Color(0, 0, 0, 0))
 	hdr_karma_lbl = _make_header_pill(hb, "● Karma 0", KQUiV4.C_OCHRE_LIGHT, KQUiV4.C_OCHRE_LIGHT, Color(0, 0, 0, 0))
-	hdr_streak_lbl = _make_header_pill(hb, "● 连续 0 天", Color("#7fc8b0"), Color("#7fc8b0"), Color(0, 0, 0, 0))
+	hdr_streak_lbl = _make_header_pill(hb, "● 0-day streak", Color("#7fc8b0"), Color("#7fc8b0"), Color(0, 0, 0, 0))
 
 	# help + graphics settings buttons (compact, always reachable)
-	hb.add_child(_make_tool_btn("角色", "角色面板：4 属性 / 6 技能 / 经验条 / 五门声望", show_character_panel, 54.0))
-	hb.add_child(_make_tool_btn("思维阁", "思维阁：8 条思绪 · 3 槽位（按等级解锁）· 装备 / 卸下", show_thought_cabinet, 64.0))
-	hb.add_child(_make_tool_btn("书报亭", "书报亭 · 文具商店：墨币购买 12 件文具（笔 / 墨 / 纸 / 灯）并装备，改写检定 / 奖励 / 热点半径", show_stationery_shop, 64.0))
-	hb.add_child(_make_tool_btn("?", "玩法指南 · 4 步教程", show_tutorial, 34.0))
-	hb.add_child(_make_tool_btn("画质", "画面与画质设置", show_settings_modal, 56.0))
+	for tb in [
+		_make_tool_btn("Character", "Character Sheet: 4 attributes / 6 skills / XP bar / five gate reputations", show_character_panel, 54.0),
+		_make_tool_btn("Thoughts", "Thought Cabinet: 8 thoughts · 3 slots (unlocked by level) · equip / unequip", show_thought_cabinet, 64.0),
+		_make_tool_btn("Shop", "Shop · stationery store: buy 12 items (nib / ink / paper / lamp) with coins and equip them to change checks, rewards and hotspot radius", show_stationery_shop, 64.0),
+		_make_tool_btn("?", "How to play · 4-step guide", show_tutorial, 34.0),
+		_make_tool_btn("Quality", "Graphics & quality settings", show_settings_modal, 56.0),
+	]:
+		hb.add_child(tb)
+		_hdr_tool_btns.append(tb)
 
 	var av_b := Button.new()
 	av_b.flat = false
@@ -676,7 +694,7 @@ func _build_header_contents() -> void:
 	av_b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	av_b.custom_minimum_size = Vector2(42, 42)
 	av_b.expand_icon = true
-	av_b.tooltip_text = "虚拟学者人设"
+	av_b.tooltip_text = "Virtual persona"
 	av_b.add_theme_stylebox_override("normal", KQUi.style_flat(KQUiV4.C_DEEP, 21, 4.0, 4.0, KQUiV4.C_OCHRE_LIGHT, 2))
 	av_b.add_theme_stylebox_override("hover", KQUi.style_flat(KQUiV4.C_NIGHT, 21, 4.0, 4.0, KQUiV4.C_LAMP, 2))
 	av_b.add_theme_stylebox_override("pressed", KQUi.style_flat(KQUiV4.C_DEEP, 21, 4.0, 4.0, KQUiV4.C_LAMP, 2))
@@ -700,19 +718,79 @@ func _make_header_pill(parent: HBoxContainer, text: String, fg: Color, _bg: Colo
 	var l := KQUi.label(text, 12, fg, false, true)
 	p.add_child(l)
 	parent.add_child(p)
+	_hdr_pills.append(p)
 	return l
 
 func refresh_header() -> void:
 	if hdr_level_lbl == null:
 		return
 	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
-	hdr_level_lbl.text = "● Lv.%d · %s" % [int(lv.idx), str(lv.title)]
+	if _header_compact:
+		hdr_level_lbl.text = "● Lv.%d" % int(lv.idx)
+	else:
+		hdr_level_lbl.text = "● Lv.%d · %s" % [int(lv.idx), str(lv.title)]
 	hdr_karma_lbl.text = "● Karma %d" % int(save.get("karma", 0))
-	hdr_streak_lbl.text = "● 连续 %d 天" % int(save.get("streak", 0))
+	hdr_streak_lbl.text = "● %d-day streak" % int(save.get("streak", 0))
 	if hdr_avatar_btn != null:
 		var p: String = DataStore.avatar_path(str(save.get("avatar", "user_op")))
 		if ResourceLoader.exists(p):
 			hdr_avatar_btn.icon = load(p)
+
+func _hdr_set_sb_pad(sb: StyleBox, pad: float) -> void:
+	if sb == null:
+		return
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+
+func _hdr_style_button(b: Button, font_size: int, pad: float) -> void:
+	if b == null:
+		return
+	b.add_theme_font_size_override("font_size", font_size)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		if b.has_theme_stylebox_override(st):
+			_hdr_set_sb_pad(b.get_theme_stylebox(st), pad)
+
+## English labels are wider than the old CJK ones: regular density fits 1440 px with room for
+## late-game pill text, compact density keeps every header control on screen at 1180 px.
+func _apply_header_density() -> void:
+	if _hdr_hb == null:
+		return
+	_header_density_ready = true
+	var compact: bool = _header_compact
+	_hdr_hb.add_theme_constant_override("separation", 4 if compact else 5)
+	if header != null:
+		var hsb: StyleBox = header.get_theme_stylebox("panel")
+		_hdr_set_sb_pad(hsb, 14.0 if compact else 20.0)
+	if _hdr_brand != null:
+		_hdr_brand.text = "Karma & Quill" if compact else " Karma & Quill"
+		_hdr_brand.icon = null if compact else _hdr_brand_icon
+		_hdr_brand.add_theme_constant_override("icon_max_width", 26 if compact else 32)
+		_hdr_brand.add_theme_font_size_override("font_size", 17 if compact else 21)
+	for k in nav_buttons.keys():
+		_hdr_style_button(nav_buttons[k], 12 if compact else 14, 5.0 if compact else 8.0)
+	for tb in _hdr_tool_btns:
+		_hdr_style_button(tb, 11 if compact else 13, 5.0 if compact else 8.0)
+	for pl in _hdr_pills:
+		var pc: PanelContainer = pl
+		_hdr_set_sb_pad(pc.get_theme_stylebox("panel"), 5.0 if compact else 8.0)
+		for c in pc.get_children():
+			if c is Label:
+				(c as Label).add_theme_font_size_override("font_size", 10 if compact else 12)
+	if hdr_avatar_btn != null:
+		hdr_avatar_btn.custom_minimum_size = Vector2(36, 36) if compact else Vector2(42, 42)
+
+func _update_header_compact() -> void:
+	if _hdr_hb == null:
+		return
+	var vw: float = size.x
+	if vw < 2.0:
+		vw = get_viewport_rect().size.x
+	var compact: bool = vw < 1340.0
+	if _header_density_ready and compact == _header_compact:
+		return
+	_header_compact = compact
+	_apply_header_density()
+	refresh_header()
 
 func _on_nav_pressed(key: String) -> void:
 	if key == "tutorial":
@@ -728,7 +806,7 @@ func _set_active_nav(key: String) -> void:
 		var active: bool = str(k) == key
 		if b is KQInkButton:
 			(b as KQInkButton).set_kind("primary" if active else "secondary")
-			b.add_theme_font_size_override("font_size", 14)
+			_hdr_style_button(b, 12 if _header_compact else 14, 5.0 if _header_compact else 8.0)
 			continue
 		b.add_theme_stylebox_override("normal", KQUi.style_flat(Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.26) if active else Color(0, 0, 0, 0), 6, 13.0, 7.0, KQUiV4.C_OCHRE_LIGHT if active else Color(0, 0, 0, 0), 1 if active else 0))
 		b.add_theme_stylebox_override("hover", KQUi.style_flat(Color(KQUiV4.C_OCHRE.r, KQUiV4.C_OCHRE.g, KQUiV4.C_OCHRE.b, 0.22), 6, 13.0, 7.0, Color(KQUiV4.C_OCHRE_LIGHT.r, KQUiV4.C_OCHRE_LIGHT.g, KQUiV4.C_OCHRE_LIGHT.b, 0.65), 1))
@@ -1376,7 +1454,7 @@ func _v4_style_button(b: Button, on_paper: bool) -> void:
 	var fc0: Color = b.get_theme_color("font_color")
 	var bg_lum: float = 0.2126 * bg_orig.r + 0.7152 * bg_orig.g + 0.0722 * bg_orig.b
 	var is_danger_txt: bool = fc0.r > 0.68 and fc0.g < 0.62 and fc0.b < 0.62 and (fc0.r - fc0.g) > 0.18
-	var is_danger_txt2: bool = ("重置" in b.text) or ("删除" in b.text)
+	var is_danger_txt2: bool = ("Reset" in b.text) or ("Delete" in b.text)
 	var is_primary: bool = (bg_orig.a > 0.5 and bg_lum > 0.44 and _v4_is_accent(bg_orig)) or (bg_orig.a > 0.5 and bg_lum > 0.40 and fc0.r < 0.35 and fc0.g < 0.35 and fc0.b < 0.35)
 	if is_danger_txt2:
 		_v4_apply_ink_skin(b, "danger", pl, pr, pt, pb)
@@ -1673,8 +1751,8 @@ func _build_launch() -> void:
 	mc.add_child(left)
 
 	var kick_row := KQUi.hbox(8)
-	kick_row.add_child(KQUiV4.pill("REDDIT 社区写作 CRPG · GODOT 4 高清 3D 版", KQUiV4.C_OCHRE_LIGHT, Color(0.07, 0.10, 0.09, 0.90), 11))
-	kick_row.add_child(KQUiV4.pill("v4.0 · 油画五门镇", KQUiV4.C_PAPER_LIGHT, Color(0.13, 0.19, 0.17, 0.90), 11))
+	kick_row.add_child(KQUiV4.pill("REDDIT WRITING CRPG · GODOT 4 HD 3D", KQUiV4.C_OCHRE_LIGHT, Color(0.07, 0.10, 0.09, 0.90), 11))
+	kick_row.add_child(KQUiV4.pill("v4.0 · The Painted Five Gates", KQUiV4.C_PAPER_LIGHT, Color(0.13, 0.19, 0.17, 0.90), 11))
 	left.add_child(kick_row)
 
 	var title := RichTextLabel.new()
@@ -1702,30 +1780,30 @@ func _build_launch() -> void:
 	title_rule.add_child(KQUi.spacer(true))
 	left.add_child(title_rule)
 
-	var sub := KQUi.label("在五门镇的石板路上散步、找学者猫接委托，写下值得被点赞的回答。", 25, KQUiV4.C_PAPER_LIGHT, true, true, true)
+	var sub := KQUi.label("Stroll the flagstones of the Five Gates, take commissions from scholar cats, and write answers worth upvoting.", 25, KQUiV4.C_PAPER_LIGHT, true, true, true)
 	left.add_child(sub)
 
-	var desc := KQUi.label("扮演一只刚入坑的橘猫写手：左键点地移动，和五位学者猫守望者对话接委托，进入 Writing Studio 写英文回帖，拿 0–100 分、Karma、墨币、词汇卡与徽章。广场上还散落着会发光的遗失书页，走过去就能拾取奖励——离线也能玩。", 15, Color("#c9c1ac"), true)
+	var desc := KQUi.label("Play a ginger-cat writer new to Reddit: left-click to walk, talk to the five scholar-cat wardens for commissions, write English replies in the Writing Studio for a 0–100 score, Karma, coins, word cards and badges. Glowing loose pages lie scattered round the plaza — walk over to collect rewards. Works offline too.", 15, Color("#c9c1ac"), true)
 	desc.custom_minimum_size.y = 52
 	left.add_child(desc)
 
 	var pills := KQUi.hflow(8, 8)
-	for t in ["CRPG 点击移动 · 对话接委托", "5 大社区 · 20 道写作题", "本地离线评分", "20,274 条 MADOC 真实原帖"]:
+	for t in ["CRPG click-to-move · dialogue commissions", "5 communities · 20 writing prompts", "Local offline grading", "20,274 real MADOC posts"]:
 		pills.add_child(KQUiV4.pill(t, KQUiV4.C_PAPER_LIGHT, Color(0.12, 0.17, 0.15, 0.86), 11))
 	left.add_child(pills)
 
 	left.add_child(KQUi.vsep(4))
 	var cta := KQUi.hbox(10)
-	var start_btn: KQInkButton = KQUiV4.ink_button("进入五门广场 →", "primary")
+	var start_btn: KQInkButton = KQUiV4.ink_button("Enter the Five Gates Plaza →", "primary")
 	start_btn.custom_minimum_size = Vector2(200, 52)
 	start_btn.add_theme_font_size_override("font_size", 16)
 	start_btn.pressed.connect(_on_launch_start)
 	cta.add_child(start_btn)
-	var tut_btn: KQInkButton = KQUiV4.ink_button("冒险指南", "secondary")
+	var tut_btn: KQInkButton = KQUiV4.ink_button("Field Guide", "secondary")
 	tut_btn.custom_minimum_size = Vector2(112, 52)
 	tut_btn.pressed.connect(show_tutorial)
 	cta.add_child(tut_btn)
-	var real_btn: KQInkButton = KQUiV4.ink_button("先逛逛真实原帖", "secondary")
+	var real_btn: KQInkButton = KQUiV4.ink_button("Browse Real Threads first", "secondary")
 	real_btn.custom_minimum_size = Vector2(150, 52)
 	real_btn.pressed.connect(func(): show_screen("real"))
 	cta.add_child(real_btn)
@@ -1733,9 +1811,9 @@ func _build_launch() -> void:
 
 	left.add_child(KQUi.vsep(8))
 	var stats := KQUi.hbox(0)
-	stats.add_child(_launch_stat("5", "位学者猫守望者 · 20 道委托题", 190))
-	stats.add_child(_launch_stat("20,274", "条 MADOC 真实原帖", 190))
-	stats.add_child(_launch_stat("100+", "词最稳的回帖目标", 170))
+	stats.add_child(_launch_stat("5", "scholar-cat wardens · 20 commissions", 190))
+	stats.add_child(_launch_stat("20,274", "real MADOC posts", 190))
+	stats.add_child(_launch_stat("100+", "words — the sweet spot for a reply", 170))
 	left.add_child(stats)
 
 	# right bottom floating mentor card — old paper sheet on the oil-painted desk
@@ -1746,8 +1824,8 @@ func _build_launch() -> void:
 	card.anchor_bottom = 1.0
 	card.offset_left = -372.0
 	card.offset_right = -28.0
-	card.offset_top = -204.0
-	card.offset_bottom = -24.0
+	card.offset_top = -266.0
+	card.offset_bottom = -22.0
 	root.add_child(card)
 	var cv := KQUi.vbox(6)
 	card.add_child(cv)
@@ -1759,16 +1837,16 @@ func _build_launch() -> void:
 	mentor_ring.add_child(_avatar_tex("npc_historian", 42))
 	ch.add_child(mentor_ring)
 	var cv2 := KQUi.vbox(1)
-	cv2.add_child(KQUi.label("学者猫教授 · 写作导师", 14, KQUiV4.C_INK, false, true))
-	cv2.add_child(KQUi.label("别怕写不好，先写下第一句。", 12, KQUiV4.C_INK_SOFT, true))
+	cv2.add_child(KQUi.label("Prof. Scholar Cat · Writing Mentor", 14, KQUiV4.C_INK, false, true))
+	cv2.add_child(KQUi.label("Don't fear a bad draft — just write the first sentence.", 12, KQUiV4.C_INK_SOFT, true))
 	ch.add_child(cv2)
 	cv.add_child(ch)
 	cv.add_child(KQUiV4.divider(true, 8.0))
-	var tip := KQUi.label("左键点地面移动 → 点学者猫交谈 → 接委托写 100+ 词英文 → 回五门镇找导师领赏。第一次来先看冒险指南。", 12, KQUiV4.C_INK_SOFT, true)
+	var tip := KQUi.label("Left-click to walk → click a scholar cat to talk → take a commission and write 100+ words in English → return to the Five Gates to claim your reward. New here? Read the Field Guide first.", 12, KQUiV4.C_INK_SOFT, true)
 	tip.custom_minimum_size.y = 30
 	cv.add_child(tip)
 	var link_row := KQUi.hbox(8)
-	var tut_link: KQInkButton = KQUiV4.ink_button("打开冒险指南 →", "ghost", true)
+	var tut_link: KQInkButton = KQUiV4.ink_button("Open the Field Guide →", "ghost", true)
 	tut_link.pressed.connect(show_tutorial)
 	link_row.add_child(tut_link)
 	cv.add_child(link_row)
@@ -1847,13 +1925,13 @@ func _build_home() -> void:
 	gbar.custom_minimum_size = Vector2(4, 28)
 	gbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	greet.add_child(gbar)
-	greet.add_child(KQUi.label("启动台", 30, KQUi.C_TEXT, false, true, true))
-	greet.add_child(KQUi.label("·  %s，欢迎回来" % str(save.user), 14, KQUi.C_MUTED, false))
+	greet.add_child(KQUi.label("Home", 30, KQUi.C_TEXT, false, true, true))
+	greet.add_child(KQUi.label("·  Welcome back, %s" % str(save.user), 14, KQUi.C_MUTED, false))
 	greet.add_child(KQUi.spacer(true))
-	var char_btn := KQUi.button("角色面板", false, true, true)
+	var char_btn := KQUi.button("Character Sheet", false, true, true)
 	char_btn.pressed.connect(show_character_panel)
 	greet.add_child(char_btn)
-	var persona_btn := KQUi.button("人设与存档", false, true, true)
+	var persona_btn := KQUi.button("Persona & save", false, true, true)
 	persona_btn.pressed.connect(show_persona_modal)
 	greet.add_child(persona_btn)
 	v.add_child(greet)
@@ -1879,30 +1957,33 @@ func _build_home() -> void:
 	bh.add_child(bv)
 	var qp := KQUi.hbox(6)
 	qp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	qp.add_child(KQUiV4.pill("快速开始 · 五门广场", KQUiV4.C_OCHRE_LIGHT, KQUiV4.C_NIGHT, 11))
+	qp.add_child(KQUiV4.pill("Quick start · Five Gates Plaza", KQUiV4.C_OCHRE_LIGHT, KQUiV4.C_NIGHT, 11))
 	bv.add_child(qp)
 	var next_idx: int = _next_stage_to_play()
-	var next_txt: String = "第一份委托在 r/AskHistorians 历史门等你。"
+	var next_txt: String = "Your first commission waits at the History Gate, r/AskHistorians."
 	if next_idx >= 0:
 		var st: Dictionary = DataStore.campaign()[next_idx]
-		next_txt = "下一份委托：%s · 写 100 词，拿 85+ 分回广场领赏。"
+		next_txt = "Next commission: %s · write 100 words, score 85+ and return to the plaza for your reward."
 		next_txt = next_txt % [str(st.name)]
 	elif _mastered_count() >= 5:
-		next_txt = "五扇门全部通过！可以继续刷高分，或去档案室复习。"
+		next_txt = "All five gates cleared! Chase higher scores, or review in the Archive."
 	else:
-		next_txt = "继续攒 Karma 解锁下一扇传送门。"
+		next_txt = "Keep earning Karma to unlock the next gate."
 	var any_claim: int = _crpg_any_unclaimed_stage()
-	var bhead := KQUi.label(("回广场找导师领赏：" if any_claim >= 0 else "去五门广场接委托：") + next_txt, 20, KQUiV4.C_INK, true, true, true)
+	var bhead_txt: String = next_txt
+	if any_claim >= 0:
+		bhead_txt = "A gate reward is waiting — return to the Five Gates Plaza to claim it. " + next_txt
+	var bhead := KQUi.label(bhead_txt, 20, KQUiV4.C_INK, true, true, true)
 	bv.add_child(bhead)
-	var bdesc := KQUi.label("左键点地移动 → 点学者猫交谈 → 接委托进写作台 → 回广场领赏；广场上发光的遗失书页顺路捡，还有墨币和 Karma。", 13, KQUiV4.C_INK_SOFT, true)
+	var bdesc := KQUi.label("Left-click to walk → click a cat to talk → take a commission into the Writing Studio → return to the plaza to claim. Pick up glowing loose pages on the way for coins and Karma.", 13, KQUiV4.C_INK_SOFT, true)
 	bv.add_child(bdesc)
 	var brow := KQUi.hbox(8)
 	brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var go_btn: KQInkButton = KQUiV4.ink_button("回广场领赏 →" if any_claim >= 0 else "进入五门广场 →", "primary")
+	var go_btn: KQInkButton = KQUiV4.ink_button("Claim reward in plaza →" if any_claim >= 0 else "Enter the Five Gates Plaza →", "primary")
 	go_btn.add_theme_font_size_override("font_size", 14)
 	go_btn.pressed.connect(_go_adventure_smart)
 	brow.add_child(go_btn)
-	var bh_tut: KQInkButton = KQUiV4.ink_button("看冒险指南", "ghost")
+	var bh_tut: KQInkButton = KQUiV4.ink_button("Read the Field Guide", "ghost")
 	bh_tut.add_theme_font_size_override("font_size", 14)
 	bh_tut.pressed.connect(show_tutorial)
 	brow.add_child(bh_tut)
@@ -1922,23 +2003,23 @@ func _build_home() -> void:
 	var stats := KQUi.hbox(10)
 	v.add_child(stats)
 	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
-	stats.add_child(_stat_card("KARMA", str(int(save.get("karma", 0))), "距离下一级 " + (("%d" % (int(lv.next) - int(save.karma))) if int(lv.next) >= 0 else "已满级"), KQUi.C_ORANGE_LIGHT, _level_frac()))
-	stats.add_child(_stat_card("等级", "Lv.%d" % int(lv.idx), str(lv.title), KQUi.C_GOLD, 0.0))
-	stats.add_child(_stat_card("已掌握关卡", "%d / 5" % _mastered_count(), "平均最佳分 %s" % (str(_avg_best()) if _avg_best() > 0 else "—"), KQUi.C_GREEN, float(_mastered_count()) / 5.0))
-	stats.add_child(_stat_card("连续写作", "%d 天" % int(save.get("streak", 0)), "单词卡片 %d 张" % save.get("word_cards", {}).size(), KQUi.C_BLUE, clampf(float(save.word_cards.size()) / 15.0, 0.0, 1.0)))
+	stats.add_child(_stat_card("KARMA", str(int(save.get("karma", 0))), "to next level " + (("%d" % (int(lv.next) - int(save.karma))) if int(lv.next) >= 0 else "Max level"), KQUi.C_ORANGE_LIGHT, _level_frac()))
+	stats.add_child(_stat_card("LEVEL", "Lv.%d" % int(lv.idx), str(lv.title), KQUi.C_GOLD, 0.0))
+	stats.add_child(_stat_card("GATES MASTERED", "%d / 5" % _mastered_count(), "avg best %s" % (str(_avg_best()) if _avg_best() > 0 else "—"), KQUi.C_GREEN, float(_mastered_count()) / 5.0))
+	stats.add_child(_stat_card("STREAK", "%d days" % int(save.get("streak", 0)), "%d word cards" % save.get("word_cards", {}).size(), KQUi.C_BLUE, clampf(float(save.word_cards.size()) / 15.0, 0.0, 1.0)))
 
 	# feature cards (4 across; every whole card is clickable)
 	var feat := KQUi.hbox(10)
 	v.add_child(feat)
-	feat.add_child(_feature_card("01", "冒险 · 油画五门镇", "CRPG 点击移动：逛五门地标找 5 位学者猫接委托、对话领奖励、拾取遗失书页，再进写作台拿高分。", "进入五门广场 →", KQUi.C_ORANGE, _go_adventure_smart))
-	feat.add_child(_feature_card("02", "闯关 Campaign", "五门地标、20 道深度回帖题、本地 0–100 评分与 12 枚徽章。", "打开闯关页 →", KQUi.C_GOLD, func(): show_screen("campaign")))
-	feat.add_child(_feature_card("03", "档案室 Archive", "20 道游戏原帖、你的笔记本、单词卡片和徽章墙，另有 3D 潮汐档案馆。", "打开档案室 →", Color("#b07cff"), func(): show_screen("archive")))
-	feat.add_child(_feature_card("04", "真实原帖库", "20,274 条 MADOC 真实原帖（174 条 Reddit + 20,100 条 Bluesky），纯阅读不计分。", "去逛原帖 →", KQUi.C_BLUE, func(): show_screen("real")))
+	feat.add_child(_feature_card("01", "Adventure · The Painted Five Gates", "CRPG click-to-move: tour the five gate landmarks, take commissions from the 5 scholar cats, talk for rewards, pick up loose pages, then score high in the Writing Studio.", "Enter the Five Gates Plaza →", KQUi.C_ORANGE, _go_adventure_smart))
+	feat.add_child(_feature_card("02", "Campaign", "Five gate landmarks, 20 in-depth writing prompts, local 0–100 grading and 12 badges.", "Open Campaign →", KQUi.C_GOLD, func(): show_screen("campaign")))
+	feat.add_child(_feature_card("03", "Archive", "20 curated game threads, your notebook, word cards and the badge wall — plus the 3D Tidal Archive Hall.", "Open Archive →", Color("#b07cff"), func(): show_screen("archive")))
+	feat.add_child(_feature_card("04", "Real Threads", "20,274 real MADOC posts (174 Reddit + 20,100 Bluesky) — reading only, never scored.", "Browse posts →", KQUi.C_BLUE, func(): show_screen("real")))
 
 	# recent notebook strip
 	var recent_head := KQUi.hbox(8)
 	recent_head.add_child(KQUi.label("◆", 9, KQUi.C_GOLD, false))
-	recent_head.add_child(KQUi.label("最近写作", 16, KQUi.C_TEXT, false, true, true))
+	recent_head.add_child(KQUi.label("Recent writing", 16, KQUi.C_TEXT, false, true, true))
 	recent_head.add_child(KQUi.ornament_rule(true, 1.5))
 	v.add_child(recent_head)
 	var recent := KQUi.panel(Color(0.045, 0.062, 0.10, 0.78), 14, 16.0, 12.0, KQUi.C_BORDER, 1)
@@ -1952,16 +2033,16 @@ func _build_home() -> void:
 			any_recent = true
 			var st: Dictionary = DataStore.campaign()[i]
 			var rh := KQUi.hbox(10)
-			rh.add_child(KQUi.pill("第 %d 关" % (i + 1), _sub_color(str(st.id)), Color(1, 1, 1, 0.06), 11))
+			rh.add_child(KQUi.pill("Stage %d" % (i + 1), _sub_color(str(st.id)), Color(1, 1, 1, 0.06), 11))
 			rh.add_child(KQUi.label(str(st.name), 14, KQUi.C_TEXT, false, true))
-			rh.add_child(KQUi.label("最佳 %d 分 · 提交 %d 次" % [int(rec.get("best", 0)), int(rec.get("attempts", 0))], 12, KQUi.C_MUTED, false))
+			rh.add_child(KQUi.label("Best %d · %d submissions" % [int(rec.get("best", 0)), int(rec.get("attempts", 0))], 12, KQUi.C_MUTED, false))
 			rh.add_child(KQUi.spacer(true))
-			var rb := KQUi.button("继续写", false, true, true)
+			var rb := KQUi.button("Keep writing", false, true, true)
 			rb.pressed.connect(_open_stage_from_home.bind(i))
 			rh.add_child(rb)
 			rv.add_child(rh)
 	if not any_recent:
-		rv.add_child(KQUi.label("还没有提交记录。完成第一次 Submit 后，这里会显示每关的最佳分和最近提交。", 13, KQUi.C_MUTED, true))
+		rv.add_child(KQUi.label("No submissions yet. After your first Submit, each stage's best score and latest attempt show up here.", 13, KQUi.C_MUTED, true))
 
 	# right side 3D caption
 	var cap := KQUi.panel(Color(0.035, 0.05, 0.085, 0.78), 16, 16.0, 13.0, Color(1, 0.82, 0.52, 0.22), 1)
@@ -1979,15 +2060,15 @@ func _build_home() -> void:
 	var ch := KQUi.hbox(9)
 	ch.add_child(_avatar_tex("npc_historian", 38))
 	var cn := KQUi.vbox(0)
-	cn.add_child(KQUi.label("书桌岛 · 学者猫", 14, Color("#ffe1c2"), false, true))
-	cn.add_child(KQUi.label("Godot 4 Forward+ · 2K PBR · Blender 高模", 11, KQUi.C_DIM, false))
+	cn.add_child(KQUi.label("Desk Island · Scholar Cats", 14, Color("#ffe1c2"), false, true))
+	cn.add_child(KQUi.label("Godot 4 Forward+ · 2K PBR · Blender HD models", 11, KQUi.C_DIM, false))
 	ch.add_child(cn)
 	cv.add_child(ch)
-	cv.add_child(KQUi.label("羽毛笔、台灯、书架和马克杯都在书桌上。移动鼠标，学者猫会转头看你。", 12, KQUi.C_MUTED, true))
+	cv.add_child(KQUi.label("Quill, lamp, bookshelf and mug all sit on the desk. Move the mouse and the scholar cat turns to look at you.", 12, KQUi.C_MUTED, true))
 
 func _open_stage_from_home(idx: int) -> void:
 	if not _stage_unlocked(DataStore.campaign()[idx]):
-		show_toast("这一关还未解锁：需要 %d Karma。" % int(DataStore.campaign()[idx].get("unlockAt", 0)))
+		show_toast("This stage is still locked: %d Karma needed." % int(DataStore.campaign()[idx].get("unlockAt", 0)))
 		return
 	_enter_stage(idx, -1, false)
 
@@ -2122,7 +2203,7 @@ func _modal_begin(title_text: String, width: float = 820.0, height: float = 620.
 		kp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		head_h.add_child(kp)
 	head_h.add_child(KQUi.spacer(true))
-	var close_btn := KQUi.button("关闭 ×", false, true, true)
+	var close_btn := KQUi.button("Close ×", false, true, true)
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(_modal_close)
 	head_h.add_child(close_btn)
@@ -2157,7 +2238,7 @@ func show_tutorial(from_launch: bool = false) -> void:
 	var tut: Dictionary = DataStore.crpg_tutorial()
 	if tut.is_empty():
 		tut = DataStore.tutorial()
-	var m: Dictionary = _modal_begin(str(tut.get("title", "第一次玩，照着 4 步走")), 860.0, 680.0, str(tut.get("kicker", "HOW TO PLAY · CRPG 冒险指南")))
+	var m: Dictionary = _modal_begin(str(tut.get("title", "First time here? Follow 4 steps")), 860.0, 680.0, str(tut.get("kicker", "HOW TO PLAY · CRPG FIELD GUIDE")))
 	var body: VBoxContainer = m.body
 	var lead: String = str(tut.get("lead", ""))
 	if lead != "":
@@ -2193,7 +2274,7 @@ func show_tutorial(from_launch: bool = false) -> void:
 	if foot_text != "":
 		body.add_child(KQUi.label(foot_text, 12, KQUi.C_DIM, true))
 	var footer: HBoxContainer = m.footer
-	var cta := KQUi.button(str(tut.get("cta_primary", "进入五门广场 →")), true)
+	var cta := KQUi.button(str(tut.get("cta_primary", "Enter the Five Gates Plaza →")), true)
 	cta.custom_minimum_size = Vector2(190, 44)
 	cta.pressed.connect(func():
 		save["tutorial_seen"] = true
@@ -2205,7 +2286,7 @@ func show_tutorial(from_launch: bool = false) -> void:
 			_crpg_refresh_all()
 	)
 	footer.add_child(cta)
-	var cta_real := KQUi.button(str(tut.get("cta_real", "先逛 Real threads")), false)
+	var cta_real := KQUi.button(str(tut.get("cta_real", "Browse Real Threads first")), false)
 	cta_real.pressed.connect(func():
 		save["tutorial_seen"] = true
 		write_save()
@@ -2214,7 +2295,7 @@ func show_tutorial(from_launch: bool = false) -> void:
 	)
 	footer.add_child(cta_real)
 	footer.add_child(KQUi.spacer(true))
-	var close_b := KQUi.link_button(str(tut.get("cta_close", "知道了，我自己来")), 13, KQUi.C_MUTED)
+	var close_b := KQUi.link_button(str(tut.get("cta_close", "Got it, I'll explore")), 13, KQUi.C_MUTED)
 	close_b.pressed.connect(func():
 		save["tutorial_seen"] = true
 		write_save()
@@ -2228,7 +2309,7 @@ func show_tutorial(from_launch: bool = false) -> void:
 
 # ============================================================ persona modal
 func show_persona_modal() -> void:
-	var m: Dictionary = _modal_begin("虚拟学者人设", 760.0, 600.0, "PERSONA")
+	var m: Dictionary = _modal_begin("Virtual persona", 760.0, 600.0, "PERSONA")
 	var body: VBoxContainer = m.body
 	var lv: Dictionary = _level_for_karma(int(save.get("karma", 0)))
 	var top := KQUi.hbox(14)
@@ -2237,11 +2318,11 @@ func show_persona_modal() -> void:
 	var tv := KQUi.vbox(4)
 	top.add_child(tv)
 	tv.add_child(KQUi.label(str(save.user), 22, KQUi.C_TEXT, false, true))
-	tv.add_child(KQUi.label("Lv.%d · %s   |   Karma %d   |   连续 %d 天" % [int(lv.idx), str(lv.title), int(save.karma), int(save.streak)], 13, KQUi.C_MUTED, false))
-	tv.add_child(KQUi.label("已掌握 %d/5 关 · 单词卡片 %d 张 · 徽章 %d/12" % [_mastered_count(), save.word_cards.size(), save.get("badges", []).size()], 13, KQUi.C_MUTED, false))
+	tv.add_child(KQUi.label("Lv.%d · %s   |   Karma %d   |   %d-day streak" % [int(lv.idx), str(lv.title), int(save.karma), int(save.streak)], 13, KQUi.C_MUTED, false))
+	tv.add_child(KQUi.label("Mastered %d/5 stages · %d word cards · %d/12 badges" % [_mastered_count(), save.word_cards.size(), save.get("badges", []).size()], 13, KQUi.C_MUTED, false))
 	tv.add_child(KQUi.progress(_level_frac() * 100.0, 100.0, KQUi.C_ORANGE, 6.0))
 
-	body.add_child(KQUi.label("选择你的卡通头像（全部为猫学者头像）", 14, KQUi.C_TEXT, false, true))
+	body.add_child(KQUi.label("Pick your cartoon avatar (all cat-scholar portraits)", 14, KQUi.C_TEXT, false, true))
 	var avatar_keys: Array = []
 	var avatars: Dictionary = DataStore.game.get("assets", {}).get("avatars", {})
 	for k in avatars.keys():
@@ -2278,32 +2359,32 @@ func show_persona_modal() -> void:
 		grid.add_child(ab)
 		av_buttons.append(ab)
 
-	body.add_child(KQUi.label("用户名", 14, KQUi.C_TEXT, false, true))
+	body.add_child(KQUi.label("Username", 14, KQUi.C_TEXT, false, true))
 	var name_row := KQUi.hbox(9)
 	body.add_child(name_row)
-	var le := KQUi.line_edit("输入你的 Reddit 用户名，例如 u/quill_novice", 320.0)
+	var le := KQUi.line_edit("Enter your Reddit username, e.g. u/quill_novice", 320.0)
 	le.text = str(save.get("user", "u/quill_novice"))
 	le.max_length = 28
 	name_row.add_child(le)
-	var save_name := KQUi.button("保存名字", false, true)
+	var save_name := KQUi.button("Save name", false, true)
 	save_name.pressed.connect(func():
 		var v: String = le.text.strip_edges()
 		if v.length() < 2:
-			show_toast("用户名至少 2 个字符。")
+			show_toast("A username needs at least 2 characters.")
 			return
 		if not v.begins_with("u/"):
 			v = "u/" + v
 		save["user"] = v
 		write_save()
 		refresh_header()
-		show_toast("用户名已保存：" + v)
+		show_toast("Username saved: " + v)
 	)
 	name_row.add_child(save_name)
 	body.add_child(KQUi.line_sep())
-	body.add_child(KQUi.label("存档位置（便携模式，放在 exe 同目录 / 工程 .cache）：\n%s" % save_path, 12, KQUi.C_DIM, true))
+	body.add_child(KQUi.label("Save location (portable mode: next to the exe / project .cache):\n%s" % save_path, 12, KQUi.C_DIM, true))
 
 	var footer: HBoxContainer = m.footer
-	var done := KQUi.button("完成", true)
+	var done := KQUi.button("Done", true)
 	done.pressed.connect(func():
 		_modal_close()
 		if current_screen != "launch":
@@ -2311,28 +2392,28 @@ func show_persona_modal() -> void:
 	)
 	footer.add_child(done)
 	footer.add_child(KQUi.spacer(true))
-	var reset_b := KQUi.button("重置存档…", false, true, true)
+	var reset_b := KQUi.button("Reset save…", false, true, true)
 	reset_b.add_theme_color_override("font_color", Color("#ff9a9a"))
 	reset_b.pressed.connect(_confirm_reset_modal)
 	footer.add_child(reset_b)
 
 func _confirm_reset_modal() -> void:
-	var m: Dictionary = _modal_begin("重置存档？", 520.0, 300.0, "RESET")
+	var m: Dictionary = _modal_begin("Reset save?", 520.0, 300.0, "RESET")
 	var body: VBoxContainer = m.body
-	body.add_child(KQUi.label("这会清空 Karma、关卡成绩、单词卡片、徽章和草稿，且无法恢复。", 14, KQUi.C_TEXT, true))
-	body.add_child(KQUi.label("如果你的存档在 D 盘工程/ exe 同目录，重置后也会覆盖原存档文件。", 12, KQUi.C_MUTED, true))
+	body.add_child(KQUi.label("This clears Karma, stage scores, word cards, badges and drafts. It cannot be undone.", 14, KQUi.C_TEXT, true))
+	body.add_child(KQUi.label("If your save lives next to the exe / in the project folder, the original save file is overwritten too.", 12, KQUi.C_MUTED, true))
 	var footer: HBoxContainer = m.footer
-	var yes := KQUi.button("确认重置", true)
+	var yes := KQUi.button("Confirm reset", true)
 	yes.pressed.connect(func():
 		save = _default_save()
 		write_save()
 		refresh_header()
 		_modal_close()
 		show_screen("home")
-		show_toast("存档已重置。")
+		show_toast("Save reset.")
 	)
 	footer.add_child(yes)
-	var no := KQUi.button("取消", false)
+	var no := KQUi.button("Cancel", false)
 	no.pressed.connect(_modal_close)
 	footer.add_child(no)
 
@@ -2445,7 +2526,7 @@ func _demo_fill_text() -> void:
 				editor_ref.text = demo
 				_on_editor_changed()
 
-# ============================================================ CRPG adventure (五门广场)
+# ============================================================ CRPG adventure (Five Gates Plaza)
 func _connect_crpg_world() -> void:
 	if crpg_world == null:
 		return
@@ -2593,19 +2674,19 @@ func _build_adventure() -> void:
 	pv.add_child(ptop)
 	var pstats := KQUi.hbox(8)
 	crpg_plate_karma = KQUi.label("Karma 0", 12, Color("#ffcf87"), false, true)
-	crpg_plate_coins = KQUi.label("墨币 0", 12, Color("#ffe08a"), false, true)
-	crpg_plate_xp = KQUi.label("灵感 0", 12, Color("#8ec8ff"), false, true)
+	crpg_plate_coins = KQUi.label("Coins 0", 12, Color("#ffe08a"), false, true)
+	crpg_plate_xp = KQUi.label("Inspiration 0", 12, Color("#8ec8ff"), false, true)
 	pstats.add_child(crpg_plate_karma)
 	pstats.add_child(crpg_plate_coins)
 	pstats.add_child(crpg_plate_xp)
 	pstats.add_child(KQUi.spacer(true))
-	var plate_hint := KQUi.label("角色 ▸", 10.5, Color("#ffc57d"), false, true)
+	var plate_hint := KQUi.label("Character ▸", 10.5, Color("#ffc57d"), false, true)
 	plate_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pstats.add_child(plate_hint)
 	pv.add_child(pstats)
 	crpg_plate_bar = KQUi.progress(0.0, 100.0, Color("#ffb25c"), 5.0)
 	pv.add_child(crpg_plate_bar)
-	plate.tooltip_text = "点击打开角色面板：属性 / 技能 / 经验 / 声望"
+	plate.tooltip_text = "Click to open the Character Sheet: attributes / skills / XP / reputation"
 	_mouse_ignore_descendants(plate)
 	_panel_click(plate, show_character_panel)
 
@@ -2614,7 +2695,7 @@ func _build_adventure() -> void:
 	tr.accent = Color("#f0c27a")
 	tr.anchor_left = 1.0
 	tr.anchor_right = 1.0
-	tr.offset_left = -352.0
+	tr.offset_left = -384.0
 	tr.offset_right = -20.0
 	tr.offset_top = 76.0
 	tr.offset_bottom = 388.0
@@ -2626,14 +2707,14 @@ func _build_adventure() -> void:
 	tr.add_child(tv)
 	var th := KQUi.hbox(6)
 	th.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
-	th.add_child(KQUi.label("案件簿", 16.5, Color("#ffe2c2"), false, true, true))
+	th.add_child(KQUi.label("Casebook", 16.5, Color("#ffe2c2"), false, true, true))
 	th.add_child(KQUi.spacer(true))
-	crpg_pages_lbl = KQUi.label("线索 0/15 · 书页 0/5", 10.5, Color("#ffd98f"), false, true)
+	crpg_pages_lbl = KQUi.label("Clues 0/15 · Pages 0/5", 10.5, Color("#ffd98f"), false, true)
 	crpg_pages_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(crpg_pages_lbl)
 	var cb_open: Button = Button.new()
 	cb_open.name = "CasebookOpenBtn"
-	cb_open.text = "展开 ▸"
+	cb_open.text = "Expand ▸"
 	cb_open.focus_mode = Control.FOCUS_NONE
 	cb_open.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	cb_open.custom_minimum_size = Vector2(60, 24)
@@ -2643,12 +2724,14 @@ func _build_adventure() -> void:
 	cb_open.add_theme_stylebox_override("normal", KQUi.style_flat(Color(0.32, 0.21, 0.08, 0.62), 6, 7.0, 2.0, Color(1, 0.82, 0.52, 0.38), 1))
 	cb_open.add_theme_stylebox_override("hover", KQUi.style_flat(Color(0.42, 0.28, 0.10, 0.80), 6, 7.0, 2.0, Color(1, 0.86, 0.58, 0.72), 1))
 	cb_open.add_theme_stylebox_override("pressed", KQUi.style_flat(Color(0.24, 0.16, 0.06, 0.85), 6, 7.0, 2.0, Color(1, 0.82, 0.52, 0.60), 1))
-	cb_open.tooltip_text = "打开案件簿：5 门 × 4 题（已读 / 线索 / 最佳分 / 状态）、五门声望与等级奖励"
+	cb_open.tooltip_text = "Open the Casebook: 5 gates × 4 questions (read / clues / best / status), gate reputations and level rewards"
 	cb_open.pressed.connect(show_casebook_panel)
 	th.add_child(cb_open)
 	crpg_casebook_open_btn = cb_open
 	tv.add_child(th)
-	var tsub := KQUi.label("点击条目找守望者 · 展开看 20 题进度与声望", 10.2, KQUi.C_MUTED, false, true)
+	var tsub := KQUi.label("Click an entry to find the warden · expand for the 20-question progress and reputation", 10.2, KQUi.C_MUTED, false, true)
+	tsub.clip_text = true
+	tsub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tv.add_child(tsub)
 	crpg_tracker_box = KQUi.vbox(5)
 	tv.add_child(crpg_tracker_box)
@@ -2666,7 +2749,7 @@ func _build_adventure() -> void:
 		crpg_minimap.walk_radius = maxf(crpg_world.walk_radius, 1.0)
 	crpg_minimap.map_clicked.connect(_on_crpg_minimap_click)
 	crpg_minimap.npc_clicked.connect(_on_crpg_minimap_npc)
-	var mm_cap := _crpg_shadow(KQUi.label("左键小地图：点地移动 · 点菱形找守望者", 10.5, Color(0.88, 0.82, 0.70, 0.86), false))
+	var mm_cap := _crpg_shadow(KQUi.label("Left-click the minimap: ground to walk · diamond to find a warden", 10.5, Color(0.88, 0.82, 0.70, 0.86), false))
 	mm_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	mm_cap.anchor_left = 1.0
 	mm_cap.anchor_right = 1.0
@@ -2686,14 +2769,14 @@ func _build_adventure() -> void:
 	ah.offset_bottom = 124.0
 	ah.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(ah)
-	var area_t := _crpg_shadow(KQUi.label(str(DataStore.crpg_hud().get("area", "五门广场 · CROSSROADS OF FIVE GATES")), 12.5, Color("#ffe0b6"), false, true, true), 0.95)
+	var area_t := _crpg_shadow(KQUi.label(str(DataStore.crpg_hud().get("area", "FIVE GATES PLAZA · CROSSROADS OF FIVE GATES")), 12.5, Color("#ffe0b6"), false, true, true), 0.95)
 	area_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ah.add_child(area_t)
 	var rule2 := KQUi.ornament_rule(true, 1.5)
 	rule2.custom_minimum_size.x = 210.0
 	rule2.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ah.add_child(rule2)
-	var hint_l := _crpg_shadow(KQUi.label(str(DataStore.crpg_hud().get("hint", "左键点地面移动 · 左键点学者猫交谈 · 点金色书页拾取")), 11, Color("#e4e9f3"), true), 0.95)
+	var hint_l := _crpg_shadow(KQUi.label(str(DataStore.crpg_hud().get("hint", "Left-click the ground to walk · left-click a scholar cat to talk · click a glowing page to pick it up")), 11, Color("#e4e9f3"), true), 0.95)
 	hint_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ah.add_child(hint_l)
 
@@ -2715,19 +2798,19 @@ func _build_adventure() -> void:
 	var bh := KQUi.hbox(6)
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_child(bh)
-	crpg_btn_studio = _crpg_bar_btn("写作台", true, _crpg_enter_studio_from_hud)
-	crpg_btn_studio.tooltip_text = "打开写作台，开始当前委托"
+	crpg_btn_studio = _crpg_bar_btn("Writing Studio", true, _crpg_enter_studio_from_hud)
+	crpg_btn_studio.tooltip_text = "Open the Writing Studio and start the current commission"
 	bh.add_child(crpg_btn_studio)
-	crpg_btn_archive = _crpg_bar_btn("档案室", false, func(): show_screen("archive"))
+	crpg_btn_archive = _crpg_bar_btn("Archive", false, func(): show_screen("archive"))
 	bh.add_child(crpg_btn_archive)
-	crpg_btn_shop = _crpg_bar_btn("书报亭", false, show_stationery_shop)
-	crpg_btn_shop.tooltip_text = "五门镇书报亭：用墨币购买并装备 4 槽文具（笔 / 墨 / 纸 / 灯）"
+	crpg_btn_shop = _crpg_bar_btn("Shop", false, show_stationery_shop)
+	crpg_btn_shop.tooltip_text = "Five Gates Bookstall: buy and equip 4 stationery slots (nib / ink / paper / lamp) with coins"
 	bh.add_child(crpg_btn_shop)
-	crpg_btn_real = _crpg_bar_btn("原帖库", false, func(): show_screen("real"))
+	crpg_btn_real = _crpg_bar_btn("Real Threads", false, func(): show_screen("real"))
 	bh.add_child(crpg_btn_real)
-	bh.add_child(_crpg_bar_btn("人设", false, show_persona_modal))
-	bh.add_child(_crpg_bar_btn("指南", false, func(): show_tutorial()))
-	bh.add_child(_crpg_bar_btn("画质", false, show_settings_modal))
+	bh.add_child(_crpg_bar_btn("Persona", false, show_persona_modal))
+	bh.add_child(_crpg_bar_btn("Guide", false, func(): show_tutorial()))
+	bh.add_child(_crpg_bar_btn("Quality", false, show_settings_modal))
 
 	# ---------------- dialogue panel (hidden until a scholar cat is clicked)
 	crpg_dialog = KQFiligree.new()
@@ -2836,7 +2919,7 @@ func _crpg_sync_world_state() -> void:
 	for cl in DataStore.rpg_clues():
 		hstates[str(cl.get("id", ""))] = _crpg_hotspot_state_for(cl)
 	crpg_world.set_hotspot_states(hstates)
-	# R15 thought 「夜航灯」: hotspot hover/click radius + visible ring scale
+	# R15 thought "Night Lamp": hotspot hover/click radius + visible ring scale
 	if crpg_world.has_method("set_hotspot_radius_pct"):
 		var rpct: int = RpgSystem.hotspot_radius_pct(save, _rpg_rules_dict(), DataStore.rpg_content)
 		crpg_world.set_hotspot_radius_pct(rpct)
@@ -2858,10 +2941,10 @@ func _crpg_refresh_plate() -> void:
 	if crpg_plate_name_lbl != null:
 		crpg_plate_name_lbl.text = str(save.get("user", "u/quill_novice"))
 	if crpg_plate_lv != null:
-		crpg_plate_lv.text = "Lv.%d · %s" % [int(lv.get("idx", 0)), str(lv.get("title", "新手"))]
+		crpg_plate_lv.text = "Lv.%d · %s" % [int(lv.get("idx", 0)), str(lv.get("title", "Novice"))]
 	crpg_plate_karma.text = "Karma %d" % int(save.get("karma", 0))
-	crpg_plate_coins.text = "墨币 %d" % int(save.get("coins", 0))
-	crpg_plate_xp.text = "灵感 %d" % int(save.get("xp", 0))
+	crpg_plate_coins.text = "Coins %d" % int(save.get("coins", 0))
+	crpg_plate_xp.text = "Inspiration %d" % int(save.get("xp", 0))
 	if crpg_plate_bar != null:
 		crpg_plate_bar.value = _level_frac() * 100.0
 	if crpg_plate_avatar_tex != null:
@@ -2888,7 +2971,7 @@ func _crpg_refresh_tracker() -> void:
 		for k in pages.keys():
 			if bool(pages[k]):
 				got += 1
-		crpg_pages_lbl.text = "线索 %d/%d · 书页 %d/5" % [total_found, total_clues, got]
+		crpg_pages_lbl.text = "Clues %d/%d · Pages %d/5" % [total_found, total_clues, got]
 	var rw: Dictionary = DataStore.crpg_rewards()
 	for i in range(DataStore.campaign().size()):
 		var st: Dictionary = DataStore.campaign()[i]
@@ -2921,15 +3004,15 @@ func _crpg_refresh_tracker() -> void:
 		var sub: String = ""
 		match state:
 			"locked":
-				sub = "未解锁 · 需要 Karma %d" % int(st.get("unlockAt", 0))
+				sub = "Locked · needs %d Karma" % int(st.get("unlockAt", 0))
 			"available":
-				sub = "可接委托 · 去%s" % str(npc.get("title", "守望者"))
+				sub = "Commission open · go to %s" % str(npc.get("name", "the warden"))
 			"active":
-				sub = "进行中 · 最佳 %d 分" % int(rec.get("best", 0))
+				sub = "In progress · best %d" % int(rec.get("best", 0))
 			"ready":
-				sub = "可领奖励 · +%d Karma" % int(rw.get("quest_karma", 15))
+				sub = "Reward ready · +%d Karma" % int(rw.get("quest_karma", 15))
 			"claimed":
-				sub = "已完成 · 奖励已领取"
+				sub = "Completed · reward claimed"
 		var sl := KQUi.label(sub, 10.5, (Color("#ffd98f") if state == "ready" else KQUi.C_MUTED), false)
 		sl.clip_text = true
 		rv.add_child(sl)
@@ -2944,7 +3027,7 @@ func _crpg_refresh_tracker() -> void:
 		var ccol: Color = Color("#ffd98f") if clue_complete else (Color("#9fdcb8") if clue_found > 0 else Color("#8d897b"))
 		if state == "locked":
 			ccol = Color("#737b88")
-		var clbl := KQUi.label("线索 %d/%d" % [clue_found, clue_total], 10.0, ccol, false, true)
+		var clbl := KQUi.label("Clues %d/%d" % [clue_found, clue_total], 10.0, ccol, false, true)
 		clbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rh.add_child(clbl)
@@ -2952,7 +3035,7 @@ func _crpg_refresh_tracker() -> void:
 		var gcol: Color = accent
 		match state:
 			"locked":
-				glyph = "锁"
+				glyph = "Locked"
 				gcol = Color("#7d8798")
 			"available":
 				glyph = "!"
@@ -3062,27 +3145,27 @@ func _crpg_apply_rewards(karma: int, coins: int, xp: int, title: String, detail:
 		items.append(["+%d Karma" % karma, "#ffc57d"])
 	if coins > 0:
 		if coin_bonus > 0 and coin_note != "":
-			items.append(["+%d 墨币%s" % [coins, coin_note], "#ffe08a"])
+			items.append(["+%d coins%s" % [coins, coin_note], "#ffe08a"])
 		else:
-			items.append(["+%d 墨币" % coins, "#ffe08a"])
+			items.append(["+%d coins" % coins, "#ffe08a"])
 	if xp > 0:
-		items.append(["+%d 灵感" % xp, "#8ec8ff"])
+		items.append(["+%d inspiration" % xp, "#8ec8ff"])
 	if rep_applied > 0:
-		items.append(["+%d 声望 · %s" % [rep_applied, _r16_stage_short(rep_stage)], "#ffcf87"])
+		items.append(["+%d reputation · %s" % [rep_applied, _r16_stage_short(rep_stage)], "#ffcf87"])
 	if rpg_xp_total > 0:
-		items.append(["+%d 经验" % rpg_xp_total, "#9fe8c8"])
+		items.append(["+%d XP" % rpg_xp_total, "#9fe8c8"])
 	if bool(grant.get("ok", false)):
-		items.append(["升级 Lv.%d" % int(grant.get("new_level", 1)), "#ffd15a"])
+		items.append(["Level up: Lv.%d" % int(grant.get("new_level", 1)), "#ffd15a"])
 		if str(grant.get("summary", "")) != "":
-			items.append(["Lv.%d 奖励 · %s" % [int(grant.get("new_level", 1)), str(grant.get("summary", ""))], "#ffcf87"])
+			items.append(["Lv.%d reward · %s" % [int(grant.get("new_level", 1)), str(grant.get("summary", ""))], "#ffcf87"])
 	var rule_bxp: int = RpgSystem.badge_xp_value(_rpg_rules_dict())
 	for nb in new_badges:
-		items.append(["★ 新徽章 · %s · +%d 经验" % [str(nb.get("name", "")), rule_bxp], "#ffd15a"])
+		items.append(["★ New badge · %s · +%d XP" % [str(nb.get("name", "")), rule_bxp], "#ffd15a"])
 	for ntid in new_thoughts:
 		var td: Dictionary = RpgSystem.thought_def(str(ntid), content)
-		items.append(["✦ 新思绪 · " + str(td.get("name", ntid)), "#ffcf87"])
+		items.append(["✦ New thought · " + str(td.get("name", ntid)), "#ffcf87"])
 	if bool(grant.get("ok", false)):
-		show_toast("升级！Lv.%d · %s" % [int(grant.get("new_level", 1)), str(grant.get("summary", ""))], 3.2)
+		show_toast("Level up! Lv.%d · %s" % [int(grant.get("new_level", 1)), str(grant.get("summary", ""))], 3.2)
 	if current_screen == "adventure":
 		_crpg_show_reward(title, detail, items)
 		if refresh_ui:
@@ -3098,15 +3181,15 @@ func _r16_stage_short(stage_id: String) -> String:
 func _crpg_state_pill(state: String) -> PanelContainer:
 	match state:
 		"locked":
-			return KQUi.pill("未解锁", Color("#c2cad8"), Color(1, 1, 1, 0.07), 11)
+			return KQUi.pill("Locked", Color("#c2cad8"), Color(1, 1, 1, 0.07), 11)
 		"available":
-			return KQUi.pill("可接委托", Color("#bcd6ff"), Color(0.35, 0.6, 1.0, 0.16), 11)
+			return KQUi.pill("Commission open", Color("#bcd6ff"), Color(0.35, 0.6, 1.0, 0.16), 11)
 		"active":
-			return KQUi.pill("进行中", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.15), 11)
+			return KQUi.pill("In progress", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.15), 11)
 		"ready":
-			return KQUi.pill("可领奖励", Color("#2a1608"), Color("#ffc857"), 11)
+			return KQUi.pill("Reward ready", Color("#2a1608"), Color("#ffc857"), 11)
 		"claimed":
-			return KQUi.pill("已完成", Color("#c8f2de"), Color(0.3, 0.8, 0.55, 0.15), 11)
+			return KQUi.pill("Completed", Color("#c8f2de"), Color(0.3, 0.8, 0.55, 0.15), 11)
 	return KQUi.pill(state, KQUi.C_TEXT, Color(1, 1, 1, 0.08), 11)
 
 func _crpg_dialogue_text(npc: Dictionary, idx: int, state: String, rec: Dictionary) -> String:
@@ -3114,7 +3197,7 @@ func _crpg_dialogue_text(npc: Dictionary, idx: int, state: String, rec: Dictiona
 	if state == "locked":
 		var need: int = int(DataStore.campaign()[idx].get("unlockAt", 0))
 		var cur: int = int(save.get("karma", 0))
-		base = str(npc.get("greet_locked", "")) + "\n\n解锁条件：Karma ≥ %d（当前 %d，还差 %d）。" % [need, cur, maxi(0, need - cur)]
+		base = str(npc.get("greet_locked", "")) + "\n\nUnlock condition: Karma ≥ %d (now %d, %d to go)." % [need, cur, maxi(0, need - cur)]
 	elif state == "ready":
 		base = str(npc.get("greet_ready", npc.get("greet", "")))
 	elif state == "claimed":
@@ -3159,20 +3242,20 @@ func _crpg_voice_defs() -> Dictionary:
 func _crpg_dialogue_status(state: String, ncol: Color) -> Dictionary:
 	match state:
 		"locked":
-			return {"text": "未解锁", "color": Color("#8d897b")}
+			return {"text": "Locked", "color": Color("#8d897b")}
 		"ready":
-			return {"text": "可领奖励", "color": Color("#ffc857")}
+			return {"text": "Reward ready", "color": Color("#ffc857")}
 		"claimed":
-			return {"text": "已完成", "color": Color("#42d9a5")}
+			return {"text": "Completed", "color": Color("#42d9a5")}
 		"active":
-			return {"text": "进行中", "color": Color("#6f8f9a")}
-	return {"text": "可接委托", "color": ncol}
+			return {"text": "In progress", "color": Color("#6f8f9a")}
+	return {"text": "Commission open", "color": ncol}
 
 func _crpg_render_dialogue() -> void:
 	if crpg_dialog == null:
 		return
 	# R09: the v4 portrait frame (owner of the live SubViewport rig) and the inner-voice column
-	# persist across re-renders (e.g. 问问写作技巧): detach both before clearing the dialogue panel.
+	# persist across re-renders (e.g. "Ask for writing tips"): detach both before clearing the dialogue panel.
 	for keep in [crpg_portrait_frame, crpg_voice_column]:
 		if keep != null and is_instance_valid(keep) and keep.get_parent() != null:
 			keep.get_parent().remove_child(keep)
@@ -3218,7 +3301,7 @@ func _crpg_render_dialogue() -> void:
 		str(npc.get("full_name", npc.get("name", ""))),
 		str(status_info.get("text", "")),
 		status_info.get("color", ncol),
-		"LIVE · 实时油画肖像")
+		"LIVE · real-time painted portrait")
 	h.add_child(crpg_portrait_frame)
 
 	# ---------------- middle: stage header + lines + original choices
@@ -3227,14 +3310,14 @@ func _crpg_render_dialogue() -> void:
 	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	h.add_child(rv)
 	var head := KQUi.hbox(8)
-	var gate_pill := KQUi.pill("第 %d 门 · %s" % [idx + 1, str(st.get("name", ""))], ncol, Color(ncol.r, ncol.g, ncol.b, 0.16), 11)
+	var gate_pill := KQUi.pill("Gate %d · %s" % [idx + 1, str(st.get("name", ""))], ncol, Color(ncol.r, ncol.g, ncol.b, 0.16), 11)
 	gate_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(gate_pill)
 	var title_l := KQUi.label(str(npc.get("title", "")), 12.5, KQUi.C_MUTED, false)
 	title_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(title_l)
 	head.add_child(KQUi.spacer(true))
-	head.add_child(KQUi.label("ESC 离开", 10.5, KQUi.C_DIM, false))
+	head.add_child(KQUi.label("ESC to leave", 10.5, KQUi.C_DIM, false))
 	rv.add_child(head)
 	rv.add_child(KQUi.ornament_rule(true, 1.5))
 	var bl := KQUi.label(_crpg_dialogue_text(npc, idx, state, rec), 14.0, Color("#f2e7d6"), true)
@@ -3262,34 +3345,34 @@ func _crpg_render_dialogue() -> void:
 
 func _crpg_build_choices(choices: VBoxContainer, npc: Dictionary, idx: int, state: String, _rec: Dictionary) -> void:
 	if state == "locked":
-		_crpg_add_choice(choices, "先去写作台练手，攒够 Karma 再来 →", true, func():
+		_crpg_add_choice(choices, "Practice in the Writing Studio first, come back with enough Karma →", true, func():
 			_crpg_close_dialogue()
 			_crpg_open_studio_smart(-1))
-		_crpg_add_choice(choices, "问问写作技巧", false, func(): _crpg_ask_flavor(npc))
-		_crpg_add_choice(choices, "离开", false, func(): _crpg_close_dialogue())
+		_crpg_add_choice(choices, "Ask for writing tips", false, func(): _crpg_ask_flavor(npc))
+		_crpg_add_choice(choices, "Leave", false, func(): _crpg_close_dialogue())
 		return
 	if state == "ready":
 		var rw: Dictionary = DataStore.crpg_rewards()
-		_crpg_add_choice(choices, "领取通关奖励（+%d Karma · +%d 墨币 · +%d 灵感）→" % [int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25))], true, func(): _crpg_claim_quest(idx))
-		_crpg_add_choice(choices, "再写一版，冲更高分 →", false, func():
+		_crpg_add_choice(choices, "Claim stage reward (+%d Karma · +%d coins · +%d inspiration) →" % [int(rw.get("quest_karma", 15)), int(rw.get("quest_coins", 8)), int(rw.get("quest_xp", 25))], true, func(): _crpg_claim_quest(idx))
+		_crpg_add_choice(choices, "Write another version for a higher score →", false, func():
 			_crpg_close_dialogue()
 			_enter_stage(idx, _next_thread_for_stage(idx), false))
 		_crpg_add_npc_clue_choice(choices, idx)
-		_crpg_add_choice(choices, "先看看本关规则与原帖", false, func():
+		_crpg_add_choice(choices, "See this stage's rules and thread first", false, func():
 			_crpg_close_dialogue()
 			show_stage_modal(idx))
-		_crpg_add_choice(choices, "离开", false, func(): _crpg_close_dialogue())
+		_crpg_add_choice(choices, "Leave", false, func(): _crpg_close_dialogue())
 		return
-	var enter_label: String = "再写一版 · 打开写作台 →" if state == "claimed" else "接取委托 · 打开写作台 →"
+	var enter_label: String = "Write another version · open the Writing Studio →" if state == "claimed" else "Take the commission · open the Writing Studio →"
 	_crpg_add_choice(choices, enter_label, true, func():
 		_crpg_close_dialogue()
 		_enter_stage(idx, _next_thread_for_stage(idx), false))
 	_crpg_add_npc_clue_choice(choices, idx)
-	_crpg_add_choice(choices, "先看看本关规则与原帖", false, func():
+	_crpg_add_choice(choices, "See this stage's rules and thread first", false, func():
 		_crpg_close_dialogue()
 		show_stage_modal(idx))
-	_crpg_add_choice(choices, "问问写作技巧", false, func(): _crpg_ask_flavor(npc))
-	_crpg_add_choice(choices, "离开", false, func(): _crpg_close_dialogue())
+	_crpg_add_choice(choices, "Ask for writing tips", false, func(): _crpg_ask_flavor(npc))
+	_crpg_add_choice(choices, "Leave", false, func(): _crpg_close_dialogue())
 
 func _crpg_ask_flavor(npc: Dictionary) -> void:
 	var flavor: Array = npc.get("flavor", [])
@@ -3297,7 +3380,7 @@ func _crpg_ask_flavor(npc: Dictionary) -> void:
 		return
 	var tip: String = str(flavor[crpg_flavor_idx % flavor.size()])
 	crpg_flavor_idx += 1
-	crpg_dialog_extra = "◆ 写作提示：%s" % tip
+	crpg_dialog_extra = "◆ Writing tip: %s" % tip
 	_crpg_render_dialogue()
 
 func _crpg_open_dialogue(npc_id: String, fresh: bool = true) -> void:
@@ -3320,7 +3403,7 @@ func _crpg_open_dialogue(npc_id: String, fresh: bool = true) -> void:
 			c["met"] = met
 			var rw: Dictionary = DataStore.crpg_rewards()
 			# R16: meet NPC XP source (+5 base) goes through RPG XP pipeline too
-			_crpg_apply_rewards(int(rw.get("meet_karma", 1)), int(rw.get("meet_coins", 2)), int(rw.get("meet_xp", 5)), "初识 · " + str(npc.get("full_name", npc.get("name", ""))), "第一次和守望者交谈的见面礼。", false, true, 5, str(npc.get("stage", "")), "meet_npc")
+			_crpg_apply_rewards(int(rw.get("meet_karma", 1)), int(rw.get("meet_coins", 2)), int(rw.get("meet_xp", 5)), "First meeting · " + str(npc.get("full_name", npc.get("name", ""))), "A welcome gift for your first talk with the warden.", false, true, 5, str(npc.get("stage", "")), "meet_npc")
 	crpg_dialog_open = true
 	crpg_dialog_npc = npc_id
 	if crpg_world != null:
@@ -3362,12 +3445,12 @@ func _crpg_claim_quest(idx: int) -> void:
 	var npc: Dictionary = _crpg_npc_for_stage(idx)
 	var st: Dictionary = DataStore.campaign()[idx]
 	var rw: Dictionary = DataStore.crpg_rewards()
-	var title: String = "委托完成 · " + str(st.get("short", st.get("name", "")))
-	var detail: String = "%s 收下了你的回帖，奖励已入账。" % str(npc.get("full_name", "守望者"))
+	var title: String = "Commission complete · " + str(st.get("short", st.get("name", "")))
+	var detail: String = "%s has accepted your reply; the reward is in your account." % str(npc.get("full_name", "Warden"))
 	var rules_c: Dictionary = _rpg_rules_dict()
 	var rep_rewards: Dictionary = rules_c.get("reputation", {}).get("rewards", {})
 	var rep_gain: int = int(rep_rewards.get("case_closed", 10))
-	# R16: claim = 结案结算 → +25 RPG XP (quest_xp) + 10 社区声望 + level-up pipeline
+	# R16: claim = case-closed settlement → +25 RPG XP (quest_xp) + 10 community reputation + level-up pipeline
 	# R18: XP value now read from rpg_rules.xp_rules.sources.case_closed (fallback crpg quest_xp)
 	var claim_rpg_xp: int = RpgSystem.case_closed_xp_value(rules_c, int(rw.get("quest_xp", 25)))
 	_play_sfx("success")
@@ -3441,31 +3524,31 @@ func _on_crpg_hover_changed(id: String, screen_pos: Vector2, kind: String) -> vo
 			st_short = str(cst.get("short", cst.get("name", "")))
 			unlock_at = int(cst.get("unlockAt", 0))
 		var nsub: String = ""
-		var nbadge: String = "可交谈"
+		var nbadge: String = "Talk"
 		var nbcol: Color = KQUiV4.C_OCHRE_DARK
 		match nstate:
 			"locked":
-				nbadge = "未解锁"
+				nbadge = "Locked"
 				nbcol = ink_soft
-				nsub = "「%s」门 · Karma ≥ %d 解锁（当前 %d）" % [st_short, unlock_at, int(save.get("karma", 0))]
+				nsub = "\"%s\" Gate · unlocks at %d Karma (now %d)" % [st_short, unlock_at, int(save.get("karma", 0))]
 			"available":
-				nsub = "「%s」门守望者 · 尚未结识 · 三问三线索" % st_short
+				nsub = "\"%s\" Gate warden · not met yet · three questions, three clues" % st_short
 			"active":
-				nbadge = "进行中"
+				nbadge = "In progress"
 				nbcol = Color("#3f5f7a")
-				nsub = "「%s」门守望者 · 已结识 · 继续追问或检定" % st_short
+				nsub = "\"%s\" Gate warden · met · ask more or make a check" % st_short
 			"ready":
-				nbadge = "可领奖"
+				nbadge = "Reward ready"
 				nbcol = Color("#8a5f14")
-				nsub = "「%s」门 · 四题已掌握 · 可领取结案奖励" % st_short
+				nsub = "\"%s\" Gate · all four questions mastered · case-closed reward ready" % st_short
 			"claimed":
-				nbadge = "已完成"
+				nbadge = "Completed"
 				nbcol = Color("#2f6e58")
-				nsub = "「%s」门 · 委托已结案 · 奖励已领取" % st_short
+				nsub = "\"%s\" Gate · case closed · reward claimed" % st_short
 		crpg_tooltip_icon.text = "◆"
 		crpg_tooltip_title.text = "%s · %s" % [str(npc.get("full_name", "")), str(npc.get("title", ""))]
 		_crpg_tooltip_apply(nbadge, nbcol, nsub, ncol, ncol)
-		crpg_tooltip_lbl.text = "左键交谈 · %s（%s）" % [str(npc.get("full_name", "")), str(npc.get("title", ""))]
+		crpg_tooltip_lbl.text = "Left-click to talk · %s (%s)" % [str(npc.get("full_name", "")), str(npc.get("title", ""))]
 	elif kind == "hotspot":
 		var clue: Dictionary = DataStore.rpg_clue(id)
 		if clue.is_empty():
@@ -3473,30 +3556,30 @@ func _on_crpg_hover_changed(id: String, screen_pos: Vector2, kind: String) -> vo
 		var st_h: String = _crpg_hotspot_state_for(clue)
 		var chk: Dictionary = clue.get("check", {})
 		var rules: Dictionary = _rpg_rules_dict()
-		var sk_name: String = str(rules.get("skills", {}).get(str(chk.get("skill", "")), {}).get("name", "检定"))
+		var sk_name: String = str(rules.get("skills", {}).get(str(chk.get("skill", "")), {}).get("name", "Check"))
 		var df_lbl: String = str(rules.get("difficulty_labels", {}).get(str(chk.get("difficulty", "")), ""))
 		var df_val: int = int(rules.get("difficulties", {}).get(str(chk.get("difficulty", "")), 8))
 		var is_thread: bool = str(clue.get("kind", "")) == "thread"
-		var verb: String = "读帖" if is_thread else "调查"
+		var verb: String = "read thread" if is_thread else "investigate"
 		var clue_title: String = str(clue.get("title", ""))
 		var stage_short: String = _crpg_hotspot_stage_short(clue)
-		var kind_txt: String = "读帖架" if is_thread else "现场调查"
-		var red_txt: String = "红检定 · 一案一次" if str(chk.get("type", "white")) == "red" else "白检定 · 失败可重试"
+		var kind_txt: String = "Thread stand" if is_thread else "Scene clue"
+		var red_txt: String = "Red check · once per case" if str(chk.get("type", "white")) == "red" else "White check · retry on failure"
 		crpg_tooltip_icon.text = "❖" if is_thread else "✦"
 		crpg_tooltip_title.text = clue_title
 		match st_h:
 			"found", "resolved":
-				_crpg_tooltip_apply("已收录", Color("#2f6e58"), "「%s」门 · %s · 已收入档案室线索笔记" % [stage_short, kind_txt], Color("#42d9a5"), Color("#2f6e58"))
-				crpg_tooltip_lbl.text = "已收录线索 · %s" % clue_title
+				_crpg_tooltip_apply("Found", Color("#2f6e58"), "\"%s\" Gate · %s · added to the Archive clue notebook" % [stage_short, kind_txt], Color("#42d9a5"), Color("#2f6e58"))
+				crpg_tooltip_lbl.text = "Clue found · %s" % clue_title
 			"failed":
-				_crpg_tooltip_apply("可重试", KQUiV4.C_RUST, "「%s」门 · %s · %s %d（%s）" % [stage_short, kind_txt, sk_name, df_val, red_txt], KQUiV4.C_RUST, Color("#9e3b2f"))
-				crpg_tooltip_lbl.text = "%s重试 · %s（白检定 · %s %d）" % [verb, clue_title, sk_name, df_val]
+				_crpg_tooltip_apply("Retry", KQUiV4.C_RUST, "\"%s\" Gate · %s · %s %d (%s)" % [stage_short, kind_txt, sk_name, df_val, red_txt], KQUiV4.C_RUST, Color("#9e3b2f"))
+				crpg_tooltip_lbl.text = "Retry %s · %s (white check · %s %d)" % [verb, clue_title, sk_name, df_val]
 			"locked":
-				_crpg_tooltip_apply("未解锁", ink_soft, "「%s」门 · %s · 尚未满足解锁条件" % [stage_short, kind_txt], Color("#8a8f98"), Color("#6f5c47"))
-				crpg_tooltip_lbl.text = "未解锁或已错过 · %s" % clue_title
+				_crpg_tooltip_apply("Locked", ink_soft, "\"%s\" Gate · %s · unlock conditions not met yet" % [stage_short, kind_txt], Color("#8a8f98"), Color("#6f5c47"))
+				crpg_tooltip_lbl.text = "Locked or missed · %s" % clue_title
 			_:
-				_crpg_tooltip_apply("可" + verb, KQUiV4.C_OCHRE_DARK, "「%s」门 · %s · %s %d · %s（%s）" % [stage_short, kind_txt, sk_name, df_val, df_lbl, red_txt], KQUiV4.C_OCHRE_DARK, KQUiV4.C_OCHRE_DARK)
-				crpg_tooltip_lbl.text = "左键%s · %s（%s · %s %d · %s）" % [verb, clue_title, sk_name, df_lbl, df_val, "红" if str(chk.get("type", "white")) == "red" else "白"]
+				_crpg_tooltip_apply("Click to " + verb, KQUiV4.C_OCHRE_DARK, "\"%s\" Gate · %s · %s %d · %s (%s)" % [stage_short, kind_txt, sk_name, df_val, df_lbl, red_txt], KQUiV4.C_OCHRE_DARK, KQUiV4.C_OCHRE_DARK)
+				crpg_tooltip_lbl.text = "Left-click to %s · %s (%s · %s %d · %s)" % [verb, clue_title, sk_name, df_lbl, df_val, "red" if str(chk.get("type", "white")) == "red" else "white"]
 	else:
 		var nm: String = ""
 		var note: String = ""
@@ -3506,11 +3589,11 @@ func _on_crpg_hover_changed(id: String, screen_pos: Vector2, kind: String) -> vo
 				note = str(pk.get("note", ""))
 				break
 		crpg_tooltip_icon.text = "✦"
-		crpg_tooltip_title.text = nm if nm != "" else "遗失的书页"
+		crpg_tooltip_title.text = nm if nm != "" else "Loose Pages"
 		if note.length() > 40:
 			note = note.substr(0, 40) + "…"
-		_crpg_tooltip_apply("遗失书页", KQUiV4.C_OCHRE_DARK, note if note != "" else "散落在五门镇的旧纸残页，拾取可换 Karma 与墨币。", KQUiV4.C_OCHRE, KQUiV4.C_OCHRE_DARK)
-		crpg_tooltip_lbl.text = "左键拾取 · %s（+2 Karma · +3 墨币）" % nm
+		_crpg_tooltip_apply("Loose page", KQUiV4.C_OCHRE_DARK, note if note != "" else "Old scraps of paper scattered round the Five Gates; pick them up for Karma and coins.", KQUiV4.C_OCHRE, KQUiV4.C_OCHRE_DARK)
+		crpg_tooltip_lbl.text = "Left-click to pick up · %s (+2 Karma · +3 coins)" % nm
 	crpg_tooltip.visible = true
 	crpg_tooltip.reset_size()
 	crpg_tooltip.size = crpg_tooltip.get_combined_minimum_size()
@@ -3547,7 +3630,7 @@ func _on_crpg_pickup(pid: String) -> void:
 		crpg_world.stop()
 	var rw: Dictionary = DataStore.crpg_rewards()
 	# R16: pickup page XP source (+5 base) goes through RPG XP pipeline
-	_crpg_apply_rewards(int(rw.get("page_karma", 2)), int(rw.get("page_coins", 3)), int(rw.get("page_xp", 4)), "拾取 · " + str(pk.get("name", "遗失的书页")), str(pk.get("note", "")), true, true, 5, "", "pickup_page")
+	_crpg_apply_rewards(int(rw.get("page_karma", 2)), int(rw.get("page_coins", 3)), int(rw.get("page_xp", 4)), "Pick up · " + str(pk.get("name", "Loose Pages")), str(pk.get("note", "")), true, true, 5, "", "pickup_page")
 
 func _on_crpg_minimap_click(world_pos: Vector2) -> void:
 	if current_screen != "adventure" or crpg_world == null:
@@ -3562,7 +3645,7 @@ func _crpg_track_click(idx: int) -> void:
 		return
 	var st: Dictionary = DataStore.campaign()[idx]
 	if _crpg_stage_state(idx) == "locked":
-		show_toast("这道门还没解锁：需要 Karma ≥ %d（当前 %d）。" % [int(st.get("unlockAt", 0)), int(save.get("karma", 0))])
+		show_toast("This gate isn't unlocked yet: Karma ≥ %d needed (now %d)." % [int(st.get("unlockAt", 0)), int(save.get("karma", 0))])
 		return
 	var npc: Dictionary = _crpg_npc_for_stage(idx)
 	if npc.is_empty():
@@ -3658,10 +3741,10 @@ func _painterly_state_text(s: Dictionary) -> String:
 	var gr: String = _painterly_fmt("grain", float(s.get("painterly_grain", 0.06)))
 	var vg: String = _painterly_fmt("vignette", float(s.get("painterly_vignette", 0.42)))
 	if q == "low":
-		return "低档强制关闭油画滤镜 · 偏好已保留（笔触 %s / 颗粒 %s / 暗角 %s；切回中 / 高 / 极致即恢复）" % [st, gr, vg]
+		return "Low preset forces the painterly filter off · preferences kept (brush %s / grain %s / vignette %s; switch back to Medium / High / Epic to restore)" % [st, gr, vg]
 	if not bool(s.get("painterly", true)):
-		return "油画滤镜已关闭 · 偏好已保留（笔触 %s / 颗粒 %s / 暗角 %s；重新开启即恢复）" % [st, gr, vg]
-	return "生效中 · 笔触 %s · 颗粒 %s · 暗角 %s（只作用于 3D 场景层，不糊 UI）" % [st, gr, vg]
+		return "Painterly filter off · preferences kept (brush %s / grain %s / vignette %s; turn it back on to restore)" % [st, gr, vg]
+	return "Active · brush %s · grain %s · vignette %s (3D scene layer only, never blurs the UI)" % [st, gr, vg]
 
 func _painterly_state_color(s: Dictionary) -> Color:
 	if str(s.get("quality", "high")) == "low":
@@ -3677,25 +3760,25 @@ func _settings_preset_desc(q: String) -> String:
 	var vg: String = _painterly_fmt("vignette", float(tv.get("vignette", 0.42)))
 	match q:
 		"ultra":
-			return "▸ 极致：100%% 分辨率 · 4× MSAA · Glow / SSAO / 阴影 / 粒子全开 · 油画滤镜最强（笔触 %s · 颗粒 %s · 暗角 %s）" % [st, gr, vg]
+			return "▸ Epic: 100%% resolution · 4× MSAA · Glow / SSAO / shadows / particles all on · painterly filter strongest (brush %s · grain %s · vignette %s)" % [st, gr, vg]
 		"medium":
-			return "▸ 中：86%% 渲染分辨率 · 关 MSAA 与 SSAO · 保留 Glow / 阴影 / 粒子 · 油画滤镜轻柔（笔触 %s · 颗粒 %s · 暗角 %s）" % [st, gr, vg]
+			return "▸ Medium: 86%% render resolution · MSAA and SSAO off · Glow / shadows / particles kept · painterly filter gentle (brush %s · grain %s · vignette %s)" % [st, gr, vg]
 		"low":
-			return "▸ 低：70% 渲染分辨率 · 关 MSAA / Glow / SSAO / 阴影 / 粒子 · 油画滤镜强制关闭（偏好保留，切回中 / 高 / 极致恢复）"
+			return "▸ Low: 70% render resolution · MSAA / Glow / SSAO / shadows / particles off · painterly filter forced off (preferences kept; switch back to Medium / High / Epic to restore)"
 		_:
-			return "▸ 高（默认）：100%% 分辨率 · 2× MSAA · Glow / SSAO / 阴影 / 粒子全开 · 油画滤镜标准（笔触 %s · 颗粒 %s · 暗角 %s）" % [st, gr, vg]
+			return "▸ High (default): 100%% resolution · 2× MSAA · Glow / SSAO / shadows / particles all on · painterly filter standard (brush %s · grain %s · vignette %s)" % [st, gr, vg]
 
 func _settings_summary_text(s: Dictionary) -> String:
 	var q: String = str(s.get("quality", "high"))
-	var p_txt: String = "关（低档）" if q == "low" else ("开" if bool(s.get("painterly", true)) else "关")
-	return "当前：%s · 全屏 %s · 垂直同步 %s · Glow %s · SSAO %s · 阴影 %s · 粒子 %s · 油画滤镜 %s" % [
+	var p_txt: String = "Off (Low preset)" if q == "low" else ("On" if bool(s.get("painterly", true)) else "Off")
+	return "Now: %s · Fullscreen %s · V-Sync %s · Glow %s · SSAO %s · Shadows %s · Particles %s · Painterly filter %s" % [
 		str(CRPG_QUALITY_NAMES.get(q, q)),
-		"开" if bool(s.get("fullscreen", false)) else "关",
-		"开" if bool(s.get("vsync", true)) else "关",
-		"开" if bool(s.get("glow", true)) else "关",
-		"开" if bool(s.get("ssao", true)) else "关",
-		"开" if bool(s.get("shadows", true)) else "关",
-		"开" if bool(s.get("particles", true)) else "关",
+		"On" if bool(s.get("fullscreen", false)) else "Off",
+		"On" if bool(s.get("vsync", true)) else "Off",
+		"On" if bool(s.get("glow", true)) else "Off",
+		"On" if bool(s.get("ssao", true)) else "Off",
+		"On" if bool(s.get("shadows", true)) else "Off",
+		"On" if bool(s.get("particles", true)) else "Off",
 		p_txt,
 	]
 
@@ -3842,7 +3925,7 @@ func _crpg_slider_row(parent: VBoxContainer, key: String, label_text: String, mi
 
 func _crpg_toggle_btn(text: String, on: bool, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = text + ("   ● 开" if on else "   ○ 关")
+	b.text = text + ("   ● On" if on else "   ○ Off")
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(0, 40)
@@ -3877,26 +3960,26 @@ func show_settings_modal() -> void:
 	settings_preset_desc_lbl = null
 	settings_cur_lbl = null
 	var s: Dictionary = _settings()
-	var m: Dictionary = _modal_begin("画面与画质设置", 780.0, 680.0, "GRAPHICS & DISPLAY")
+	var m: Dictionary = _modal_begin("Graphics & quality settings", 780.0, 680.0, "GRAPHICS & DISPLAY")
 	settings_panel_ref = m.panel
 	var body: VBoxContainer = m.body
 	body.add_theme_constant_override("separation", 8)
-	body.add_child(KQUi.label("全部设置即时生效并自动保存。默认「高」档：Kuwahara 油画滤镜 + 2K PBR 贴图 + Glow / SSAO / 实时阴影 / GPU 粒子全开。", 12.5, Color("#cfd6e2"), true))
+	body.add_child(KQUi.label("Every setting applies and saves instantly. Default “High”: Kuwahara painterly filter + 2K PBR textures + Glow / SSAO / real-time shadows / GPU particles all on.", 12.5, Color("#cfd6e2"), true))
 
 	# ---- quality presets
 	var qhead := KQUi.hbox(7)
 	qhead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
-	qhead.add_child(KQUi.label("画质档位", 15, Color("#ffe2c2"), false, true, true))
+	qhead.add_child(KQUi.label("Graphics preset", 15, Color("#ffe2c2"), false, true, true))
 	qhead.add_child(KQUi.ornament_rule(true, 1.5))
 	body.add_child(qhead)
 	var qrow := KQUi.hbox(8)
 	body.add_child(qrow)
 	var cur_q: String = str(s.get("quality", "high"))
 	var preset_tips: Dictionary = {
-		"ultra": "100% 分辨率 · 4× MSAA · Glow / SSAO / 阴影 / 粒子全开 · 油画滤镜最强（笔触 1.00 / 颗粒 0.070 / 暗角 0.48）",
-		"high": "100% 分辨率 · 2× MSAA · Glow / SSAO / 阴影 / 粒子全开 · 油画滤镜标准（笔触 0.90 / 颗粒 0.060 / 暗角 0.42）",
-		"medium": "86% 渲染分辨率 · 关闭 MSAA 与 SSAO · 保留 Glow / 阴影 / 粒子 · 油画滤镜轻柔（笔触 0.75 / 颗粒 0.045 / 暗角 0.36）",
-		"low": "70% 渲染分辨率 · 关闭 MSAA / Glow / SSAO / 阴影 / 粒子 · 油画滤镜强制关闭（偏好保留）",
+		"ultra": "100% resolution · 4× MSAA · Glow / SSAO / shadows / particles all on · painterly filter strongest (brush 1.00 / grain 0.070 / vignette 0.48)",
+		"high": "100% resolution · 2× MSAA · Glow / SSAO / shadows / particles all on · painterly filter standard (brush 0.90 / grain 0.060 / vignette 0.42)",
+		"medium": "86% render resolution · MSAA and SSAO off · Glow / shadows / particles kept · painterly filter gentle (brush 0.75 / grain 0.045 / vignette 0.36)",
+		"low": "70% render resolution · MSAA / Glow / SSAO / shadows / particles off · painterly filter forced off (preferences kept)",
 	}
 	for q in CRPG_QUALITY_ORDER:
 		var active: bool = cur_q == q
@@ -3931,22 +4014,22 @@ func show_settings_modal() -> void:
 	# ---- painterly filter (R19): master toggle + 3 sliders, linked with the quality tier
 	var phead := KQUi.hbox(7)
 	phead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
-	phead.add_child(KQUi.label("油画滤镜", 15, Color("#ffe2c2"), false, true, true))
+	phead.add_child(KQUi.label("Painterly filter", 15, Color("#ffe2c2"), false, true, true))
 	phead.add_child(KQUi.label("PAINTERLY", 9.5, Color("#aab4c6"), false, true))
 	phead.add_child(KQUi.ornament_rule(true, 1.5))
-	settings_painterly_toggle = _crpg_toggle_btn("油画滤镜", bool(s.get("painterly", true)), func(): _on_painterly_toggle())
+	settings_painterly_toggle = _crpg_toggle_btn("Painterly filter", bool(s.get("painterly", true)), func(): _on_painterly_toggle())
 	settings_painterly_toggle.name = "PainterlyToggle"
 	settings_painterly_toggle.custom_minimum_size = Vector2(178, 34)
 	settings_painterly_toggle.size_flags_horizontal = Control.SIZE_SHRINK_END
-	settings_painterly_toggle.tooltip_text = "油画滤镜总开关（低档强制关闭但保留偏好）。只作用于 3D 场景层，UI 文字永不被糊。"
+	settings_painterly_toggle.tooltip_text = "Master switch for the painterly filter (forced off on Low but preferences kept). Applies to the 3D scene layer only; UI text is never blurred."
 	phead.add_child(settings_painterly_toggle)
 	body.add_child(phead)
-	settings_painterly_sliders["strength"] = _crpg_slider_row(body, "strength", "笔触强度", 0.0, 1.0, 0.05, float(s.get("painterly_strength", 0.9)),
-		"笔触强度 0–1：Kuwahara 笔触与原始画面的混合比例，越高油画笔触越浓（默认 0.90）。")
-	settings_painterly_sliders["grain"] = _crpg_slider_row(body, "grain", "画布颗粒", 0.0, 0.2, 0.005, float(s.get("painterly_grain", 0.06)),
-		"画布颗粒 0–0.2：程序噪声 + 织纹强度（默认 0.060）。")
-	settings_painterly_sliders["vignette"] = _crpg_slider_row(body, "vignette", "暗角", 0.0, 0.85, 0.01, float(s.get("painterly_vignette", 0.42)),
-		"暗角 0–0.85：四周压暗程度（默认 0.42）。")
+	settings_painterly_sliders["strength"] = _crpg_slider_row(body, "strength", "Brush strength", 0.0, 1.0, 0.05, float(s.get("painterly_strength", 0.9)),
+		"Brush strength 0–1: blend of the Kuwahara brush with the raw image; higher means thicker paint (default 0.90).")
+	settings_painterly_sliders["grain"] = _crpg_slider_row(body, "grain", "Canvas grain", 0.0, 0.2, 0.005, float(s.get("painterly_grain", 0.06)),
+		"Canvas grain 0–0.2: procedural noise + weave strength (default 0.060).")
+	settings_painterly_sliders["vignette"] = _crpg_slider_row(body, "vignette", "Vignette", 0.0, 0.85, 0.01, float(s.get("painterly_vignette", 0.42)),
+		"Vignette 0–0.85: how dark the edges get (default 0.42).")
 	settings_painterly_state_lbl = KQUi.label(_painterly_state_text(s), 11.2, _painterly_state_color(s), true)
 	settings_painterly_state_lbl.name = "PainterlyState"
 	body.add_child(settings_painterly_state_lbl)
@@ -3954,37 +4037,37 @@ func show_settings_modal() -> void:
 	# ---- display + effect toggles (compact 3×2 grid; low tier forces all off but keeps preferences)
 	var ehead := KQUi.hbox(7)
 	ehead.add_child(KQUi.label("◆", 9, Color("#ffd15a"), false))
-	ehead.add_child(KQUi.label("显示与特效", 15, Color("#ffe2c2"), false, true, true))
+	ehead.add_child(KQUi.label("Display & effects", 15, Color("#ffe2c2"), false, true, true))
 	ehead.add_child(KQUi.ornament_rule(true, 1.5))
 	body.add_child(ehead)
-	body.add_child(KQUi.label("高 / 中 / 极致档可单独开关；「低」档会强制关闭辉光 / SSAO / 阴影 / 粒子与油画滤镜（按钮仍保留你的偏好，切回高档即恢复）。", 11.0, KQUi.C_MUTED, true))
+	body.add_child(KQUi.label("Toggles work on High / Medium / Epic; Low forces Glow / SSAO / shadows / particles and the painterly filter off (buttons keep your preferences; switch back to a higher preset to restore).", 11.0, KQUi.C_MUTED, true))
 	var grid := GridContainer.new()
 	grid.name = "SettingsToggleGrid"
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	body.add_child(grid)
-	grid.add_child(_crpg_toggle_btn("全屏显示", bool(s.get("fullscreen", false)), func(): _crpg_toggle_setting("fullscreen")))
-	grid.add_child(_crpg_toggle_btn("垂直同步 V-Sync", bool(s.get("vsync", true)), func(): _crpg_toggle_setting("vsync")))
-	grid.add_child(_crpg_toggle_btn("辉光 Glow", bool(s.get("glow", true)), func(): _crpg_toggle_setting("glow")))
-	grid.add_child(_crpg_toggle_btn("环境遮蔽 SSAO", bool(s.get("ssao", true)), func(): _crpg_toggle_setting("ssao")))
-	grid.add_child(_crpg_toggle_btn("实时阴影 Shadows", bool(s.get("shadows", true)), func(): _crpg_toggle_setting("shadows")))
-	grid.add_child(_crpg_toggle_btn("GPU 粒子 Particles", bool(s.get("particles", true)), func(): _crpg_toggle_setting("particles")))
+	grid.add_child(_crpg_toggle_btn("Fullscreen", bool(s.get("fullscreen", false)), func(): _crpg_toggle_setting("fullscreen")))
+	grid.add_child(_crpg_toggle_btn("V-Sync", bool(s.get("vsync", true)), func(): _crpg_toggle_setting("vsync")))
+	grid.add_child(_crpg_toggle_btn("Glow", bool(s.get("glow", true)), func(): _crpg_toggle_setting("glow")))
+	grid.add_child(_crpg_toggle_btn("SSAO", bool(s.get("ssao", true)), func(): _crpg_toggle_setting("ssao")))
+	grid.add_child(_crpg_toggle_btn("Shadows", bool(s.get("shadows", true)), func(): _crpg_toggle_setting("shadows")))
+	grid.add_child(_crpg_toggle_btn("GPU Particles", bool(s.get("particles", true)), func(): _crpg_toggle_setting("particles")))
 	settings_cur_lbl = KQUi.label(_settings_summary_text(s), 11.2, Color("#a9d7ff"), true)
 	settings_cur_lbl.name = "SettingsCurrentSummary"
 	body.add_child(settings_cur_lbl)
 
 	# ---- footer
 	var foot: HBoxContainer = m.footer
-	foot.add_child(KQUi.label("设置自动保存 · 随时可在这里或顶栏「画质」再改", 11.5, KQUi.C_MUTED, false))
+	foot.add_child(KQUi.label("Settings save automatically · change them here or via Quality in the top bar any time", 11.5, KQUi.C_MUTED, false))
 	foot.add_child(KQUi.spacer(true))
-	var reset_b := KQUi.button("恢复默认", false, true, true)
+	var reset_b := KQUi.button("Restore defaults", false, true, true)
 	reset_b.pressed.connect(func():
 		save["settings"] = _default_save()["settings"]
 		_apply_settings(true)
 		show_settings_modal())
 	foot.add_child(reset_b)
-	var done_b := KQUi.button("完成", true, true, false)
+	var done_b := KQUi.button("Done", true, true, false)
 	done_b.pressed.connect(func():
 		settings_open = false
 		_modal_close())
@@ -4083,11 +4166,11 @@ func _build_campaign() -> void:
 	lvp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nh.add_child(lvp)
 	nv.add_child(nh)
-	nv.add_child(KQUi.label("虚拟学者人设 · 刚入坑的橘猫写手 · 5 大社区传送门", 12, KQUi.C_MUTED, false))
+	nv.add_child(KQUi.label("Virtual persona · ginger-cat writer new to Reddit · 5 community gates", 12, KQUi.C_MUTED, false))
 	var tag_row := KQUi.hbox(6)
-	tag_row.add_child(KQUi.pill("5 关闯关", Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
-	tag_row.add_child(KQUi.pill("12 徽章", Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
-	tag_row.add_child(KQUi.pill("%d 张词汇卡" % save.word_cards.size(), Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
+	tag_row.add_child(KQUi.pill("5 stages", Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
+	tag_row.add_child(KQUi.pill("12 badges", Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
+	tag_row.add_child(KQUi.pill("%d word cards" % save.word_cards.size(), Color("#e7ddcf"), Color(1, 1, 1, 0.06), 10))
 	nv.add_child(tag_row)
 
 	var vsep := ColorRect.new()
@@ -4097,27 +4180,27 @@ func _build_campaign() -> void:
 	sh.add_child(vsep)
 
 	# stat blocks
-	var next_karma_txt: String = "已满级" if int(lv.next) < 0 else "%d / %d" % [int(save.karma), int(lv.next)]
+	var next_karma_txt: String = "Max level" if int(lv.next) < 0 else "%d / %d" % [int(save.karma), int(lv.next)]
 	sh.add_child(_strip_stat("KARMA", str(int(save.karma)), next_karma_txt, KQUi.C_ORANGE_LIGHT, _level_frac()))
-	sh.add_child(_strip_stat("完成进度", "%d / 5" % _mastered_count(), "已答对 %d / 20 题" % save.get("mastered_questions", []).size(), KQUi.C_GREEN, float(_mastered_count()) / 5.0))
-	sh.add_child(_strip_stat("平均最佳分", str(_avg_best()) if _avg_best() > 0 else "—", "最高分 %d" % _max_best_score(), KQUi.C_GOLD, float(_avg_best()) / 100.0))
-	sh.add_child(_strip_stat("连续写作", "%d 天" % int(save.get("streak", 0)), "最长 %d 天 · 今日已写" % int(save.get("best_streak", 0)), KQUi.C_BLUE, clampf(float(save.streak) / 3.0, 0.0, 1.0)))
+	sh.add_child(_strip_stat("Completion", "%d / 5" % _mastered_count(), "%d / 20 mastered" % save.get("mastered_questions", []).size(), KQUi.C_GREEN, float(_mastered_count()) / 5.0))
+	sh.add_child(_strip_stat("Avg best score", str(_avg_best()) if _avg_best() > 0 else "—", "top %d" % _max_best_score(), KQUi.C_GOLD, float(_avg_best()) / 100.0))
+	sh.add_child(_strip_stat("STREAK", "%d days" % int(save.get("streak", 0)), "best %d days · wrote today" % int(save.get("best_streak", 0)), KQUi.C_BLUE, clampf(float(save.streak) / 3.0, 0.0, 1.0)))
 
 	var btn_v := KQUi.vbox(6)
 	btn_v.alignment = BoxContainer.ALIGNMENT_CENTER
 	sh.add_child(btn_v)
 	var next_idx: int = _next_stage_to_play()
-	var go_b := KQUi.button(("继续写作 →" if int(save.stats.submissions) > 0 else "开始第一关 →") if next_idx >= 0 else "全部掌握 ✓", true if next_idx >= 0 else false, false)
+	var go_b := KQUi.button(("Keep writing →" if int(save.stats.submissions) > 0 else "Start stage 1 →") if next_idx >= 0 else "All mastered ✓", true if next_idx >= 0 else false, false)
 	go_b.disabled = next_idx < 0
 	if next_idx >= 0:
 		go_b.pressed.connect(func(): _enter_stage(next_idx, _next_thread_for_stage(next_idx), false))
 	btn_v.add_child(go_b)
 	var small_row := KQUi.hbox(4)
-	var per_b := KQUi.link_button("人设", 12.5, KQUi.C_MUTED)
+	var per_b := KQUi.link_button("Persona", 12.5, KQUi.C_MUTED)
 	per_b.pressed.connect(show_persona_modal)
 	small_row.add_child(per_b)
 	small_row.add_child(KQUi.label("·", 12, KQUi.C_DIM, false))
-	var tut_b := KQUi.link_button("4 步教程", 12.5, KQUi.C_MUTED)
+	var tut_b := KQUi.link_button("4-step guide", 12.5, KQUi.C_MUTED)
 	tut_b.pressed.connect(show_tutorial)
 	small_row.add_child(tut_b)
 	btn_v.add_child(small_row)
@@ -4138,8 +4221,8 @@ func _build_campaign() -> void:
 	map_area.add_child(map_tag)
 	var mtv := KQUi.vbox(1)
 	map_tag.add_child(mtv)
-	mtv.add_child(KQUi.label("◆ 油画五门镇 · THE PAINTED FIVE GATES", 12.5, KQUi.C_ORANGE_LIGHT, false, true))
-	mtv.add_child(KQUi.label("五门地标环抱罗盘广场与潮汐港湾；移动鼠标可轻微转动沙盘。", 11.5, KQUi.C_MUTED, true))
+	mtv.add_child(KQUi.label("◆ THE PAINTED FIVE GATES", 12.5, KQUi.C_ORANGE_LIGHT, false, true))
+	mtv.add_child(KQUi.label("Five gate landmarks ring the compass plaza and the tidal harbour; move the mouse to turn the diorama slightly.", 11.5, KQUi.C_MUTED, true))
 
 	var legend := KQUi.panel(Color(0.028, 0.043, 0.075, 0.80), 13, 13.0, 8.0, Color(1, 0.82, 0.52, 0.22), 1)
 	legend.anchor_left = 1.0
@@ -4151,9 +4234,9 @@ func _build_campaign() -> void:
 	map_area.add_child(legend)
 	var lgv := KQUi.vbox(4)
 	legend.add_child(lgv)
-	lgv.add_child(KQUi.label("图例与快捷入口", 11.5, KQUi.C_DIM, false, true))
+	lgv.add_child(KQUi.label("Legend & shortcuts", 11.5, KQUi.C_DIM, false, true))
 	var lgr := KQUi.hbox(10)
-	for item in [["● 可挑战/进行中", KQUi.C_ORANGE_LIGHT], ["● 已掌握", KQUi.C_GREEN], ["● 未解锁", Color("#7a8496")]]:
+	for item in [["● Open / in progress", KQUi.C_ORANGE_LIGHT], ["● Mastered", KQUi.C_GREEN], ["● Locked", Color("#7a8496")]]:
 		lgr.add_child(KQUi.label(str(item[0]), 11.5, item[1], false))
 	lgv.add_child(lgr)
 
@@ -4183,6 +4266,7 @@ func _strip_stat(caption: String, value: String, sub: String, accent: Color, fra
 	v.add_child(KQUi.label(value, 21, accent, false, true, true))
 	var sl := KQUi.label(sub, 10.5, KQUi.C_MUTED, false)
 	sl.clip_text = true
+	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(sl)
 	v.add_child(KQUi.progress(clampf(frac, 0.0, 1.0) * 100.0, 100.0, accent, 4.0))
 	return p
@@ -4223,13 +4307,13 @@ func _stage_card(i: int, st: Dictionary) -> PanelContainer:
 	top.add_child(KQUi.badge_dot(str(i + 1), accent if unlocked else Color("#586174"), 30, 13))
 	top.add_child(KQUi.spacer(true))
 	if not unlocked:
-		top.add_child(KQUi.pill("需 %d Karma" % int(st.get("unlockAt", 0)), Color("#9aa5b8"), Color(1, 1, 1, 0.06), 10))
+		top.add_child(KQUi.pill("Needs %d Karma" % int(st.get("unlockAt", 0)), Color("#9aa5b8"), Color(1, 1, 1, 0.06), 10))
 	elif mastered:
-		top.add_child(KQUi.pill("已掌握", KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.14), 10))
+		top.add_child(KQUi.pill("Mastered", KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.14), 10))
 	elif attempts > 0:
-		top.add_child(KQUi.pill("进行中", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.15), 10))
+		top.add_child(KQUi.pill("In progress", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.15), 10))
 	else:
-		top.add_child(KQUi.pill("可挑战", accent, Color(accent.r, accent.g, accent.b, 0.16), 10))
+		top.add_child(KQUi.pill("Open", accent, Color(accent.r, accent.g, accent.b, 0.16), 10))
 
 	v.add_child(KQUi.label(str(st.get("name", "")), 17, KQUi.C_TEXT if unlocked else Color("#a6afbf"), false, true, true))
 	var tag := KQUi.label(str(st.get("tagline", "")), 11.5, KQUi.C_MUTED, true)
@@ -4251,27 +4335,27 @@ func _stage_card(i: int, st: Dictionary) -> PanelContainer:
 	v.add_child(KQUi.ornament_rule(true, 1.2))
 
 	var pr := KQUi.hbox(7)
-	pr.add_child(KQUi.label("答对 %d/4" % progress, 11, KQUi.C_MUTED, false))
+	pr.add_child(KQUi.label("%d/4 mastered" % progress, 11, KQUi.C_MUTED, false))
 	var bar := KQUi.progress(float(progress), 4.0, accent if unlocked else Color("#5c6678"), 5.0)
 	pr.add_child(bar)
 	v.add_child(pr)
 
 	var sr := KQUi.hbox(6)
-	sr.add_child(KQUi.label("最佳 %s" % ((str(best) + " 分") if best > 0 else "—"), 12.5, accent if unlocked else KQUi.C_DIM, false, true))
+	sr.add_child(KQUi.label("Best %s" % ((str(best) + " pts") if best > 0 else "—"), 12.5, accent if unlocked else KQUi.C_DIM, false, true))
 	sr.add_child(KQUi.spacer(true))
-	sr.add_child(KQUi.label("提交 %d 次" % attempts, 10.5, KQUi.C_DIM, false))
+	sr.add_child(KQUi.label("%d submissions" % attempts, 10.5, KQUi.C_DIM, false))
 	v.add_child(sr)
 
 	var br := KQUi.hbox(6)
-	var start_b := KQUi.button("开始本关" if attempts == 0 else ("再练一次" if mastered else "继续写作"), unlocked, true)
+	var start_b := KQUi.button("Start stage" if attempts == 0 else ("Practice again" if mastered else "Keep writing"), unlocked, true)
 	start_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if unlocked:
 		start_b.pressed.connect(func(): _on_stage_start(i))
 	else:
-		start_b.text = "未解锁"
+		start_b.text = "Locked"
 		start_b.disabled = true
 	br.add_child(start_b)
-	var rules_b := KQUi.button("规则", false, true, true)
+	var rules_b := KQUi.button("Rules", false, true, true)
 	rules_b.pressed.connect(func(): show_stage_modal(i))
 	br.add_child(rules_b)
 	v.add_child(br)
@@ -4282,7 +4366,7 @@ func _stage_card(i: int, st: Dictionary) -> PanelContainer:
 func _on_stage_start(idx: int) -> void:
 	var st: Dictionary = DataStore.campaign()[idx]
 	if not _stage_unlocked(st):
-		show_toast("还差 %d Karma 才能解锁 %s。" % [maxi(0, int(st.get("unlockAt", 0)) - int(save.karma)), str(st.get("name", ""))])
+		show_toast("%d more Karma to unlock %s." % [maxi(0, int(st.get("unlockAt", 0)) - int(save.karma)), str(st.get("name", ""))])
 		return
 	_enter_stage(idx, _next_thread_for_stage(idx), false)
 
@@ -4290,7 +4374,7 @@ func show_stage_modal(idx: int) -> void:
 	var st: Dictionary = DataStore.campaign()[idx]
 	var sub: Dictionary = DataStore.get_sub(str(st.get("id", "")))
 	var accent: Color = _sub_color(str(st.get("id", "")))
-	var m: Dictionary = _modal_begin("%s · 第 %d 关" % [str(st.get("name", "")), idx + 1], 720.0, 560.0, "STAGE RULES")
+	var m: Dictionary = _modal_begin("%s · Stage %d" % [str(st.get("name", "")), idx + 1], 720.0, 560.0, "STAGE RULES")
 	var body: VBoxContainer = m.body
 	body.add_child(KQUi.label(str(st.get("tagline", "")), 15, accent, true, true, true))
 	body.add_child(KQUi.label(str(st.get("desc", "")), 13.5, KQUi.C_MUTED, true))
@@ -4298,34 +4382,34 @@ func show_stage_modal(idx: int) -> void:
 	if rules.is_empty():
 		rules = sub.get("rules", [])
 	if not rules.is_empty():
-		body.add_child(KQUi.label("社区规则", 14, KQUi.C_TEXT, false, true))
+		body.add_child(KQUi.label("Community rules", 14, KQUi.C_TEXT, false, true))
 		for r in rules:
 			body.add_child(KQUi.label("• " + str(r), 13, Color("#cfd6e2"), true))
 	var fa := KQUi.hbox(12)
 	body.add_child(fa)
 	var fv := KQUi.vbox(4)
 	fv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fv.add_child(KQUi.label("评分重点 Focus", 13.5, KQUi.C_GREEN, false, true))
+	fv.add_child(KQUi.label("Grading focus", 13.5, KQUi.C_GREEN, false, true))
 	for f in sub.get("focus", []):
 		fv.add_child(KQUi.label("✓ " + str(f), 12.5, Color("#cfe8dd"), true))
 	fa.add_child(fv)
 	var av := KQUi.vbox(4)
 	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	av.add_child(KQUi.label("避免 Avoid", 13.5, KQUi.C_RED, false, true))
+	av.add_child(KQUi.label("Avoid", 13.5, KQUi.C_RED, false, true))
 	for a in sub.get("avoid", []):
 		av.add_child(KQUi.label("× " + str(a), 12.5, Color("#f3c1bd"), true))
 	fa.add_child(av)
 	var badge: Dictionary = DataStore.get_badge(str(st.get("badgeId", "")))
 	if not badge.is_empty():
-		body.add_child(KQUi.pill("通关徽章：%s — %s" % [str(badge.get("name", "")), str(badge.get("desc", ""))], KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.10), 11))
+		body.add_child(KQUi.pill("Stage badge: %s — %s" % [str(badge.get("name", "")), str(badge.get("desc", ""))], KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.10), 11))
 	var tips: Array = st.get("tips", [])
 	if not tips.is_empty():
 		var tip_p := KQUi.panel(Color(1, 1, 1, 0.04), 11, 12.0, 9.0, KQUi.C_BORDER, 1)
-		tip_p.add_child(KQUi.label("小贴士：" + str(tips[0]), 12.5, KQUi.C_MUTED, true))
+		tip_p.add_child(KQUi.label("Tip: " + str(tips[0]), 12.5, KQUi.C_MUTED, true))
 		body.add_child(tip_p)
 	var footer: HBoxContainer = m.footer
 	var unlocked: bool = _stage_unlocked(st)
-	var start_b := KQUi.button("开始写作 →" if unlocked else "需要 %d Karma 解锁" % int(st.get("unlockAt", 0)), true if unlocked else false)
+	var start_b := KQUi.button("Start writing →" if unlocked else "Unlocks at %d Karma" % int(st.get("unlockAt", 0)), true if unlocked else false)
 	start_b.disabled = not unlocked
 	if unlocked:
 		start_b.pressed.connect(func():
@@ -4333,7 +4417,7 @@ func show_stage_modal(idx: int) -> void:
 			_enter_stage(idx, _next_thread_for_stage(idx), false)
 		)
 	footer.add_child(start_b)
-	var close_b := KQUi.button("关闭", false)
+	var close_b := KQUi.button("Close", false)
 	close_b.pressed.connect(_modal_close)
 	footer.add_child(close_b)
 
@@ -4363,7 +4447,7 @@ func _build_studio(arg: Dictionary) -> void:
 	var stage: Dictionary = camp[active_stage_idx]
 	var threads: Array = _stage_threads(stage)
 	if threads.is_empty():
-		var msg := KQUi.label("没有题目数据。", 16, KQUi.C_MUTED, true)
+		var msg := KQUi.label("No question data.", 16, KQUi.C_MUTED, true)
 		screen_host.add_child(msg)
 		return
 	studio_thread_idx = clampi(studio_thread_idx, 0, threads.size() - 1)
@@ -4404,29 +4488,29 @@ func _build_studio(arg: Dictionary) -> void:
 	# top bar
 	var top := KQUi.hbox(9)
 	v.add_child(top)
-	var back := KQUi.link_button("← 返回闯关", 13.5, KQUi.C_MUTED)
+	var back := KQUi.link_button("← Back to Campaign", 13.5, KQUi.C_MUTED)
 	back.pressed.connect(func():
 		_save_studio_draft()
 		show_screen("campaign")
 	)
 	top.add_child(back)
-	top.add_child(KQUi.pill("第 %d 关 · %s" % [active_stage_idx + 1, str(stage.get("short", stage.get("name", "")))], accent, Color(accent.r, accent.g, accent.b, 0.13), 11))
-	top.add_child(KQUi.pill("题目 %d / %d" % [studio_thread_idx + 1, threads.size()], Color("#e7ddcf"), Color(1, 1, 1, 0.055), 11))
+	top.add_child(KQUi.pill("Stage %d · %s" % [active_stage_idx + 1, str(stage.get("short", stage.get("name", "")))], accent, Color(accent.r, accent.g, accent.b, 0.13), 11))
+	top.add_child(KQUi.pill("Question %d / %d" % [studio_thread_idx + 1, threads.size()], Color("#e7ddcf"), Color(1, 1, 1, 0.055), 11))
 	top.add_child(KQUi.spacer(true))
-	top.add_child(KQUi.label("写作模式", 12, KQUi.C_DIM, false))
+	top.add_child(KQUi.label("Writing mode", 12, KQUi.C_DIM, false))
 	var mode_opt: OptionButton = KQUi.option_button(modes, modes.find(studio_mode))
 	mode_opt.custom_minimum_size.x = 152
 	mode_opt.item_selected.connect(func(idx_m: int):
 		studio_mode = str(modes[idx_m])
 		_save_studio_draft()
 		_refresh_editor_stats()
-		show_toast("已切换到模式：" + studio_mode)
+		show_toast("Switched to mode: " + studio_mode)
 	)
 	top.add_child(mode_opt)
-	var switch_b := KQUi.button("换一题 ↻", false, true)
+	var switch_b := KQUi.button("Next question ↻", false, true)
 	switch_b.pressed.connect(_switch_studio_thread)
 	top.add_child(switch_b)
-	var tut_b := KQUi.button("4 步教程", false, true, true)
+	var tut_b := KQUi.button("4-step guide", false, true, true)
 	tut_b.pressed.connect(show_tutorial)
 	top.add_child(tut_b)
 
@@ -4447,9 +4531,9 @@ func _build_studio(arg: Dictionary) -> void:
 	vs_h.add_child(vs_head)
 	var vs_title_row := KQUi.hbox(6)
 	vs_head.add_child(vs_title_row)
-	vs_title_row.add_child(KQUi.label("内心声音", 15, KQUiV4.C_PAPER_LIGHT, false, true))
+	vs_title_row.add_child(KQUi.label("Inner voices", 15, KQUiV4.C_PAPER_LIGHT, false, true))
 	vs_title_row.add_child(KQUi.label("INNER VOICES", 9, Color(0.95, 0.90, 0.82, 0.50), false))
-	studio_commentary_count_lbl = KQUi.label("实时点评 · 0 条", 10.5, Color("#b8a48c"), false)
+	studio_commentary_count_lbl = KQUi.label("Live notes · 0", 10.5, Color("#b8a48c"), false)
 	vs_head.add_child(studio_commentary_count_lbl)
 	studio_commentary_box = KQUi.hbox(8)
 	studio_commentary_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -4473,10 +4557,10 @@ func _build_studio(arg: Dictionary) -> void:
 	left_frame.add_child(lv)
 	var lhead := KQUi.hbox(8)
 	lv.add_child(lhead)
-	lhead.add_child(KQUi.label("◆ Writing Studio · 写作台", 16, Color("#ffe0b8"), false, true, true))
-	lhead.add_child(KQUi.pill("英文回复", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.18), 10))
+	lhead.add_child(KQUi.label("◆ Writing Studio", 16, Color("#ffe0b8"), false, true, true))
+	lhead.add_child(KQUi.pill("English reply", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.18), 10))
 	lhead.add_child(KQUi.spacer(true))
-	lhead.add_child(KQUi.label("目标 100–130 词 · 最少 20 词才能提交", 12, Color("#b8a48c"), false))
+	lhead.add_child(KQUi.label("Goal 100–130 words · 20 words minimum to submit", 12, Color("#b8a48c"), false))
 	prompt_lbl = KQUi.label(str(post.get("title", "")), 16, Color("#f7ead8"), true, true, true)
 	lv.add_child(prompt_lbl)
 	var sheet := PanelContainer.new()
@@ -4494,7 +4578,7 @@ func _build_studio(arg: Dictionary) -> void:
 
 	var bottom := KQUi.hbox(9)
 	lv.add_child(bottom)
-	word_lbl = KQUi.label("0 / 100 词", 14, Color("#ffcf87"), false, true)
+	word_lbl = KQUi.label("0 / 100 words", 14, Color("#ffcf87"), false, true)
 	word_lbl.custom_minimum_size.x = 108
 	bottom.add_child(word_lbl)
 	word_bar = KQUi.progress(0.0, 100.0, KQUi.C_ORANGE, 7.0)
@@ -4502,18 +4586,18 @@ func _build_studio(arg: Dictionary) -> void:
 	word_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	bottom.add_child(word_bar)
 	bottom.add_child(KQUi.spacer(true))
-	studio_meta_lbl = KQUi.label("草稿自动保存", 11.5, Color("#b8a48c"), false)
+	studio_meta_lbl = KQUi.label("Drafts auto-save", 11.5, Color("#b8a48c"), false)
 	bottom.add_child(studio_meta_lbl)
-	var clear_b := KQUi.button("清空", false, true, true)
+	var clear_b := KQUi.button("Clear", false, true, true)
 	clear_b.pressed.connect(_clear_editor)
 	bottom.add_child(clear_b)
-	var submit_b := KQUi.button("Submit 提交评分 →", true)
+	var submit_b := KQUi.button("Submit for a score →", true)
 	submit_b.custom_minimum_size = Vector2(176, 42)
 	submit_b.add_theme_font_size_override("font_size", 14)
 	submit_b.pressed.connect(_submit_studio)
 	bottom.add_child(submit_b)
 
-	anad_lbl = KQUi.label("ANAD 校准参考：中位数 366 词 / 17.7 句 · 本关目标 100–130 词", 11.5, Color("#b8a48c"), true)
+	anad_lbl = KQUi.label("ANAD reference: median 366 words / 17.7 sentences · this stage's goal: 100–130 words", 11.5, Color("#b8a48c"), true)
 	lv.add_child(anad_lbl)
 
 	# ---------------- right: prompt / rubric / scaffolds / phrase bank ----------------
@@ -4535,7 +4619,7 @@ func _build_studio(arg: Dictionary) -> void:
 	post_p.add_child(pv)
 	var pr_top := KQUi.hbox(7)
 	pr_top.add_child(KQUi.pill(str(sub.get("name", sub_id)), accent, Color(accent.r, accent.g, accent.b, 0.13), 10))
-	pr_top.add_child(KQUi.label("原帖 · %s" % str(post.get("flair", "Discussion")), 11.5, KQUi.C_MUTED, false))
+	pr_top.add_child(KQUi.label("Thread · %s" % str(post.get("flair", "Discussion")), 11.5, KQUi.C_MUTED, false))
 	pr_top.add_child(KQUi.spacer(true))
 	pr_top.add_child(KQUi.label("▲ %d" % int(post.get("score", 0)), 11.5, KQUi.C_ORANGE_LIGHT, false, true))
 	pv.add_child(pr_top)
@@ -4548,9 +4632,9 @@ func _build_studio(arg: Dictionary) -> void:
 	var author_id: String = str(post.get("author", ""))
 	var authors: Dictionary = DataStore.authors()
 	var author_name: String = str(authors.get(author_id, {}).get("name", author_id))
-	pf.add_child(KQUi.label("u/%s · %s 小时前" % [author_name, str(post.get("hours", post.get("time", "")))], 11, KQUi.C_DIM, false))
+	pf.add_child(KQUi.label("u/%s · %s h ago" % [author_name, str(post.get("hours", post.get("time", "")))], 11, KQUi.C_DIM, false))
 	pf.add_child(KQUi.spacer(true))
-	var full_b := KQUi.link_button("打开原帖与评论 →", 12, accent)
+	var full_b := KQUi.link_button("Open thread & comments →", 12, accent)
 	full_b.pressed.connect(func(): show_post_modal(str(post.get("id", ""))))
 	pf.add_child(full_b)
 	pv.add_child(pf)
@@ -4558,7 +4642,7 @@ func _build_studio(arg: Dictionary) -> void:
 	var studio_thread_clue: Dictionary = _thread_clue_for_stage_idx(active_stage_idx)
 	if not studio_thread_clue.is_empty():
 		var th_found: bool = RpgSystem.has_clue(save, str(studio_thread_clue.get("id", "")))
-		studio_post_clue_lbl = KQUi.label(("✓ 读帖线索已收录 · 「%s」" % str(studio_thread_clue.get("title", ""))) if th_found else "◇ 打开原帖，可发现本门读帖线索（首次 +8 XP）", 11.0, Color("#7fe3b0") if th_found else Color("#ffcf87"), true)
+		studio_post_clue_lbl = KQUi.label(("✓ Reading clue found · \"%s\"" % str(studio_thread_clue.get("title", ""))) if th_found else "◇ Open the thread to find this gate's reading clue (first time +8 XP)", 11.0, Color("#7fe3b0") if th_found else Color("#ffcf87"), true)
 		pv.add_child(studio_post_clue_lbl)
 
 	# rubric card
@@ -4566,7 +4650,7 @@ func _build_studio(arg: Dictionary) -> void:
 	rv.add_child(rub_p)
 	var rub_v := KQUi.vbox(4)
 	rub_p.add_child(rub_v)
-	rub_v.add_child(KQUi.label("评分重点 · RUBRIC", 12, KQUi.C_ORANGE_LIGHT, false, true))
+	rub_v.add_child(KQUi.label("GRADING FOCUS · RUBRIC", 12, KQUi.C_ORANGE_LIGHT, false, true))
 	var rs: String = _text_of(sub.get("ruleSummary", sub.get("tagline", "")))
 	if rs != "":
 		rub_v.add_child(KQUi.label(rs, 12, KQUi.C_MUTED, true))
@@ -4576,7 +4660,7 @@ func _build_studio(arg: Dictionary) -> void:
 		var avoid_parts: Array = []
 		for av in sub.get("avoid", []):
 			avoid_parts.append(str(av))
-		rub_v.add_child(KQUi.label("避免：" + "、".join(PackedStringArray(avoid_parts)), 11.5, Color("#e7b1ac"), true))
+		rub_v.add_child(KQUi.label("Avoid: " + ", ".join(PackedStringArray(avoid_parts)), 11.5, Color("#e7b1ac"), true))
 
 	# scaffolds
 	var sc_data: Array = sub.get("scaffold", [])
@@ -4585,7 +4669,7 @@ func _build_studio(arg: Dictionary) -> void:
 		rv.add_child(sc_p)
 		var scv := KQUi.vbox(6)
 		sc_p.add_child(scv)
-		scv.add_child(KQUi.label("1-2-3 模板 · 点一下插入到光标", 12, KQUi.C_ORANGE_LIGHT, false, true))
+		scv.add_child(KQUi.label("1-2-3 templates · click to insert at the cursor", 12, KQUi.C_ORANGE_LIGHT, false, true))
 		var shown_sc: int = 0
 		for sc in sc_data:
 			if shown_sc >= 4:
@@ -4603,7 +4687,7 @@ func _build_studio(arg: Dictionary) -> void:
 			if hint != "":
 				stv.add_child(KQUi.label(hint, 11.5, KQUi.C_MUTED, true))
 			var ins_text: String = str(sc.get("insert", sc.get("ex", "")))
-			var ins_b := KQUi.button("插入", false, true, true)
+			var ins_b := KQUi.button("Insert", false, true, true)
 			ins_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			ins_b.pressed.connect(_insert_text.bind(ins_text))
 			srow.add_child(ins_b)
@@ -4616,7 +4700,7 @@ func _build_studio(arg: Dictionary) -> void:
 		rv.add_child(up_p)
 		var upv := KQUi.vbox(6)
 		up_p.add_child(upv)
-		upv.add_child(KQUi.label("升级短语 · 点击插入（提交后前 2 个收入卡片册）", 12, KQUi.C_ORANGE_LIGHT, false, true))
+		upv.add_child(KQUi.label("Upgrade phrases · click to insert (the first 2 after submitting become cards)", 12, KQUi.C_ORANGE_LIGHT, false, true))
 		var flow := KQUi.hflow(6, 6)
 		upv.add_child(flow)
 		for k in range(mini(7, ups.size())):
@@ -4633,13 +4717,13 @@ func _refresh_editor_stats() -> void:
 	var words: int = KQGrader.word_count(studio_text)
 	if word_lbl != null:
 		if words >= 100 and words <= 130:
-			word_lbl.text = "%d 词 · 达标 ✓" % words
+			word_lbl.text = "%d words · on target ✓" % words
 			word_lbl.add_theme_color_override("font_color", Color("#58cfae"))
 		elif words > 130:
-			word_lbl.text = "%d / 100 词" % words
+			word_lbl.text = "%d / 100 words" % words
 			word_lbl.add_theme_color_override("font_color", KQUiV4.C_OCHRE_LIGHT)
 		else:
-			word_lbl.text = "%d / 100 词" % words
+			word_lbl.text = "%d / 100 words" % words
 			word_lbl.add_theme_color_override("font_color", KQUiV4.C_OCHRE_LIGHT)
 	if word_bar != null:
 		word_bar.value = clampf(float(words) / 100.0 * 100.0, 0.0, 100.0)
@@ -4647,14 +4731,14 @@ func _refresh_editor_stats() -> void:
 		word_bar.add_theme_stylebox_override("fill", KQUi.style_flat(col, 4, 0.0, 0.0))
 	if anad_lbl != null:
 		if words == 0:
-			anad_lbl.text = "ANAD 校准参考：中位数 366 词 / 17.7 句 · 本关目标 100–130 词"
+			anad_lbl.text = "ANAD reference: median 366 words / 17.7 sentences · this stage's goal: 100–130 words"
 			anad_lbl.add_theme_color_override("font_color", KQUiV4.C_DIM)
 		else:
 			var sents: Array = KQGrader.split_sentences(studio_text)
 			var ns: int = sents.size()
 			var avg: float = float(words) / float(maxi(1, ns))
 			var pctl: int = int(round(KQGrader.anad_percentile("sent", float(ns))))
-			anad_lbl.text = "ANAD 语料校准：当前 %d 词 / %d 句 · 平均 %.1f 词每句 · 句数分位 P%d（参考中位数 17.7 句）" % [words, ns, avg, pctl]
+			anad_lbl.text = "ANAD calibration: %d words / %d sentences now · %.1f words per sentence · sentence percentile P%d (median 17.7 sentences)" % [words, ns, avg, pctl]
 			anad_lbl.add_theme_color_override("font_color", Color("#a8a290"))
 	_refresh_studio_commentary()
 
@@ -4697,7 +4781,7 @@ func _refresh_studio_commentary() -> void:
 	var found: int = RpgSystem.clue_count(save, stage_id, content)
 	var total: int = RpgSystem.clues_for_stage(stage_id, content).size()
 	if studio_commentary_count_lbl != null:
-		studio_commentary_count_lbl.text = "实时点评 · %d 条 · 线索 %d/%d" % [entries.size(), found, total]
+		studio_commentary_count_lbl.text = "Live notes · %d · Clues %d/%d" % [entries.size(), found, total]
 	_render_studio_commentary()
 
 func _render_studio_commentary() -> void:
@@ -4723,7 +4807,7 @@ func _render_studio_commentary() -> void:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.tooltip_text = "内心声音 · %s（实时提示，不改评分）" % str(ent.get("voice_name", ""))
+		card.tooltip_text = "Inner voices · %s (live hints, never change the score)" % str(ent.get("voice_name", ""))
 		var border_col: Color = Color(col.r, col.g, col.b, 0.38)
 		var border_w: int = 1
 		if src == "clue" and fresh:
@@ -4755,16 +4839,16 @@ func _render_studio_commentary() -> void:
 		var tag_col: Color = Color("#b8a48c")
 		if src == "clue":
 			var ctitle: String = str(ent.get("clue_title", ""))
-			tag_txt = ("✦ 新线索 · 「%s」" % ctitle) if fresh else ("线索 · 「%s」" % ctitle)
+			tag_txt = ("✦ New clue · \"%s\"" % ctitle) if fresh else ("Clue · \"%s\"" % ctitle)
 			tag_col = Color("#ffcf87") if fresh else Color("#e7c27a")
 		elif src == "check":
-			tag_txt = "实时点评"
+			tag_txt = "Live notes"
 			tag_col = Color("#d8ccb6")
 			if str(ent.get("thought_bonus", "")) == "breath_punctuation":
-				tag_txt = "思绪 · 结构早现"
+				tag_txt = "Thought · Structure early"
 				tag_col = Color("#ffcf87")
 		else:
-			tag_txt = "起笔提示" if empty_draft else "下一步"
+			tag_txt = "Opening hint" if empty_draft else "Next step"
 			tag_col = Color("#b8a48c")
 		var tag_lbl := KQUi.label(tag_txt, 10, tag_col, false)
 		tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4800,7 +4884,7 @@ func _save_studio_draft() -> void:
 	save["studio_draft"] = d
 	write_save()
 	if studio_meta_lbl != null:
-		studio_meta_lbl.text = "草稿已保存 %s" % Time.get_time_string_from_system().substr(0, 5)
+		studio_meta_lbl.text = "Draft saved %s" % Time.get_time_string_from_system().substr(0, 5)
 
 func _insert_text(insert: String) -> void:
 	if editor_ref == null:
@@ -4815,7 +4899,7 @@ func _clear_editor() -> void:
 	editor_ref.text = ""
 	_on_editor_changed()
 	editor_ref.grab_focus()
-	show_toast("写作台已清空（草稿稍后自动保存）。")
+	show_toast("Writing Studio cleared (drafts will auto-save shortly).")
 
 func _switch_studio_thread() -> void:
 	var th: Array = _stage_threads(DataStore.campaign()[active_stage_idx])
@@ -4832,7 +4916,7 @@ func _switch_studio_thread() -> void:
 	save["studio_draft"] = d
 	write_save()
 	show_screen("studio", {"stage": active_stage_idx, "thread": studio_thread_idx, "fresh": false, "_prepared": true, "keep_text": true})
-	show_toast("已换到题目 %d / %d，草稿保留。" % [studio_thread_idx + 1, th.size()])
+	show_toast("Switched to question %d / %d; your draft is kept." % [studio_thread_idx + 1, th.size()])
 
 # ============================================================ submit + grading + result
 func _submit_studio() -> void:
@@ -4841,7 +4925,7 @@ func _submit_studio() -> void:
 	var text: String = editor_ref.text.strip_edges()
 	var words: int = KQGrader.word_count(text)
 	if words < 20:
-		show_toast("至少写 20 个英文单词再提交（目标 100+ 词）。")
+		show_toast("Write at least 20 English words before submitting (goal 100+).")
 		return
 	var camp: Array = DataStore.campaign()
 	var stage: Dictionary = camp[active_stage_idx]
@@ -4889,11 +4973,11 @@ func _submit_studio() -> void:
 	# R18: +30 mastery XP is per question (first 85+ on each of the 20 questions); +5 rep stays per stage first mastery.
 	var first_mastery_for_rep: bool = score >= 85 and not was_stage_mastered
 	var first_mastery_for_xp: bool = score >= 85 and not was_question_mastered
-	# R16: per-question casebook progress (attempts / best / 已读) persisted for all 20 questions.
+	# R16: per-question casebook progress (attempts / best / read) persisted for all 20 questions.
 	RpgSystem.record_question_progress(save, post_id, score, today)
 
 	save["karma"] = int(save.get("karma", 0)) + int(result.get("karma", 0))
-	# R17: stationery + thought coin bonus applies to submission 羽毛 rewards as well (Grader coins untouched)
+	# R17: stationery + thought coin bonus applies to submission feather rewards as well (Grader coins untouched)
 	var rules16: Dictionary = _rpg_rules_dict()
 	var content16: Dictionary = DataStore.rpg_content
 	var sub_coin_base16: int = maxi(0, int(result.get("coins", 0)))
@@ -4972,15 +5056,15 @@ func _submit_studio() -> void:
 		if typeof(rep16) == TYPE_DICTIONARY:
 			rpg_xp_total16 += int(rep16.get("xp_gained", 0))
 	# R15 thought cabinet effects on submission (reward hints; grading/score itself untouched):
-	# - 先别急着下结论: first submission of this case below 85 returns +1 inspiration.
-	# - 五门常客: first submission of the day grants +5 inspiration.
+	# - Hold the Verdict: first submission of this case below 85 returns +1 inspiration.
+	# - Five Gates Regular: first submission of the day grants +5 inspiration.
 	var thought_notes: Array = []
 	if RpgSystem.thought_equipped(save, "hold_conclusion") and first_attempt and score < 85:
 		save["inspiration"] = int(save.get("inspiration", 0)) + 1
-		thought_notes.append("先别急着下结论 · 每案首次未达 85 分，返还 1 灵感")
+		thought_notes.append("Hold the Verdict · first sub-85 submission on each case refunds 1 inspiration")
 	if RpgSystem.thought_equipped(save, "five_gates_regular") and first_today:
 		save["inspiration"] = int(save.get("inspiration", 0)) + 5
-		thought_notes.append("五门常客 · 今日首个案件 +5 灵感")
+		thought_notes.append("Five Gates Regular · first case of the day +5 inspiration")
 	result["thought_notes"] = thought_notes
 	result["thoughts_unlocked"] = grant16.get("thoughts_unlocked", [])
 	result["rpg_xp_gained"] = rpg_xp_total16
@@ -4991,7 +5075,7 @@ func _submit_studio() -> void:
 	write_save()
 	refresh_header()
 	# update autosave label behind result modal
-	var saved_label_text: String = "草稿已保存 %s" % Time.get_time_string_from_system().substr(0, 5)
+	var saved_label_text: String = "Draft saved %s" % Time.get_time_string_from_system().substr(0, 5)
 	if studio_meta_lbl != null:
 		studio_meta_lbl.text = saved_label_text
 	last_submit_result = result.duplicate(true)
@@ -5048,7 +5132,7 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 	var camp: Array = DataStore.campaign()
 	var score: int = int(result.get("score", 0))
 	var col: Color = _score_color(score)
-	var m: Dictionary = _modal_begin("提交评分结果", 936.0, 736.0, "GRADING RESULT")
+	var m: Dictionary = _modal_begin("Submission result", 936.0, 736.0, "GRADING RESULT")
 	var body: VBoxContainer = m.body
 
 	var top := KQUi.hbox(16)
@@ -5064,33 +5148,33 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 	top.add_child(iv)
 	var pill_row := KQUi.hflow(6, 6)
 	pill_row.add_child(KQUi.pill(str(result.get("grade_label", "")), col, Color(col.r, col.g, col.b, 0.15), 11))
-	pill_row.add_child(KQUi.pill("第 %d 关 · %s" % [active_stage_idx + 1, str(stage.get("name", ""))], KQUi.C_TEXT, Color(1, 1, 1, 0.06), 11))
+	pill_row.add_child(KQUi.pill("Stage %d · %s" % [active_stage_idx + 1, str(stage.get("name", ""))], KQUi.C_TEXT, Color(1, 1, 1, 0.06), 11))
 	pill_row.add_child(KQUi.pill(str(result.get("mode", studio_mode)), KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.13), 11))
-	pill_row.add_child(KQUi.pill("好评重点达成 %d / %d" % [_count_good_checks(result), result.get("checks", []).size()], Color("#cfe8dd"), Color(0.3, 0.83, 0.6, 0.10), 11))
+	pill_row.add_child(KQUi.pill("Grading points hit %d / %d" % [_count_good_checks(result), result.get("checks", []).size()], Color("#cfe8dd"), Color(0.3, 0.83, 0.6, 0.10), 11))
 	iv.add_child(pill_row)
 	iv.add_child(KQUi.label(str(post.get("title", "")), 18, KQUi.C_TEXT, true, true, true))
-	iv.add_child(KQUi.label("%d 词 · %d 句 · 平均 %.1f 词/句 · 本篇最佳 %d 分 · 提交 %d 次" % [int(result.get("word_count", 0)), int(result.get("sentence_count", 0)), float(result.get("avg_sentence", 0.0)), int(_stage_rec(active_stage_idx).get("best", 0)), int(_stage_rec(active_stage_idx).get("attempts", 0))], 12, KQUi.C_MUTED, false))
+	iv.add_child(KQUi.label("%d words · %d sentences · %.1f words/sentence · best %d · %d submissions" % [int(result.get("word_count", 0)), int(result.get("sentence_count", 0)), float(result.get("avg_sentence", 0.0)), int(_stage_rec(active_stage_idx).get("best", 0)), int(_stage_rec(active_stage_idx).get("attempts", 0))], 12, KQUi.C_MUTED, false))
 	var reward_row := KQUi.hflow(6, 6)
 	reward_row.add_child(KQUi.pill("+%d Karma" % int(result.get("karma", 0)), KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.15), 11))
 	reward_row.add_child(KQUi.pill("+%d XP" % int(result.get("xp", 0)), KQUi.C_BLUE, Color(0.4, 0.65, 1.0, 0.13), 11))
-	reward_row.add_child(KQUi.pill("+%d 羽毛" % int(result.get("coins", 0)), KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.11), 11))
+	reward_row.add_child(KQUi.pill("+%d feathers" % int(result.get("coins", 0)), KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.11), 11))
 	iv.add_child(reward_row)
 
-	# R16: RPG XP / reputation / level rewards row (keeps legacy Karma/XP/羽毛 pills above untouched)
+	# R16: RPG XP / reputation / level rewards row (keeps legacy Karma/XP/feather pills above untouched)
 	var rpg_row := KQUi.hflow(6, 6)
 	if int(result.get("coins_bonus", 0)) > 0:
-		rpg_row.add_child(KQUi.pill("✎ 文具 · 墨币 +%d" % int(result.get("coins_bonus", 0)), Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
+		rpg_row.add_child(KQUi.pill("✎ Stationery · coins +%d" % int(result.get("coins_bonus", 0)), Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
 	var rpg_gain: int = int(result.get("rpg_xp_gained", 0))
 	if rpg_gain > 0:
-		rpg_row.add_child(KQUi.pill("+%d 经验" % rpg_gain, Color("#9fe8c8"), Color(0.25, 0.65, 0.50, 0.16), 11))
+		rpg_row.add_child(KQUi.pill("+%d XP" % rpg_gain, Color("#9fe8c8"), Color(0.25, 0.65, 0.50, 0.16), 11))
 	var rep_gain: int = int(result.get("rep_gain", 0))
 	if rep_gain > 0:
-		rpg_row.add_child(KQUi.pill("+%d 声望 · %s" % [rep_gain, _r16_stage_short(str(result.get("rep_stage", "")))], Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
+		rpg_row.add_child(KQUi.pill("+%d reputation · %s" % [rep_gain, _r16_stage_short(str(result.get("rep_stage", "")))], Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
 	var grant_res: Dictionary = result.get("level_grant", {})
 	if bool(grant_res.get("ok", false)):
-		rpg_row.add_child(KQUi.pill("升级 Lv.%d" % int(grant_res.get("new_level", 1)), Color("#1b1206"), Color("#ffc857"), 11))
+		rpg_row.add_child(KQUi.pill("Level up: Lv.%d" % int(grant_res.get("new_level", 1)), Color("#1b1206"), Color("#ffc857"), 11))
 		if str(grant_res.get("summary", "")) != "":
-			rpg_row.add_child(KQUi.pill("Lv.%d 奖励 · %s" % [int(grant_res.get("new_level", 1)), str(grant_res.get("summary", ""))], Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
+			rpg_row.add_child(KQUi.pill("Lv.%d reward · %s" % [int(grant_res.get("new_level", 1)), str(grant_res.get("summary", ""))], Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.16), 11))
 	if rpg_row.get_child_count() > 0:
 		iv.add_child(rpg_row)
 
@@ -5098,11 +5182,11 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 		var nb_row := KQUi.hflow(6, 6)
 		var badge_xp18: int = RpgSystem.badge_xp_value(_rpg_rules_dict())
 		for nb in new_badges:
-			nb_row.add_child(KQUi.pill("★ 新徽章 · %s · +%d 经验" % [str(nb.get("name", "")), badge_xp18], Color("#1b1206"), Color("#ffc857"), 11))
+			nb_row.add_child(KQUi.pill("★ New badge · %s · +%d XP" % [str(nb.get("name", "")), badge_xp18], Color("#1b1206"), Color("#ffc857"), 11))
 		body.add_child(nb_row)
 	elif not result.get("added_cards", []).is_empty():
 		var card_row := KQUi.hflow(6, 6)
-		card_row.add_child(KQUi.label("新词汇卡：", 12, KQUi.C_MUTED, false))
+		card_row.add_child(KQUi.label("New word cards: ", 12, KQUi.C_MUTED, false))
 		for ph in result.get("added_cards", []):
 			card_row.add_child(KQUi.pill("+ " + str(ph), KQUi.C_PURPLE, Color(0.69, 0.55, 1.0, 0.13), 11))
 		body.add_child(card_row)
@@ -5113,10 +5197,10 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 	if not t_notes.is_empty() or not t_unlocked.is_empty():
 		var trow := KQUi.hflow(6, 6)
 		for note in t_notes:
-			trow.add_child(KQUi.pill("✦ 思绪 · " + str(note), Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.18), 11))
+			trow.add_child(KQUi.pill("✦ Thought · " + str(note), Color("#ffe0a8"), Color(0.85, 0.55, 0.25, 0.18), 11))
 		for tid in t_unlocked:
 			var td: Dictionary = DataStore.rpg_thought(str(tid))
-			trow.add_child(KQUi.pill("新思绪 · 「%s」" % str(td.get("name", tid)), Color("#bff0dc"), Color(0.25, 0.65, 0.50, 0.16), 11))
+			trow.add_child(KQUi.pill("New thought · \"%s\"" % str(td.get("name", tid)), Color("#bff0dc"), Color(0.25, 0.65, 0.50, 0.16), 11))
 		body.add_child(trow)
 
 	body.add_child(KQUi.line_sep())
@@ -5129,7 +5213,7 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 	left_v.size_flags_stretch_ratio = 1.08
 	cols.add_child(left_v)
 	var strengths: Array = result.get("strengths", [])
-	left_v.add_child(KQUi.label("做得好的地方", 14, KQUi.C_GREEN, false, true))
+	left_v.add_child(KQUi.label("What worked", 14, KQUi.C_GREEN, false, true))
 	var s_shown: int = 0
 	for s in strengths:
 		if s_shown >= 4:
@@ -5138,9 +5222,9 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 		left_v.add_child(KQUi.label("• " + str(s), 12.5, Color("#cfe8dd"), true))
 	var issues: Array = result.get("issues", [])
 	left_v.add_child(KQUi.vsep(2))
-	left_v.add_child(KQUi.label("逐条修改建议（%d 条）" % issues.size(), 14, KQUi.C_TEXT, false, true))
+	left_v.add_child(KQUi.label("Line-by-line suggestions (%d)" % issues.size(), 14, KQUi.C_TEXT, false, true))
 	if issues.is_empty():
-		left_v.add_child(KQUi.label("没有发现明显问题，表达已经很干净。可以再打磨一个升级短语，冲 90+。", 12.5, Color("#cfe8dd"), true))
+		left_v.add_child(KQUi.label("No obvious problems — the writing is clean. Polish one upgrade phrase to push for 90+.", 12.5, Color("#cfe8dd"), true))
 	else:
 		var shown_i: int = 0
 		for it in issues:
@@ -5155,13 +5239,13 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 				bb += "\n[color=#8f9bb0]%s[/color]" % _bb_escape(expl)
 			ip.add_child(KQUi.rich(bb, 12.5))
 		if issues.size() > 7:
-			left_v.add_child(KQUi.label("… 另有 %d 条，可点「再改一版」继续打磨。" % (issues.size() - 7), 11.5, KQUi.C_DIM, true))
+			left_v.add_child(KQUi.label("… plus %d more; hit \"Revise again\" to keep polishing." % (issues.size() - 7), 11.5, KQUi.C_DIM, true))
 
 	# right column: upgrades & revision
 	var right_v := KQUi.vbox(6)
 	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(right_v)
-	right_v.add_child(KQUi.label("升级短语 · 学会就能加分", 14, KQUi.C_ORANGE_LIGHT, false, true))
+	right_v.add_child(KQUi.label("Upgrade phrases · learn them and score higher", 14, KQUi.C_ORANGE_LIGHT, false, true))
 	var ups: Array = result.get("upgrades", [])
 	for k in range(mini(3, ups.size())):
 		var up: Dictionary = ups[k]
@@ -5175,21 +5259,21 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 		if str(up.get("ex", "")) != "":
 			upv.add_child(KQUi.label("e.g. " + str(up.get("ex", "")), 11.5, Color("#9aa6bb"), true))
 	right_v.add_child(KQUi.vsep(2))
-	right_v.add_child(KQUi.label("修改稿预览（本地修正拼写 / 大小写 / 句末标点）", 13, KQUi.C_TEXT, false, true))
+	right_v.add_child(KQUi.label("Revised draft preview (local fixes: spelling / capitals / end punctuation)", 13, KQUi.C_TEXT, false, true))
 	var rev_p := KQUi.panel(Color(0.02, 0.03, 0.055, 0.85), 10, 11.0, 9.0, KQUi.C_BORDER, 1)
 	right_v.add_child(rev_p)
 	var rev_txt: String = str(result.get("revision", ""))
-	var rev_l := KQUi.label(rev_txt if rev_txt != "" else "（空）", 12, Color("#c9d2e0"), true)
+	var rev_l := KQUi.label(rev_txt if rev_txt != "" else "(empty)", 12, Color("#c9d2e0"), true)
 	rev_p.add_child(rev_l)
 	var rev_btns := KQUi.hbox(6)
 	right_v.add_child(rev_btns)
-	var copy_b := KQUi.button("复制修改稿", false, true)
+	var copy_b := KQUi.button("Copy revised draft", false, true)
 	copy_b.pressed.connect(func():
 		DisplayServer.clipboard_set(rev_txt)
-		show_toast("修改稿已复制到剪贴板。")
+		show_toast("Revised draft copied to the clipboard.")
 	)
 	rev_btns.add_child(copy_b)
-	var rewrite_b := KQUi.button("用修改稿重写", false, true)
+	var rewrite_b := KQUi.button("Rewrite with the revised draft", false, true)
 	rewrite_b.pressed.connect(func(): _on_result_rewrite(rev_txt))
 	rev_btns.add_child(rewrite_b)
 
@@ -5201,14 +5285,14 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 			next_idx = i
 			break
 	if next_idx >= 0:
-		var next_b := KQUi.button("继续下一关 · %s →" % str(camp[next_idx].get("short", camp[next_idx].get("name", ""))), true)
+		var next_b := KQUi.button("Continue to next stage · %s →" % str(camp[next_idx].get("short", camp[next_idx].get("name", ""))), true)
 		next_b.pressed.connect(func():
 			_modal_close()
 			_enter_stage(next_idx, _next_thread_for_stage(next_idx), false)
 		)
 		footer.add_child(next_b)
 	else:
-		var camp_b := KQUi.button("返回闯关页 →", true)
+		var camp_b := KQUi.button("Back to Campaign →", true)
 		camp_b.pressed.connect(func():
 			_modal_close()
 			show_screen("campaign")
@@ -5217,22 +5301,22 @@ func _show_result(result: Dictionary, stage: Dictionary, post: Dictionary, new_b
 	var mastered_now: bool = bool(_stage_rec(active_stage_idx).get("mastered", false))
 	var claimed_now: bool = bool(save.get("crpg", {}).get("claimed", {}).get(str(active_stage_idx), false))
 	if mastered_now and not claimed_now:
-		var claim_b := KQUi.button("回五门广场找导师领赏 →", false)
+		var claim_b := KQUi.button("Return to the Five Gates Plaza to claim your reward →", false)
 		claim_b.pressed.connect(func():
 			_modal_close()
 			_crpg_go_camp_for_stage(active_stage_idx)
 		)
 		footer.add_child(claim_b)
-	var again_b := KQUi.button("再改一版", false)
+	var again_b := KQUi.button("Revise again", false)
 	again_b.pressed.connect(func():
 		_modal_close()
 		if editor_ref != null:
 			editor_ref.grab_focus()
-		show_toast("继续打磨：改完再点 Submit，最佳分只升不降。")
+		show_toast("Keep polishing: edit and hit Submit again; your best score never goes down.")
 	)
 	footer.add_child(again_b)
 	footer.add_child(KQUi.spacer(true))
-	var close_b := KQUi.button("留在本关", false, true, true)
+	var close_b := KQUi.button("Stay on this stage", false, true, true)
 	close_b.pressed.connect(_modal_close)
 	footer.add_child(close_b)
 
@@ -5251,7 +5335,7 @@ func _on_result_rewrite(revision: String) -> void:
 	_on_editor_changed()
 	_save_studio_draft()
 	_modal_close()
-	show_toast("修改稿已填入写作台，可以继续润色再提交。")
+	show_toast("Revised draft loaded into the Writing Studio; polish and submit again.")
 	editor_ref.grab_focus()
 
 func _bb_escape(s: String) -> String:
@@ -5297,16 +5381,16 @@ func _build_archive() -> void:
 	abar.custom_minimum_size = Vector2(4, 28)
 	abar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(abar)
-	head.add_child(KQUi.label("档案室", 29, KQUi.C_TEXT, false, true, true))
-	head.add_child(KQUi.label("·  Archive", 16, KQUi.C_MUTED, false, false, true))
-	var sum_pill := KQUi.pill("20 道游戏原帖 · 20,274 条 MADOC 数据", KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.10), 11)
+	head.add_child(KQUi.label("Archive", 29, KQUi.C_TEXT, false, true, true))
+	head.add_child(KQUi.label("·  Threads · Notebook · Word cards · Badges", 16, KQUi.C_MUTED, false, false, true))
+	var sum_pill := KQUi.pill("20 curated game threads · 20,274 MADOC posts", KQUi.C_GOLD, Color(1, 0.78, 0.3, 0.10), 11)
 	sum_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sum_pill)
 	head.add_child(KQUi.spacer(true))
-	var per_b := KQUi.button("虚拟人设", false, true, true)
+	var per_b := KQUi.button("Persona", false, true, true)
 	per_b.pressed.connect(show_persona_modal)
 	head.add_child(per_b)
-	var tut_b := KQUi.button("4 步教程", false, true, true)
+	var tut_b := KQUi.button("4-step guide", false, true, true)
 	tut_b.pressed.connect(show_tutorial)
 	head.add_child(tut_b)
 
@@ -5322,12 +5406,12 @@ func _build_archive() -> void:
 
 	var tabs := KQUi.hbox(7)
 	left.add_child(tabs)
-	tabs.add_child(_archive_tab_btn("原帖 · 20", "posts"))
-	tabs.add_child(_archive_tab_btn("笔记本 · %d" % int(save.stats.get("submissions", 0)), "notebook"))
-	tabs.add_child(_archive_tab_btn("单词卡片 · %d" % save.word_cards.size(), "cards"))
-	tabs.add_child(_archive_tab_btn("徽章 · %d/12" % save.get("badges", []).size(), "badges"))
+	tabs.add_child(_archive_tab_btn("Threads · 20", "posts"))
+	tabs.add_child(_archive_tab_btn("Notebook · %d" % int(save.stats.get("submissions", 0)), "notebook"))
+	tabs.add_child(_archive_tab_btn("Word cards · %d" % save.word_cards.size(), "cards"))
+	tabs.add_child(_archive_tab_btn("Badges · %d/12" % save.get("badges", []).size(), "badges"))
 	tabs.add_child(KQUi.spacer(true))
-	tabs.add_child(KQUi.label("每天都能回来复习", 11.5, KQUi.C_DIM, false))
+	tabs.add_child(KQUi.label("Come back to review any day", 11.5, KQUi.C_DIM, false))
 
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -5369,11 +5453,11 @@ func _build_archive() -> void:
 	var ch := KQUi.hbox(9)
 	ch.add_child(_avatar_tex("npc_teacher", 38))
 	var cn := KQUi.vbox(0)
-	cn.add_child(KQUi.label("◆ 3D 潮汐档案馆 · TIDAL ARCHIVE HALL", 13.5, Color("#ffe1c2"), false, true))
-	cn.add_child(KQUi.label("Godot 4 Forward+ · 2K PBR · Blender 高模 GLB", 11, KQUi.C_DIM, false))
+	cn.add_child(KQUi.label("◆ 3D TIDAL ARCHIVE HALL", 13.5, Color("#ffe1c2"), false, true))
+	cn.add_child(KQUi.label("Godot 4 Forward+ · 2K PBR · Blender HD GLB", 11, KQUi.C_DIM, false))
 	ch.add_child(cn)
 	cv.add_child(ch)
-	cv.add_child(KQUi.label("绿铜穹顶、玫瑰窗、巨型书架与卡片目录柜悬浮在墨绿海雾中，潮池纸船随波轻晃。移动鼠标可轻微转动视角。", 12, KQUi.C_MUTED, true))
+	cv.add_child(KQUi.label("Patina dome, rose window, giant bookshelves and card catalogue float in deep-green sea mist while paper boats bob in the tide pool. Move the mouse to turn the view slightly.", 12, KQUi.C_MUTED, true))
 
 func _archive_tab_btn(text: String, tab: String) -> Button:
 	var active: bool = archive_tab == tab
@@ -5390,7 +5474,7 @@ func _archive_posts_tab(content: VBoxContainer) -> void:
 	var filter_row := KQUi.hflow(7, 7)
 	content.add_child(filter_row)
 	var total_all: bool = archive_sub_filter == "all" or archive_sub_filter == ""
-	var all_b := KQUi.button("全部 · %d" % DataStore.posts().size(), total_all, true)
+	var all_b := KQUi.button("All · %d" % DataStore.posts().size(), total_all, true)
 	all_b.pressed.connect(func():
 		archive_sub_filter = "all"
 		show_screen("archive")
@@ -5406,7 +5490,7 @@ func _archive_posts_tab(content: VBoxContainer) -> void:
 			show_screen("archive")
 		)
 		filter_row.add_child(sb)
-	content.add_child(KQUi.label("游戏内原帖：来自 R/AskHistorians、R/NeutralPolitics、R/AmITheAsshole、R/ExplainLikeImFive、R/HistoryMemes 的 20 道深度帖，含正文与评论区。点「以此帖写作」可直接进入对应关卡。", 12.5, KQUi.C_MUTED, true))
+	content.add_child(KQUi.label("Game threads: 20 in-depth posts from r/AskHistorians, r/NeutralPolitics, r/AmITheAsshole, r/ExplainLikeImFive and r/HistoryMemes, with bodies and comments. Click \"Write from this thread\" to jump straight to its stage.", 12.5, KQUi.C_MUTED, true))
 	var posts: Array = DataStore.posts()
 	var shown: int = 0
 	for p in posts:
@@ -5415,7 +5499,7 @@ func _archive_posts_tab(content: VBoxContainer) -> void:
 		shown += 1
 		content.add_child(_post_list_card(p))
 	if shown == 0:
-		content.add_child(KQUi.label("这里还没有帖子。", 13, KQUi.C_MUTED, true))
+		content.add_child(KQUi.label("No posts here yet.", 13, KQUi.C_MUTED, true))
 
 func _post_list_card(p: Dictionary) -> PanelContainer:
 	var sub_id: String = str(p.get("sub", ""))
@@ -5439,12 +5523,12 @@ func _post_list_card(p: Dictionary) -> PanelContainer:
 	var authors: Dictionary = DataStore.authors()
 	var author_id: String = str(p.get("author", ""))
 	var aname: String = str(authors.get(author_id, {}).get("name", author_id))
-	top.add_child(KQUi.label("u/%s · %s 小时前 · ▲ %d" % [aname, str(p.get("hours", p.get("time", ""))), int(p.get("score", 0))], 11.5, KQUi.C_MUTED, false))
+	top.add_child(KQUi.label("u/%s · %s h ago · ▲ %d" % [aname, str(p.get("hours", p.get("time", ""))), int(p.get("score", 0))], 11.5, KQUi.C_MUTED, false))
 	top.add_child(KQUi.spacer(true))
 	var n_comments: int = 0
 	for c in p.get("comments", []):
 		n_comments += 1 + c.get("replies", []).size()
-	top.add_child(KQUi.label("%d 条评论" % n_comments, 11.5, KQUi.C_DIM, false))
+	top.add_child(KQUi.label("%d comments" % n_comments, 11.5, KQUi.C_DIM, false))
 	v.add_child(KQUi.label(str(p.get("title", "")), 16, KQUi.C_TEXT, true, true, true))
 	var body_arr: Array = p.get("body", [])
 	if not body_arr.is_empty():
@@ -5456,10 +5540,10 @@ func _post_list_card(p: Dictionary) -> PanelContainer:
 	v.add_child(kw_row)
 	var acts := KQUi.hbox(7)
 	v.add_child(acts)
-	var open_b := KQUi.button("打开原帖与评论 →", true, true)
+	var open_b := KQUi.button("Open thread & comments →", true, true)
 	open_b.pressed.connect(func(): show_post_modal(str(p.get("id", ""))))
 	acts.add_child(open_b)
-	var write_b := KQUi.button("以此帖开始写作 →", false, true)
+	var write_b := KQUi.button("Write from this thread →", false, true)
 	write_b.pressed.connect(func(): _enter_post_studio(str(p.get("id", ""))))
 	acts.add_child(write_b)
 	acts.add_child(KQUi.spacer(true))
@@ -5475,14 +5559,14 @@ func _archive_notebook_tab(content: VBoxContainer) -> void:
 	var st: Dictionary = save.get("stats", {})
 	var subs_n: int = int(st.get("submissions", 0))
 	var avg: int = int(round(float(st.get("sum_score", 0)) / float(maxi(1, subs_n)))) if subs_n > 0 else 0
-	stats_row.add_child(_mini_stat("总提交", str(subs_n), KQUi.C_ORANGE_LIGHT))
-	stats_row.add_child(_mini_stat("累计英文词数", str(int(st.get("total_words", 0))), KQUi.C_BLUE))
-	stats_row.add_child(_mini_stat("平均得分", str(avg) if subs_n > 0 else "—", KQUi.C_GOLD))
-	stats_row.add_child(_mini_stat("已答对题数", "%d / 20" % save.get("mastered_questions", []).size(), KQUi.C_GREEN))
+	stats_row.add_child(_mini_stat("Submissions", str(subs_n), KQUi.C_ORANGE_LIGHT))
+	stats_row.add_child(_mini_stat("English words written", str(int(st.get("total_words", 0))), KQUi.C_BLUE))
+	stats_row.add_child(_mini_stat("Average score", str(avg) if subs_n > 0 else "—", KQUi.C_GOLD))
+	stats_row.add_child(_mini_stat("Questions mastered", "%d / 20" % save.get("mastered_questions", []).size(), KQUi.C_GREEN))
 	var total_clues_found: int = RpgSystem.clue_count(save, "", DataStore.rpg_content)
 	var total_clue_defs: int = DataStore.rpg_clues().size()
-	stats_row.add_child(_mini_stat("线索已收录", "%d / %d" % [total_clues_found, total_clue_defs], Color("#b78445")))
-	content.add_child(KQUi.label("笔记本：每一关的最近草稿、最佳分数和逐条修改建议都会留在这里；每关的线索小节记下已收录的 3 条线索（对话 / 现场 / 读帖）。", 12.5, KQUi.C_MUTED, true))
+	stats_row.add_child(_mini_stat("Clues found", "%d / %d" % [total_clues_found, total_clue_defs], Color("#b78445")))
+	content.add_child(KQUi.label("Notebook: every stage's latest draft, best score and line-by-line notes stay here; each stage's clue section lists the 3 clues found (dialogue / scene / reading).", 12.5, KQUi.C_MUTED, true))
 	var camp: Array = DataStore.campaign()
 	for i in range(camp.size()):
 		var stage: Dictionary = camp[i]
@@ -5506,14 +5590,14 @@ func _archive_notebook_tab(content: VBoxContainer) -> void:
 		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nv)
 		nv.add_child(KQUi.label(str(stage.get("name", "")), 15.5, KQUi.C_TEXT, false, true))
-		nv.add_child(KQUi.label("答对 %d/4 题 · 提交 %d 次 · 最佳 %s" % [_stage_progress(i), int(rec.get("attempts", 0)), (str(int(rec.get("best", 0))) + " 分") if int(rec.get("best", 0)) > 0 else "—"], 11.5, KQUi.C_MUTED, false))
+		nv.add_child(KQUi.label("%d/4 mastered · %d submissions · best %s" % [_stage_progress(i), int(rec.get("attempts", 0)), (str(int(rec.get("best", 0))) + " pts") if int(rec.get("best", 0)) > 0 else "—"], 11.5, KQUi.C_MUTED, false))
 		if bool(rec.get("mastered", false)):
-			top.add_child(KQUi.pill("已掌握", KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.13), 10))
+			top.add_child(KQUi.pill("Mastered", KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.13), 10))
 		elif not unlocked:
-			top.add_child(KQUi.pill("需 %d Karma" % int(stage.get("unlockAt", 0)), KQUi.C_MUTED, Color(1, 1, 1, 0.06), 10))
+			top.add_child(KQUi.pill("Needs %d Karma" % int(stage.get("unlockAt", 0)), KQUi.C_MUTED, Color(1, 1, 1, 0.06), 10))
 		elif int(rec.get("attempts", 0)) > 0:
-			top.add_child(KQUi.pill("进行中", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.14), 10))
-		var go_b := KQUi.button("打开本关 →" if unlocked else "未解锁", unlocked, true)
+			top.add_child(KQUi.pill("In progress", KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.14), 10))
+		var go_b := KQUi.button("Open stage →" if unlocked else "Locked", unlocked, true)
 		go_b.disabled = not unlocked
 		if unlocked:
 			go_b.pressed.connect(func():
@@ -5523,16 +5607,16 @@ func _archive_notebook_tab(content: VBoxContainer) -> void:
 		# R14: per-stage clue notes (n/3 + texts for found clues)
 		_archive_notebook_clue_block(v, str(stage.get("id", "")))
 		if int(rec.get("attempts", 0)) == 0:
-			v.add_child(KQUi.label("这一页还是空白。完成一次 Submit 后，这里会出现你的最近提交和修改建议。", 12, KQUi.C_DIM, true))
+			v.add_child(KQUi.label("This page is still blank. After your first Submit, your latest attempts and revision notes appear here.", 12, KQUi.C_DIM, true))
 		else:
-			var meta: String = "上次 %d 分 · %d 词 · %s · 更新于 %s" % [int(rec.get("last_score", 0)), int(rec.get("last_words", 0)), str(rec.get("last_mode", "")), str(rec.get("updated", ""))]
+			var meta: String = "Last %d · %d words · %s · updated %s" % [int(rec.get("last_score", 0)), int(rec.get("last_words", 0)), str(rec.get("last_mode", "")), str(rec.get("updated", ""))]
 			v.add_child(KQUi.label(meta, 11.5, KQUi.C_DIM, false))
 			var excerpt_p := KQUi.panel(Color(0.02, 0.03, 0.052, 0.7), 10, 11.0, 8.0, Color(1, 1, 1, 0.06), 1)
 			excerpt_p.add_child(KQUi.label(_clip(str(rec.get("last_text", "")), 330), 12, Color("#c6cfdd"), true))
 			v.add_child(excerpt_p)
 			var fb: Array = rec.get("last_feedback", [])
 			if not fb.is_empty():
-				v.add_child(KQUi.label("上次修改建议：", 12, KQUi.C_ORANGE_LIGHT, false, true))
+				v.add_child(KQUi.label("Last revision notes: ", 12, KQUi.C_ORANGE_LIGHT, false, true))
 				for f in fb:
 					v.add_child(KQUi.label("• " + str(f), 11.5, KQUi.C_MUTED, true))
 
@@ -5574,12 +5658,12 @@ func _archive_notebook_clue_block(parent: VBoxContainer, stage_id: String) -> vo
 	var head := KQUi.hbox(7)
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(head)
-	head.add_child(KQUi.label("◆ 线索笔记", 12.5, Color("#5b3a18"), false, true))
+	head.add_child(KQUi.label("◆ Clue notes", 12.5, Color("#5b3a18"), false, true))
 	head.add_child(KQUi.label("CLUE NOTES", 8.5, Color("#8a7a63"), false))
 	head.add_child(KQUi.spacer(true))
 	if complete:
-		head.add_child(_clue_kind_badge("已集齐", Color("#2c7a60"), 9))
-	var cnt_lbl := KQUi.label("线索 %d/%d" % [found_n, total_n], 12.5, Color("#2c7a60") if complete else Color("#8a5f2c"), false, true)
+		head.add_child(_clue_kind_badge("All found", Color("#2c7a60"), 9))
+	var cnt_lbl := KQUi.label("Clues %d/%d" % [found_n, total_n], 12.5, Color("#2c7a60") if complete else Color("#8a5f2c"), false, true)
 	head.add_child(cnt_lbl)
 	archive_notebook_clue_headers[stage_id] = cnt_lbl
 	var cols := KQUi.hbox(7)
@@ -5614,7 +5698,7 @@ func _archive_notebook_clue_block(parent: VBoxContainer, stage_id: String) -> vo
 		cv.add_child(ch)
 		ch.add_child(_clue_kind_badge(_clue_kind_label(kind), kcol, 9))
 		ch.add_child(KQUi.spacer(true))
-		ch.add_child(KQUi.label("✓ 已收录" if found else "未发现", 10.0, Color("#2c7a60") if found else Color("#8a7a63"), false, true))
+		ch.add_child(KQUi.label("✓ Found" if found else "Not found", 10.0, Color("#2c7a60") if found else Color("#8a7a63"), false, true))
 		var t_lbl: Label = null
 		var x_lbl: Label = null
 		if found:
@@ -5625,7 +5709,7 @@ func _archive_notebook_clue_block(parent: VBoxContainer, stage_id: String) -> vo
 			x_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cv.add_child(x_lbl)
 		else:
-			t_lbl = KQUi.label("尚未发现", 12.0, Color("#7d6b55"), true, true)
+			t_lbl = KQUi.label("Not found yet", 12.0, Color("#7d6b55"), true, true)
 			t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cv.add_child(t_lbl)
 			x_lbl = KQUi.label(_clue_kind_hint(kind), 10.5, Color("#8a7a63"), true)
@@ -5662,30 +5746,30 @@ func _archive_cards_tab(content: VBoxContainer) -> void:
 	top_p.add_child(tv)
 	var th := KQUi.hbox(8)
 	tv.add_child(th)
-	th.add_child(KQUi.label("单词卡片册", 15.5, KQUi.C_TEXT, false, true))
-	th.add_child(KQUi.pill("已收集 %d 张" % n_all, KQUi.C_PURPLE, Color(0.69, 0.55, 1.0, 0.14), 10))
-	th.add_child(KQUi.pill("已掌握 %d 张" % n_mastered, KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.12), 10))
+	th.add_child(KQUi.label("Word card deck", 15.5, KQUi.C_TEXT, false, true))
+	th.add_child(KQUi.pill("%d collected" % n_all, KQUi.C_PURPLE, Color(0.69, 0.55, 1.0, 0.14), 10))
+	th.add_child(KQUi.pill("%d mastered" % n_mastered, KQUi.C_GREEN, Color(0.3, 0.83, 0.6, 0.12), 10))
 	th.add_child(KQUi.spacer(true))
-	th.add_child(KQUi.label("Wordsmith 徽章：收集 15 张（还差 %d 张）" % maxi(0, 15 - n_all), 11.5, KQUi.C_MUTED, false))
+	th.add_child(KQUi.label("Wordsmith badge: collect 15 cards (%d to go)" % maxi(0, 15 - n_all), 11.5, KQUi.C_MUTED, false))
 	tv.add_child(KQUi.progress(float(mini(n_all, 15)), 15.0, KQUi.C_PURPLE, 6.0))
 	var frow := KQUi.hbox(6)
 	tv.add_child(frow)
-	for spec in [["all", "全部"], ["unmastered", "待复习"], ["mastered", "已掌握"]]:
+	for spec in [["all", "All"], ["unmastered", "To review"], ["mastered", "Mastered"]]:
 		var fb := KQUi.button(str(spec[1]), archive_card_filter == str(spec[0]), true)
 		fb.pressed.connect(func():
 			archive_card_filter = str(spec[0])
 			show_screen("archive")
 		)
 		frow.add_child(fb)
-	content.add_child(KQUi.label("提交答案后，评分里出现的升级短语会按前 2 个自动收入卡片册。点击「标记已掌握」把学熟的短语归档。", 12.5, KQUi.C_MUTED, true))
+	content.add_child(KQUi.label("After you submit, the first 2 upgrade phrases from the grading are added to your deck automatically. Click \"Mark as mastered\" to archive a phrase you know well.", 12.5, KQUi.C_MUTED, true))
 	if n_all == 0:
 		var empty_p := KQUi.panel(Color(0.045, 0.062, 0.102, 0.74), 14, 16.0, 18.0, KQUi.C_BORDER, 1)
 		content.add_child(empty_p)
 		var ev := KQUi.vbox(8)
 		empty_p.add_child(ev)
-		ev.add_child(KQUi.label("卡片册还是空的。", 16, KQUi.C_TEXT, false, true))
-		ev.add_child(KQUi.label("去第一关写一段 100 词的英文回复并提交，系统会把适合你的升级短语做成卡片。", 12.5, KQUi.C_MUTED, true))
-		var go := KQUi.button("去第一关写作 →", true, true)
+		ev.add_child(KQUi.label("Your card deck is empty.", 16, KQUi.C_TEXT, false, true))
+		ev.add_child(KQUi.label("Write a 100-word English reply on stage 1 and submit; the upgrade phrases that fit you become cards.", 12.5, KQUi.C_MUTED, true))
+		var go := KQUi.button("Write on stage 1 →", true, true)
 		go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		go.pressed.connect(func(): _enter_stage(0, 0, false))
 		ev.add_child(go)
@@ -5717,7 +5801,7 @@ func _archive_cards_tab(content: VBoxContainer) -> void:
 		cv.add_child(foot)
 		foot.add_child(KQUi.label(str(c.get("source", "")), 10.5, KQUi.C_DIM, false))
 		foot.add_child(KQUi.spacer(true))
-		var mb := KQUi.button("已掌握 ✓" if is_m else "标记已掌握", is_m, true, false)
+		var mb := KQUi.button("Mastered ✓" if is_m else "Mark as mastered", is_m, true, false)
 		mb.pressed.connect(func():
 			_toggle_card_mastered(str(key))
 		)
@@ -5727,10 +5811,10 @@ func _toggle_card_mastered(key: String) -> void:
 	var arr: Array = save.get("cards_mastered", [])
 	if arr.has(key):
 		arr.erase(key)
-		show_toast("已把 «%s» 移回待复习。" % key)
+		show_toast("Moved «%s» back to To review." % key)
 	else:
 		arr.append(key)
-		show_toast("已掌握 «%s»。" % key)
+		show_toast("Mastered «%s»." % key)
 	save["cards_mastered"] = arr
 	write_save()
 	if current_screen == "archive" and archive_tab == "cards":
@@ -5770,7 +5854,7 @@ func _archive_badges_tab(content: VBoxContainer) -> void:
 	var top := KQUi.hbox(7)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(top)
-	var title_l := KQUi.label("徽章墙 · BADGE WALL", 19.0, c_ink, false, true, true)
+	var title_l := KQUi.label("BADGE WALL", 19.0, c_ink, false, true, true)
 	title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(title_l)
 	var en_l := KQUi.label("TWELVE MARKS OF THE FIVE GATES", 8.8, c_soft, false)
@@ -5779,10 +5863,10 @@ func _archive_badges_tab(content: VBoxContainer) -> void:
 	top.add_child(en_l)
 	top.add_child(KQUi.spacer(true))
 	badge_wall_pills = {}
-	badge_wall_pills["earned"] = _thought_add_pill(top, "已点亮 %d/%d" % [got_n, total_n], c_ochre, 10)
-	badge_wall_pills["xp"] = _thought_add_pill(top, "首获 +%d 经验/枚" % xp_each, c_green, 10)
-	badge_wall_pills["remaining"] = _thought_add_pill(top, ("未点亮 %d 枚" % remaining) if remaining > 0 else "全部点亮", (c_rust if remaining > 0 else c_green), 10)
-	badge_wall_pills["potential"] = _thought_add_pill(top, ("可再得 +%d 经验" % int(wall.get("potential_xp", 0))) if remaining > 0 else "徽章经验已入账", (c_ochre if remaining > 0 else c_soft), 10)
+	badge_wall_pills["earned"] = _thought_add_pill(top, "%d/%d lit" % [got_n, total_n], c_ochre, 10)
+	badge_wall_pills["xp"] = _thought_add_pill(top, "+%d XP for each first unlock" % xp_each, c_green, 10)
+	badge_wall_pills["remaining"] = _thought_add_pill(top, ("%d unlit" % remaining) if remaining > 0 else "All lit", (c_rust if remaining > 0 else c_green), 10)
+	badge_wall_pills["potential"] = _thought_add_pill(top, ("+%d XP still to earn" % int(wall.get("potential_xp", 0))) if remaining > 0 else "Badge XP already credited", (c_ochre if remaining > 0 else c_soft), 10)
 
 	# ---- progress bar + next badge line
 	var prow := KQUi.hbox(8)
@@ -5796,15 +5880,15 @@ func _archive_badges_tab(content: VBoxContainer) -> void:
 	var next_entry: Dictionary = wall.get("next", {})
 	var next_txt: String = ""
 	if next_entry.is_empty():
-		next_txt = "12/12 已集齐 · 每枚首获 +%d 经验均已入账" % xp_each
+		next_txt = "12/12 collected · the +%d XP first-unlock bonus for every badge is credited" % xp_each
 	else:
-		next_txt = "下一枚 · 「%s」 · %s" % [str(next_entry.get("name", "")), str(next_entry.get("progress_text", ""))]
+		next_txt = "Next up · \"%s\" · %s" % [str(next_entry.get("name", "")), str(next_entry.get("progress_text", ""))]
 	badge_wall_next_lbl = KQUi.label(next_txt, 10.6, c_ink, false, true)
 	badge_wall_next_lbl.size_flags_horizontal = Control.SIZE_SHRINK_END
 	badge_wall_next_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prow.add_child(badge_wall_next_lbl)
 
-	vb.add_child(KQUi.label("每枚徽章首次点亮即 +%d 经验（直接计入等级与等级奖励进度）；金色为已点亮，暗色为未解锁并显示实时进度，「下一枚」是离你最近的一枚。" % xp_each, 10.2, c_soft, true))
+	vb.add_child(KQUi.label("Each badge grants +%d XP the first time it lights up (counted straight into your level and level rewards). Gold means lit; dim badges show live progress for the ones not yet unlocked, and \"Next up\" is the closest one." % xp_each, 10.2, c_soft, true))
 
 	# ---- 12 badge cards: 4 columns x 3 rows
 	var grid := GridContainer.new()
@@ -5862,7 +5946,7 @@ func _archive_badges_tab(content: VBoxContainer) -> void:
 		var row2 := KQUi.hbox(4)
 		row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(row2)
-		var st_txt: String = "已获得" if got else ("下一枚" if is_next else "未解锁")
+		var st_txt: String = "Earned" if got else ("Next up" if is_next else "Locked")
 		var st_col: Color = c_ochre if got else (c_rust if is_next else c_locked)
 		var st_pill: PanelContainer = _crpg_paper_pill(st_txt, st_col, 8.6)
 		st_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -5888,7 +5972,7 @@ func _archive_badges_tab(content: VBoxContainer) -> void:
 		prog_lbl.max_lines_visible = 2
 		prog_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(prog_lbl)
-		var hint_lbl := KQUi.label("条件 · " + str(e.get("hint", "")), 8.4, Color(0.34, 0.27, 0.18, 0.72), false)
+		var hint_lbl := KQUi.label("Condition · " + str(e.get("hint", "")), 8.4, Color(0.34, 0.27, 0.18, 0.72), false)
 		hint_lbl.clip_text = true
 		hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(hint_lbl)
@@ -5935,8 +6019,8 @@ func _build_real() -> void:
 	rbar.custom_minimum_size = Vector2(4, 28)
 	rbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(rbar)
-	head.add_child(KQUi.label("真实原帖库", 29, KQUi.C_TEXT, false, true, true))
-	head.add_child(KQUi.label("·  Real threads", 16, KQUi.C_MUTED, false, false, true))
+	head.add_child(KQUi.label("Real Threads", 29, KQUi.C_TEXT, false, true, true))
+	head.add_child(KQUi.label("·  MADOC reading library", 16, KQUi.C_MUTED, false, false, true))
 	var meta: Dictionary = DataStore.real_meta
 	var total_n: int = DataStore.real_items.size()
 	var red_n: int = 0
@@ -5946,11 +6030,11 @@ func _build_real() -> void:
 			red_n += 1
 		else:
 			blue_n += 1
-	var tp := KQUi.pill("%d 条 MADOC 原帖 · Reddit %d / Bluesky %d" % [total_n, red_n, blue_n], KQUi.C_BLUE, Color(0.4, 0.65, 1.0, 0.12), 11)
+	var tp := KQUi.pill("%d MADOC posts · Reddit %d / Bluesky %d" % [total_n, red_n, blue_n], KQUi.C_BLUE, Color(0.4, 0.65, 1.0, 0.12), 11)
 	tp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(tp)
 	head.add_child(KQUi.spacer(true))
-	var back_a := KQUi.button("打开档案室 →", false, true, true)
+	var back_a := KQUi.button("Open Archive →", false, true, true)
 	back_a.pressed.connect(func(): show_screen("archive"))
 	head.add_child(back_a)
 
@@ -5970,7 +6054,7 @@ func _build_real() -> void:
 	fp.add_child(fv)
 	var frow := KQUi.hbox(7)
 	fv.add_child(frow)
-	var source_labels: Array = ["全部来源", "Reddit (%d)" % red_n, "Bluesky (%d)" % blue_n]
+	var source_labels: Array = ["All sources", "Reddit (%d)" % red_n, "Bluesky (%d)" % blue_n]
 	var src_opt: OptionButton = KQUi.option_button(source_labels, real_source_idx)
 	src_opt.custom_minimum_size.x = 150
 	src_opt.item_selected.connect(func(idx: int):
@@ -5978,7 +6062,7 @@ func _build_real() -> void:
 		_refresh_real_list(true)
 	)
 	frow.add_child(src_opt)
-	var topic_labels: Array = ["全部话题"]
+	var topic_labels: Array = ["All topics"]
 	var torder: Array = DataStore.topic_order()
 	for t in torder:
 		topic_labels.append(str(t))
@@ -5990,7 +6074,7 @@ func _build_real() -> void:
 		_refresh_real_list(true)
 	)
 	frow.add_child(topic_opt)
-	real_search_edit = KQUi.line_edit("搜索标题 / 正文 / 社区…", 220.0)
+	real_search_edit = KQUi.line_edit("Search title / body / community…", 220.0)
 	real_search_edit.text = real_query
 	real_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	real_search_edit.text_submitted.connect(func(t: String):
@@ -5998,13 +6082,13 @@ func _build_real() -> void:
 		_refresh_real_list(true)
 	)
 	frow.add_child(real_search_edit)
-	var search_b := KQUi.button("搜索", true, true)
+	var search_b := KQUi.button("Search", true, true)
 	search_b.pressed.connect(func():
 		real_query = real_search_edit.text.strip_edges()
 		_refresh_real_list(true)
 	)
 	frow.add_child(search_b)
-	var reset_b := KQUi.button("重置", false, true, true)
+	var reset_b := KQUi.button("Reset", false, true, true)
 	reset_b.pressed.connect(func():
 		real_source_idx = 0
 		real_topic_idx = 0
@@ -6014,7 +6098,7 @@ func _build_real() -> void:
 	frow.add_child(reset_b)
 	var note_row := KQUi.hbox(8)
 	fv.add_child(note_row)
-	note_row.add_child(KQUi.label("数据来源：MADOC（CC BY 4.0，Zenodo）· 纯阅读、不计分 · 174 条 Reddit + 20,100 条 Bluesky 原帖", 11.5, KQUi.C_DIM, false))
+	note_row.add_child(KQUi.label("Source: MADOC (CC BY 4.0, Zenodo) · reading only, never scored · 174 Reddit + 20,100 Bluesky posts", 11.5, KQUi.C_DIM, false))
 	note_row.add_child(KQUi.spacer(true))
 	real_count_lbl = KQUi.label("", 11.5, KQUi.C_ORANGE_LIGHT, false, true)
 	note_row.add_child(real_count_lbl)
@@ -6028,7 +6112,7 @@ func _build_real() -> void:
 	real_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	real_list_box.custom_minimum_size.x = 10
 	list_sc.add_child(real_list_box)
-	real_more_btn = KQUi.button("加载更多", false, false)
+	real_more_btn = KQUi.button("Load more", false, false)
 	real_more_btn.pressed.connect(func():
 		real_shown += 30
 		_refresh_real_list(false)
@@ -6056,13 +6140,13 @@ func _build_real() -> void:
 	var ch := KQUi.hbox(9)
 	ch.add_child(_avatar_tex("npc_memeuser", 38))
 	var cn := KQUi.vbox(0)
-	cn.add_child(KQUi.label("◆ 3D 潮汐档案馆 · 阅读模式", 13.5, Color("#ffe1c2"), false, true))
-	cn.add_child(KQUi.label("任意标题都能点「阅读全文」查看正文", 11, KQUi.C_DIM, false))
+	cn.add_child(KQUi.label("◆ 3D Tidal Archive Hall · reading mode", 13.5, Color("#ffe1c2"), false, true))
+	cn.add_child(KQUi.label("Any title opens its full text via \"Read full text\"", 11, KQUi.C_DIM, false))
 	ch.add_child(cn)
 	cv.add_child(ch)
-	real_side_lbl = KQUi.label("正在显示 0 条。", 12, KQUi.C_MUTED, true)
+	real_side_lbl = KQUi.label("Showing 0 posts.", 12, KQUi.C_MUTED, true)
 	cv.add_child(real_side_lbl)
-	cv.add_child(KQUi.label("这些是 MADOC 数据集收录的真实帖子，与档案室的 20 道游戏精编帖分开存放。", 11.5, KQUi.C_DIM, true))
+	cv.add_child(KQUi.label("These are real posts from the MADOC dataset, kept apart from the 20 curated game threads in the Archive.", 11.5, KQUi.C_DIM, true))
 
 	_refresh_real_list(true)
 
@@ -6103,9 +6187,9 @@ func _refresh_real_list(reset_shown: bool) -> void:
 		real_list_box.add_child(empty_p)
 		var ev := KQUi.vbox(6)
 		empty_p.add_child(ev)
-		ev.add_child(KQUi.label("没有匹配的原帖。", 15, KQUi.C_TEXT, false, true))
-		ev.add_child(KQUi.label("试试更短的关键词，或点「重置」回到全部 20,274 条。", 12.5, KQUi.C_MUTED, true))
-		var rb := KQUi.button("重置筛选", true, true)
+		ev.add_child(KQUi.label("No matching posts.", 15, KQUi.C_TEXT, false, true))
+		ev.add_child(KQUi.label("Try a shorter keyword, or hit \"Reset\" to return to all 20,274 posts.", 12.5, KQUi.C_MUTED, true))
+		var rb := KQUi.button("Reset filters", true, true)
 		rb.pressed.connect(func():
 			real_source_idx = 0
 			real_topic_idx = 0
@@ -6114,13 +6198,13 @@ func _refresh_real_list(reset_shown: bool) -> void:
 		)
 		ev.add_child(rb)
 	if real_count_lbl != null:
-		real_count_lbl.text = "筛选命中 %d 条 · 已显示 %d 条" % [real_filtered.size(), upto]
+		real_count_lbl.text = "%d matches · showing %d" % [real_filtered.size(), upto]
 	if real_more_btn != null:
 		var more: int = real_filtered.size() - upto
 		real_more_btn.visible = more > 0
-		real_more_btn.text = "加载更多（还有 %d 条）" % more
+		real_more_btn.text = "Load more (%d remaining)" % more
 	if real_side_lbl != null:
-		real_side_lbl.text = "当前筛选：%d 条原帖（%s）· 纯阅读不计分。" % [real_filtered.size(), ("全部来源" if src == "All" else src)]
+		real_side_lbl.text = "Current filter: %d posts (%s) · reading only, never scored." % [real_filtered.size(), ("All sources" if src == "All" else src)]
 
 func _real_card(it: Dictionary) -> PanelContainer:
 	var src: String = str(it.get("source", "Bluesky"))
@@ -6140,17 +6224,17 @@ func _real_card(it: Dictionary) -> PanelContainer:
 	v.add_child(top)
 	top.add_child(KQUi.pill(src, src_col, Color(src_col.r, src_col.g, src_col.b, 0.14), 10))
 	top.add_child(KQUi.pill("c/" + str(it.get("community", "bluesky")), Color("#d5dbe8"), Color(1, 1, 1, 0.05), 10))
-	top.add_child(KQUi.label("%s · %d 词" % [str(it.get("date", "")), int(it.get("words", 0))], 11, KQUi.C_DIM, false))
+	top.add_child(KQUi.label("%s · %d words" % [str(it.get("date", "")), int(it.get("words", 0))], 11, KQUi.C_DIM, false))
 	var body: String = str(it.get("body", "")).strip_edges()
 	if body == "":
-		top.add_child(KQUi.pill("仅标题", Color("#9aa6bb"), Color(1, 1, 1, 0.05), 10))
+		top.add_child(KQUi.pill("Title only", Color("#9aa6bb"), Color(1, 1, 1, 0.05), 10))
 	top.add_child(KQUi.spacer(true))
-	var read_b := KQUi.link_button("阅读全文 →", 12, src_col)
+	var read_b := KQUi.link_button("Read full text →", 12, src_col)
 	read_b.pressed.connect(func(): show_real_modal(it))
 	top.add_child(read_b)
 	var title: String = str(it.get("title", "")).strip_edges()
 	if title == "":
-		title = "（无标题）"
+		title = "(untitled)"
 	var tl := KQUi.label(title, 15, KQUi.C_TEXT, true, true, true)
 	tl.max_lines_visible = 2
 	tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -6171,13 +6255,13 @@ func _real_card(it: Dictionary) -> PanelContainer:
 
 func show_real_modal(it: Dictionary) -> void:
 	var src: String = str(it.get("source", "Bluesky"))
-	var m: Dictionary = _modal_begin(str(it.get("title", "（无标题）")), 860.0, 560.0, src.to_upper() + " · REAL THREAD")
+	var m: Dictionary = _modal_begin(str(it.get("title", "(untitled)")), 860.0, 560.0, src.to_upper() + " · REAL THREAD")
 	var body: VBoxContainer = m.body
 	var meta_row := KQUi.hflow(6, 6)
 	meta_row.add_child(KQUi.pill(src, Color("#ff8a4c") if src == "Reddit" else Color("#5fa8ff"), Color(1, 1, 1, 0.06), 10))
 	meta_row.add_child(KQUi.pill("c/" + str(it.get("community", "bluesky")), Color("#d5dbe8"), Color(1, 1, 1, 0.05), 10))
 	meta_row.add_child(KQUi.pill(str(it.get("date", "")), KQUi.C_MUTED, Color(1, 1, 1, 0.05), 10))
-	meta_row.add_child(KQUi.pill("%d 词 · %d 字符" % [int(it.get("words", 0)), int(it.get("chars", 0))], KQUi.C_MUTED, Color(1, 1, 1, 0.05), 10))
+	meta_row.add_child(KQUi.pill("%d words · %d characters" % [int(it.get("words", 0)), int(it.get("chars", 0))], KQUi.C_MUTED, Color(1, 1, 1, 0.05), 10))
 	body.add_child(meta_row)
 	var topics = it.get("topics", [])
 	if typeof(topics) == TYPE_ARRAY and not topics.is_empty():
@@ -6187,21 +6271,21 @@ func show_real_modal(it: Dictionary) -> void:
 		body.add_child(tr)
 	var txt: String = str(it.get("body", "")).strip_edges()
 	if txt == "":
-		body.add_child(KQUi.label("（MADOC 数据集收录了这条原帖的标题与元数据，正文为空。纯阅读、不计分。）", 13, KQUi.C_MUTED, true))
+		body.add_child(KQUi.label("(MADOC kept only this post's title and metadata; the body is empty. Reading only, never scored.)", 13, KQUi.C_MUTED, true))
 	else:
 		for para in txt.split("\n"):
 			if str(para).strip_edges() != "":
 				body.add_child(KQUi.label(str(para), 13.5, Color("#d2d8e3"), true))
-	body.add_child(KQUi.label("真实原帖仅提供标题/正文与话题标签；纯阅读，不计分，也不计入游戏进度。需要带评论的深度帖可去「档案室」看 20 道游戏原帖。", 11.5, KQUi.C_DIM, true))
+	body.add_child(KQUi.label("Real posts provide only title / body and topic tags; reading only — never scored and never counted toward game progress. For in-depth threads with comments, see the 20 curated game threads in the Archive.", 11.5, KQUi.C_DIM, true))
 	var footer: HBoxContainer = m.footer
-	var arch_b := KQUi.button("打开档案室 →", false, true)
+	var arch_b := KQUi.button("Open Archive →", false, true)
 	arch_b.pressed.connect(func():
 		_modal_close()
 		show_screen("archive")
 	)
 	footer.add_child(arch_b)
 	footer.add_child(KQUi.spacer(true))
-	var close_b := KQUi.button("关闭", false)
+	var close_b := KQUi.button("Close", false)
 	close_b.pressed.connect(_modal_close)
 	footer.add_child(close_b)
 
@@ -6223,7 +6307,7 @@ func _add_comments(parent: VBoxContainer, comments: Array, depth: int) -> void:
 		h.add_child(KQUi.label("u/" + aname, 12, KQUi.C_ORANGE_LIGHT if depth == 0 else KQUi.C_MUTED, false, true))
 		h.add_child(KQUi.label("▲ %s" % str(c.get("votes", 0)), 11, KQUi.C_DIM, false))
 		if depth > 0:
-			h.add_child(KQUi.label("回复", 10.5, KQUi.C_DIM, false))
+			h.add_child(KQUi.label("Reply", 10.5, KQUi.C_DIM, false))
 		cv.add_child(KQUi.label(str(c.get("text", "")), 12.5, Color("#d2d8e3") if depth == 0 else KQUi.C_MUTED, true))
 		var replies = c.get("replies", [])
 		if typeof(replies) == TYPE_ARRAY and not replies.is_empty():
@@ -6251,7 +6335,7 @@ func _enter_post_studio(post_id: String) -> void:
 		for j in range(th.size()):
 			if str(th[j]) == post_id:
 				if not _stage_unlocked(camp[i]):
-					show_toast("%s 尚未解锁：需要 %d Karma。" % [str(camp[i].get("name", "")), int(camp[i].get("unlockAt", 0))])
+					show_toast("%s is still locked: %d Karma needed." % [str(camp[i].get("name", "")), int(camp[i].get("unlockAt", 0))])
 					return
 				_enter_stage(i, j, false)
 				return
@@ -6269,11 +6353,11 @@ func _thread_clue_for_stage_idx(idx: int) -> Dictionary:
 func _clue_kind_label(kind: String) -> String:
 	match kind:
 		"npc":
-			return "对话"
+			return "Dialogue"
 		"spot":
-			return "现场"
+			return "Scene"
 		"thread":
-			return "读帖"
+			return "read thread"
 	return kind
 
 func _clue_kind_color(kind: String) -> Color:
@@ -6289,12 +6373,12 @@ func _clue_kind_color(kind: String) -> Color:
 func _clue_kind_hint(kind: String) -> String:
 	match kind:
 		"npc":
-			return "在五门镇与学者猫对话检定"
+			return "Make a dialogue check with a scholar cat in the Five Gates"
 		"spot":
-			return "在五门镇点击调查热点"
+			return "Click an investigation hotspot in the Five Gates"
 		"thread":
-			return "在写作台或档案室打开本门原帖"
-	return "继续调查"
+			return "Open this gate's thread in the Writing Studio or the Archive"
+	return "Keep investigating"
 
 func _clue_kind_badge(text: String, col: Color, font_size: int = 10) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -6321,10 +6405,10 @@ func _refresh_studio_post_clue_hint() -> void:
 	if clue.is_empty():
 		return
 	if RpgSystem.has_clue(save, str(clue.get("id", ""))):
-		studio_post_clue_lbl.text = "✓ 读帖线索已收录 · 「%s」" % str(clue.get("title", ""))
+		studio_post_clue_lbl.text = "✓ Reading clue found · \"%s\"" % str(clue.get("title", ""))
 		studio_post_clue_lbl.add_theme_color_override("font_color", Color("#7fe3b0"))
 	else:
-		studio_post_clue_lbl.text = "◇ 打开原帖，可发现本门读帖线索（首次 +8 XP）"
+		studio_post_clue_lbl.text = "◇ Open the thread to find this gate's reading clue (first time +8 XP)"
 		studio_post_clue_lbl.add_theme_color_override("font_color", Color("#ffcf87"))
 
 ## Reading a game post from studio/archive discovers that gate's thread clue once (+8 XP via RpgSystem).
@@ -6373,11 +6457,11 @@ func _append_post_clue_card(body: VBoxContainer, unlock_res: Dictionary, clue: D
 		var h := KQUi.hbox(8)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(h)
-		h.add_child(_clue_kind_badge("读帖线索", _clue_kind_color("thread"), 10))
-		var tl := KQUi.label("✦ 新线索 · 「%s」" % str(clue.get("title", "")), 16.0, c_ink, false, true, true)
+		h.add_child(_clue_kind_badge("Reading clue", _clue_kind_color("thread"), 10))
+		var tl := KQUi.label("✦ New clue · \"%s\"" % str(clue.get("title", "")), 16.0, c_ink, false, true, true)
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(tl)
-		h.add_child(KQUi.label("+%d XP · 首次收录" % int(unlock_res.get("xp_gained", 0)), 12.0, c_ochre, false, true))
+		h.add_child(KQUi.label("+%d XP · first time found" % int(unlock_res.get("xp_gained", 0)), 12.0, c_ochre, false, true))
 		var txt := KQUi.label(str(clue.get("text", "")), 12.5, c_soft, true)
 		txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(txt)
@@ -6385,37 +6469,37 @@ func _append_post_clue_card(body: VBoxContainer, unlock_res: Dictionary, clue: D
 		if vl != "":
 			var sk: String = str(clue.get("check", {}).get("skill", ""))
 			var vname: String = str(_crpg_voice_defs().get(sk, {}).get("name", sk))
-			var vl_lbl := KQUi.label("「%s」—— %s的低语" % [vl, vname], 12.0, c_ochre, true)
+			var vl_lbl := KQUi.label("\"%s\" — whisper of %s" % [vl, vname], 12.0, c_ochre, true)
 			vl_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.add_child(vl_lbl)
 		var lv: Dictionary = unlock_res.get("levelup", {})
 		if int(lv.get("levels_gained", 0)) > 0:
 			var lv_sum: String = _grant_summary_from_report(lv)
-			var lv_txt: String = "升级！Lv.%d · 等级奖励已发放" % int(lv.get("new_level", 1))
+			var lv_txt: String = "Level up! Lv.%d · level rewards granted" % int(lv.get("new_level", 1))
 			if lv_sum != "":
-				lv_txt += "（%s）" % lv_sum
-			lv_txt += "，可在角色面板分配技能点。"
+				lv_txt += "(%s)" % lv_sum
+			lv_txt += "; spend skill points in the Character Sheet."
 			v.add_child(KQUi.label(lv_txt, 12.0, KQUiV4.C_RUST, true))
 	else:
 		var h2 := KQUi.hbox(8)
 		h2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(h2)
-		h2.add_child(_clue_kind_badge("读帖线索", _clue_kind_color("thread"), 10))
-		var tl2 := KQUi.label("✓ 已收录 · 「%s」" % str(clue.get("title", "")), 13.0, c_ink, false, true)
+		h2.add_child(_clue_kind_badge("Reading clue", _clue_kind_color("thread"), 10))
+		var tl2 := KQUi.label("✓ Found · \"%s\"" % str(clue.get("title", "")), 13.0, c_ink, false, true)
 		tl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h2.add_child(tl2)
-		h2.add_child(KQUi.label("不重复发放 XP", 11.0, c_soft, false))
+		h2.add_child(KQUi.label("No repeat XP", 11.0, c_soft, false))
 
 func show_post_modal(post_id: String) -> void:
 	var p: Dictionary = DataStore.get_post(post_id)
 	if p.is_empty():
 		return
-	# R16: opening the original post marks this casebook question as 已读 (persisted once).
+	# R16: opening the original post marks this casebook question as read (persisted once).
 	if RpgSystem.mark_post_read(save, post_id):
 		write_save()
 	var sub: Dictionary = DataStore.get_sub(str(p.get("sub", "")))
 	var accent: Color = _sub_color(str(p.get("sub", "")))
-	var m: Dictionary = _modal_begin(str(p.get("title", "")), 860.0, 690.0, "GAME THREAD · 原帖与评论")
+	var m: Dictionary = _modal_begin(str(p.get("title", "")), 860.0, 690.0, "GAME THREAD · post & comments")
 	var body: VBoxContainer = m.body
 	var unlock_res: Dictionary = _read_post_clue_unlock(post_id)
 	var meta_row := KQUi.hflow(6, 6)
@@ -6424,7 +6508,7 @@ func show_post_modal(post_id: String) -> void:
 	var authors: Dictionary = DataStore.authors()
 	var aid: String = str(p.get("author", ""))
 	meta_row.add_child(KQUi.pill("u/" + str(authors.get(aid, {}).get("name", aid)), KQUi.C_MUTED, Color(1, 1, 1, 0.05), 10))
-	meta_row.add_child(KQUi.pill("%s 小时前 · ▲ %d 赞" % [str(p.get("hours", p.get("time", ""))), int(p.get("score", 0))], KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.12), 10))
+	meta_row.add_child(KQUi.pill("%s h ago · ▲ %d upvotes" % [str(p.get("hours", p.get("time", ""))), int(p.get("score", 0))], KQUi.C_ORANGE_LIGHT, Color(1, 0.45, 0.2, 0.12), 10))
 	body.add_child(meta_row)
 	var unlocked_clue: Dictionary = {}
 	if bool(unlock_res.get("ok", false)):
@@ -6432,10 +6516,10 @@ func show_post_modal(post_id: String) -> void:
 	_append_post_clue_card(body, unlock_res, unlocked_clue, accent)
 	if bool(unlock_res.get("new", false)):
 		var ttl: String = str(unlocked_clue.get("title", ""))
-		var tmsg: String = "读帖得线索 · 「%s」+%d XP" % [ttl, int(unlock_res.get("xp_gained", 0))]
+		var tmsg: String = "Reading clue found · \"%s\" +%d XP" % [ttl, int(unlock_res.get("xp_gained", 0))]
 		var lv: Dictionary = unlock_res.get("levelup", {})
 		if int(lv.get("levels_gained", 0)) > 0:
-			tmsg += " · 升级 Lv.%d" % int(lv.get("new_level", 1))
+			tmsg += " · Level up Lv.%d" % int(lv.get("new_level", 1))
 		show_toast(tmsg, 3.0)
 	var bp: Array = p.get("body", [])
 	for para in bp:
@@ -6448,14 +6532,14 @@ func show_post_modal(post_id: String) -> void:
 		body.add_child(kr)
 	body.add_child(KQUi.line_sep())
 	var comments: Array = p.get("comments", [])
-	body.add_child(KQUi.label("评论区 · %d 条主楼评论（含嵌套回复）" % comments.size(), 14, KQUi.C_TEXT, false, true))
+	body.add_child(KQUi.label("Comments · %d top-level comments (with nested replies)" % comments.size(), 14, KQUi.C_TEXT, false, true))
 	_add_comments(body, comments, 0)
 
 	var footer: HBoxContainer = m.footer
 	var si: int = _stage_index_for_post(post_id)
 	var unlocked: bool = si >= 0 and _stage_unlocked(DataStore.campaign()[si])
 	if si >= 0:
-		var go_b := KQUi.button("以此帖开始写作 →" if unlocked else "需要 %d Karma 解锁" % int(DataStore.campaign()[si].get("unlockAt", 0)), unlocked, false)
+		var go_b := KQUi.button("Write from this thread →" if unlocked else "Unlocks at %d Karma" % int(DataStore.campaign()[si].get("unlockAt", 0)), unlocked, false)
 		go_b.disabled = not unlocked
 		if unlocked:
 			go_b.pressed.connect(func():
@@ -6464,7 +6548,7 @@ func show_post_modal(post_id: String) -> void:
 			)
 		footer.add_child(go_b)
 	footer.add_child(KQUi.spacer(true))
-	var close_b := KQUi.button("关闭", false)
+	var close_b := KQUi.button("Close", false)
 	close_b.pressed.connect(_modal_close)
 	footer.add_child(close_b)
 
@@ -6528,22 +6612,22 @@ func _crpg_add_npc_clue_choice(choices: VBoxContainer, idx: int) -> void:
 	var chk: Dictionary = clue.get("check", {})
 	var rules: Dictionary = _rpg_rules_dict()
 	var sk_def: Dictionary = rules.get("skills", {}).get(str(chk.get("skill", "")), {})
-	var sk_name: String = str(sk_def.get("name", "检定"))
+	var sk_name: String = str(sk_def.get("name", "Check"))
 	var df_key: String = str(chk.get("difficulty", "medium"))
 	var df_val: int = int(rules.get("difficulties", {}).get(df_key, 8))
 	var df_lbl: String = str(rules.get("difficulty_labels", {}).get(df_key, df_key))
 	var is_red: bool = str(chk.get("type", "white")) == "red"
 	if RpgSystem.has_clue(save, cid):
-		var done_lbl := KQUi.label("✓ 线索已收录 · %s（%s）" % [str(clue.get("title", "")), sk_name], 12.0, Color("#7fe3b0"), true, true)
+		var done_lbl := KQUi.label("✓ Clue found · %s (%s)" % [str(clue.get("title", "")), sk_name], 12.0, Color("#7fe3b0"), true, true)
 		choices.add_child(done_lbl)
 		return
 	var stage: String = str(clue.get("stage", ""))
 	var blk: String = RpgSystem.check_block_reason(save, chk, {"record_key": cid, "stage": stage})
 	if blk != "":
-		var gone_lbl := KQUi.label("✕ 红检定已用尽 · %s（本门另有 2 条线索可查）" % str(clue.get("title", "")), 12.0, Color("#e0a090"), true, true)
+		var gone_lbl := KQUi.label("✕ Red check used up · %s (this gate has 2 other clues to find)" % str(clue.get("title", "")), 12.0, Color("#e0a090"), true, true)
 		choices.add_child(gone_lbl)
 		return
-	var btext: String = "检定 · %s（%s · %s %d · %s）" % [str(clue.get("title", "")), sk_name, df_lbl, df_val, "红" if is_red else "白"]
+	var btext: String = "Check · %s (%s · %s %d · %s)" % [str(clue.get("title", "")), sk_name, df_lbl, df_val, "red" if is_red else "white"]
 	_crpg_add_choice(choices, btext, false, func(): _crpg_start_clue_check(cid, "npc"))
 
 func _crpg_start_clue_check(clue_id: String, _source: String = "") -> Dictionary:
@@ -6559,10 +6643,10 @@ func _crpg_start_clue_check(clue_id: String, _source: String = "") -> Dictionary
 	if _crpg_stage_locked_state(stage):
 		var idx: int = RpgSystem.STAGE_ORDER.find(stage)
 		var need: int = int(DataStore.campaign()[idx].get("unlockAt", 0)) if idx >= 0 and idx < DataStore.campaign().size() else 0
-		show_toast("这门尚未解锁：需要 Karma ≥ %d（当前 %d）。" % [need, int(save.get("karma", 0))])
+		show_toast("This gate isn't unlocked yet: Karma ≥ %d needed (now %d)." % [need, int(save.get("karma", 0))])
 		return {}
 	if RpgSystem.has_clue(save, clue_id):
-		show_toast("线索已收录 · %s" % str(clue.get("title", "")))
+		show_toast("Clue found · %s" % str(clue.get("title", "")))
 		return {}
 	var chk = clue.get("check", {})
 	if typeof(chk) != TYPE_DICTIONARY or chk.is_empty():
@@ -6571,9 +6655,9 @@ func _crpg_start_clue_check(clue_id: String, _source: String = "") -> Dictionary
 	var blk: String = RpgSystem.check_block_reason(save, chk, ctx)
 	if blk != "":
 		if blk == "once_only" or blk == "locked":
-			show_toast("红检定一案一次，这条线索已经错过了。")
+			show_toast("A red check is once per case — this clue has slipped past you.")
 		else:
-			show_toast("这项检定已经成功结案。")
+			show_toast("This check is already closed and succeeded.")
 		return {}
 	if crpg_dialog_open:
 		crpg_check_return_npc = crpg_dialog_npc
@@ -6652,11 +6736,11 @@ func _crpg_render_check_modal() -> void:
 	var attr_points: int = int(mods.get("attribute_value", 1))
 	var total_mod: int = int(mods.get("total", 0))
 	var kind: String = str(clue.get("kind", "npc"))
-	var source_label: String = "对话检定"
+	var source_label: String = "Dialogue check"
 	if kind == "spot":
-		source_label = "场景调查"
+		source_label = "Scene investigation"
 	elif kind == "thread":
-		source_label = "读帖"
+		source_label = "read thread"
 
 	crpg_check_die = null
 	crpg_check_status_lbl = null
@@ -6693,17 +6777,17 @@ func _crpg_render_check_modal() -> void:
 
 	# ---- header: type pill + gate pill + source + ESC hint
 	var top := KQUi.hbox(8)
-	top.add_child(_crpg_paper_pill(("红检定 · 一案一次" if is_red else "白检定 · 失败可重试"), (c_rust if is_red else c_ochre), 11))
-	top.add_child(_crpg_paper_pill("第 %d 门 · %s" % [idx + 1, str(st.get("short", st.get("name", "")))], stage_col, 11))
+	top.add_child(_crpg_paper_pill(("Red check · once per case" if is_red else "White check · retry on failure"), (c_rust if is_red else c_ochre), 11))
+	top.add_child(_crpg_paper_pill("Gate %d · %s" % [idx + 1, str(st.get("short", st.get("name", "")))], stage_col, 11))
 	top.add_child(_crpg_paper_pill(source_label, c_soft, 11))
 	top.add_child(KQUi.spacer(true))
-	top.add_child(KQUi.label("ESC 暂离", 10.5, c_soft, false))
+	top.add_child(KQUi.label("ESC to step away", 10.5, c_soft, false))
 	vb.add_child(top)
 
-	var title := KQUi.label("检定 · %s" % str(clue.get("title", "")), 24, c_ink, false, true, true)
+	var title := KQUi.label("Check · %s" % str(clue.get("title", "")), 24, c_ink, false, true, true)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(title)
-	var sub := KQUi.label("技能：%s  ·  难度：%s %d  ·  %s" % [sk_name, df_lbl, df_val, ("红检定失败即结案" if is_red else "白检定失败可再试")], 12.0, c_soft, true)
+	var sub := KQUi.label("Skill: %s  ·  Difficulty: %s %d  ·  %s" % [sk_name, df_lbl, df_val, ("Red check closes on failure" if is_red else "White check can be retried")], 12.0, c_soft, true)
 	vb.add_child(sub)
 	vb.add_child(KQUiV4.divider(true, 10))
 
@@ -6727,15 +6811,15 @@ func _crpg_render_check_modal() -> void:
 		crpg_check_die.modulate.a = 0.5
 	die_wrap.add_child(crpg_check_die)
 	crpg_check_die.roll_finished.connect(_on_crpg_check_die_finished)
-	var dice_cap := KQUi.label("2d6 骰子", 11.5, c_soft, false, true)
+	var dice_cap := KQUi.label("2d6 dice", 11.5, c_soft, false, true)
 	dice_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left.add_child(dice_cap)
 
 	var right := KQUi.vbox(4)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid.add_child(right)
-	right.add_child(KQUi.label("技能 · %s  +%d" % [sk_name, skill_val], 13.5, c_ink, false, true))
-	var attr_line: String = "属性 · %s %d  → 修正 %s%d" % [attr_name, attr_points, ("+" if attr_mod >= 0 else ""), attr_mod]
+	right.add_child(KQUi.label("Skill · %s  +%d" % [sk_name, skill_val], 13.5, c_ink, false, true))
+	var attr_line: String = "Attribute · %s %d  →  modifier %s%d" % [attr_name, attr_points, ("+" if attr_mod >= 0 else ""), attr_mod]
 	right.add_child(KQUi.label(attr_line, 13.0, c_soft, false, true))
 	var extra_parts: Array = []
 	var br: Array = mods.get("breakdown", [])
@@ -6744,13 +6828,13 @@ func _crpg_render_check_modal() -> void:
 			continue
 		var src: String = str(e.get("source", ""))
 		if src == "thought" or src == "item":
-			extra_parts.append("%s +%d（%s）" % [str(e.get("label", "")), int(e.get("value", 0)), ("思绪" if src == "thought" else "文具")])
-	var bonus_line: String = "额外修正 · 无" if extra_parts.is_empty() else "额外修正 · " + "、".join(extra_parts)
+			extra_parts.append("%s +%d (%s)" % [str(e.get("label", "")), int(e.get("value", 0)), ("Thought" if src == "thought" else "Stationery")])
+	var bonus_line: String = "Extra modifiers · none" if extra_parts.is_empty() else "Extra modifiers · " + ", ".join(extra_parts)
 	var bonus_l := KQUi.label(bonus_line, 12.5, c_soft, true)
 	right.add_child(bonus_l)
-	var formula := KQUi.label("2d6 + %d  ≥  难度 %d" % [total_mod, df_val], 22, c_ink, false, true, true)
+	var formula := KQUi.label("2d6 + %d  ≥  difficulty %d" % [total_mod, df_val], 22, c_ink, false, true, true)
 	right.add_child(formula)
-	var tip_txt: String = "双 6 必过（大成功：灵感 +1 · 声望 +3）  ·  双 1 必败（大失败：灵感 +1）"
+	var tip_txt: String = "Double 6 always passes (critical: +1 inspiration · +3 reputation)  ·  double 1 always fails (fumble: +1 inspiration)"
 	right.add_child(KQUi.label(tip_txt, 11.0, c_soft, true))
 
 	# ---- result / clue card
@@ -6775,9 +6859,9 @@ func _crpg_render_check_modal() -> void:
 	res_card.add_child(rc)
 
 	if crpg_check_phase != "rolled" or crpg_check_result.is_empty():
-		crpg_check_status_lbl = KQUi.label("点击「掷骰 · 2d6」，让六位内心声音替你押下这一注。", 14, c_soft, true)
+		crpg_check_status_lbl = KQUi.label("Click \"Roll · 2d6\" and let the six inner voices stake the bet for you.", 14, c_soft, true)
 		rc.add_child(crpg_check_status_lbl)
-		rc.add_child(KQUi.label("检定公式：2d6 + 技能值 + 属性修正 + 思绪/文具修正。检定成功开启线索，首次收录另得 8 XP。", 11.5, c_soft, true))
+		rc.add_child(KQUi.label("Check formula: 2d6 + skill + attribute modifier + thought/stationery modifiers. A passed check opens the clue; first-time finds also give 8 XP.", 11.5, c_soft, true))
 	else:
 		var r: Dictionary = crpg_check_result
 		var dices: Array = r.get("dice", [1, 1])
@@ -6786,20 +6870,20 @@ func _crpg_render_check_modal() -> void:
 		var crit_s: bool = bool(r.get("crit_success", false))
 		var crit_f: bool = bool(r.get("crit_fail", false))
 		var ok: bool = bool(r.get("success", false))
-		var verdict: String = "检定失败"
+		var verdict: String = "Check failed"
 		if crit_s:
-			verdict = "大成功！"
+			verdict = "Critical success!"
 		elif ok:
-			verdict = "检定成功"
+			verdict = "Check passed"
 		elif crit_f:
-			verdict = "大失败……"
+			verdict = "Critical failure…"
 		var head_r := KQUi.hbox(8)
 		head_r.add_child(KQUi.label(verdict, 23, verdict_col, false, true, true))
-		head_r.add_child(_crpg_paper_pill(("红检定" if is_red else "白检定"), verdict_col, 10))
+		head_r.add_child(_crpg_paper_pill(("Red check" if is_red else "White check"), verdict_col, 10))
 		if crit_s:
-			head_r.add_child(_crpg_paper_pill("双 6 · 命运翻牌", verdict_col, 10))
+			head_r.add_child(_crpg_paper_pill("Double 6 · fate flips for you", verdict_col, 10))
 		elif crit_f:
-			head_r.add_child(_crpg_paper_pill("双 1 · 失败也有用", verdict_col, 10))
+			head_r.add_child(_crpg_paper_pill("Double 1 · even failure pays", verdict_col, 10))
 		head_r.add_child(KQUi.spacer(true))
 		var sum_txt: String = "%d + %d + %d = %d" % [d1, d2, int(r.get("mod_total", 0)), int(r.get("total", 0))]
 		var cmp_txt: String = "≥" if int(r.get("total", 0)) >= int(r.get("difficulty", 8)) else "<"
@@ -6807,30 +6891,30 @@ func _crpg_render_check_modal() -> void:
 		rc.add_child(head_r)
 		var lines: Array = []
 		if ok:
-			lines.append("检定通过：+%d XP。" % int(r.get("xp_gained", 0)))
+			lines.append("Check passed: +%d XP." % int(r.get("xp_gained", 0)))
 			if bool(crpg_check_discover.get("new", false)):
-				lines.append("线索首次收录：+%d XP。" % int(crpg_check_discover.get("xp_gained", 0)))
+				lines.append("Clue found for the first time: +%d XP." % int(crpg_check_discover.get("xp_gained", 0)))
 			if crit_s:
-				lines.append("双 6 大成功：灵感 +%d，本门声望 +3。" % int(r.get("inspiration_gained", 0)))
+				lines.append("Double 6 critical: +%d inspiration, +3 gate reputation." % int(r.get("inspiration_gained", 0)))
 			var lv: Dictionary = r.get("levelup", {})
 			if int(lv.get("levels_gained", 0)) > 0:
 				var lg16: Dictionary = r.get("level_grant", {})
 				var lv_sum: String = str(lg16.get("summary", "")) if not lg16.is_empty() else _grant_summary_from_report(lv)
-				var lv_txt: String = "升级！Lv.%d —— 等级奖励已发放" % int(lv.get("new_level", 1))
+				var lv_txt: String = "Level up! Lv.%d — level rewards granted" % int(lv.get("new_level", 1))
 				if lv_sum != "":
-					lv_txt += "（%s）" % lv_sum
-				lv_txt += "（角色面板可分配技能点）。"
+					lv_txt += "(%s)" % lv_sum
+				lv_txt += "(spend skill points in the Character Sheet)."
 				lines.append(lv_txt)
 		else:
 			if crit_f:
-				lines.append("双 1 必败，但失败也有用：灵感 +%d。" % int(r.get("inspiration_gained", 0)))
+				lines.append("Double 1 always fails, but failure pays too: +%d inspiration." % int(r.get("inspiration_gained", 0)))
 			if is_red:
-				lines.append("红检定一案一次，这条线索已经错过——本门还有 2 条线索可找。")
+				lines.append("A red check is once per case — this clue is gone. This gate still has 2 other clues to find.")
 			else:
 				var insp_gain: int = int(r.get("inspiration_gained", 0))
 				if insp_gain > 0 and not crit_f:
-					lines.append("补偿：灵感 +%d。" % insp_gain)
-				lines.append("白检定失败可重试：升级技能、换思绪/文具，再回来试一次。")
+					lines.append("Consolation: +%d inspiration." % insp_gain)
+				lines.append("A failed white check can be retried: raise skills or change thoughts/stationery, then come back.")
 		rc.add_child(KQUi.label("\n".join(lines), 13.0, c_ink, true))
 		if ok:
 			var cc := PanelContainer.new()
@@ -6842,41 +6926,41 @@ func _crpg_render_check_modal() -> void:
 			cc.add_child(cvb)
 			var chd := KQUi.hbox(6)
 			chd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			chd.add_child(KQUi.label("◆ 线索已收录", 12.5, verdict_col, false, true))
+			chd.add_child(KQUi.label("◆ Clue found", 12.5, verdict_col, false, true))
 			chd.add_child(KQUi.label(str(clue.get("title", "")), 17, c_ink, false, true, true))
 			cvb.add_child(chd)
 			cvb.add_child(KQUi.label(str(clue.get("text", "")), 12.5, c_soft, true))
 			var vd: Dictionary = _crpg_voice_defs()
 			var vname: String = str(vd.get(sk_id, {}).get("name", sk_name))
-			cvb.add_child(KQUi.label("「%s」—— %s的低语" % [str(clue.get("voice_line", "")), vname], 12.5, c_ochre, true))
+			cvb.add_child(KQUi.label("\"%s\" — whisper of %s" % [str(clue.get("voice_line", "")), vname], 12.5, c_ochre, true))
 
 	# ---- footer buttons
 	var foot := KQUi.hbox(10)
 	vb.add_child(foot)
-	var fhint := KQUi.label(("红检定 · 一案一次" if is_red else "白检定 · 失败可重试"), 11, c_soft, false, true)
+	var fhint := KQUi.label(("Red check · once per case" if is_red else "White check · retry on failure"), 11, c_soft, false, true)
 	fhint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fhint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(fhint)
 	if crpg_check_phase == "rolled" and not crpg_check_result.is_empty():
 		var was_ok: bool = bool(crpg_check_result.get("success", false))
 		if was_ok:
-			crpg_check_close_btn = KQUiV4.ink_button("收下线索 →", "primary")
+			crpg_check_close_btn = KQUiV4.ink_button("Take the clue →", "primary")
 			crpg_check_close_btn.pressed.connect(func(): _crpg_close_check_modal())
 			foot.add_child(crpg_check_close_btn)
 		else:
 			var can_retry: bool = RpgSystem.can_attempt_check(save, chk, {"record_key": crpg_check_clue_id, "stage": stage})
 			if can_retry:
-				crpg_check_roll_btn = KQUiV4.ink_button("再试一次 · 2d6", "primary")
+				crpg_check_roll_btn = KQUiV4.ink_button("Try again · 2d6", "primary")
 				crpg_check_roll_btn.pressed.connect(func(): _crpg_retry_check())
 				foot.add_child(crpg_check_roll_btn)
-			crpg_check_close_btn = KQUiV4.ink_button(("稍后再来" if can_retry else "知道了"), ("ghost" if can_retry else "secondary"))
+			crpg_check_close_btn = KQUiV4.ink_button(("Come back later" if can_retry else "Got it"), ("ghost" if can_retry else "secondary"))
 			crpg_check_close_btn.pressed.connect(func(): _crpg_close_check_modal())
 			foot.add_child(crpg_check_close_btn)
 	else:
-		crpg_check_roll_btn = KQUiV4.ink_button("掷骰 · 2d6", "primary")
+		crpg_check_roll_btn = KQUiV4.ink_button("Roll · 2d6", "primary")
 		crpg_check_roll_btn.pressed.connect(func(): _crpg_roll_check(true, []))
 		foot.add_child(crpg_check_roll_btn)
-		crpg_check_close_btn = KQUiV4.ink_button("暂不检定", "ghost")
+		crpg_check_close_btn = KQUiV4.ink_button("Not now", "ghost")
 		crpg_check_close_btn.pressed.connect(func(): _crpg_close_check_modal())
 		foot.add_child(crpg_check_close_btn)
 
@@ -6922,11 +7006,11 @@ func _crpg_roll_check(animate: bool = true, forced_dice: Array = []) -> Dictiona
 	refresh_header()
 	crpg_check_phase = "rolling"
 	if crpg_check_status_lbl != null and is_instance_valid(crpg_check_status_lbl):
-		crpg_check_status_lbl.text = "骰子滚动中…… 六位声音都屏住了呼吸。"
+		crpg_check_status_lbl.text = "Dice are rolling… all six voices hold their breath."
 		crpg_check_status_lbl.add_theme_color_override("font_color", KQUiV4.C_OCHRE_DARK)
 	if crpg_check_roll_btn != null and is_instance_valid(crpg_check_roll_btn):
 		crpg_check_roll_btn.disabled = true
-		crpg_check_roll_btn.text = "投掷中…"
+		crpg_check_roll_btn.text = "Rolling…"
 	if crpg_check_close_btn != null and is_instance_valid(crpg_check_close_btn):
 		crpg_check_close_btn.disabled = true
 	_crpg_sync_world_state()
@@ -7073,16 +7157,17 @@ func _char_build_attr_row(attr_id: String, adef: Dictionary, val: int, max_attr:
 		var sd: Dictionary = rules.get("skills", {}).get(str(sid), {})
 		names.append(str(sd.get("name", sid)))
 	if not names.is_empty():
-		top.add_child(KQUi.label("统辖 " + " · ".join(names), 10.0, Color(c_bone.r, c_bone.g, c_bone.b, 0.60), false, false))
+		top.add_child(KQUi.label("Governs " + " · ".join(names), 10.0, Color(c_bone.r, c_bone.g, c_bone.b, 0.60), false, false))
 	tv.add_child(top)
 	var desc: String = str(adef.get("desc", ""))
 	if desc != "":
 		var dl := KQUi.label(desc, 10.2, Color(c_bone.r, c_bone.g, c_bone.b, 0.56), false, false)
 		dl.clip_text = true
+		dl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tv.add_child(dl)
 	var mod: int = RpgSystem.attribute_modifier(val, rules)
-	var mod_txt: String = ("修正 +%d" % mod) if mod >= 0 else ("修正 %d" % mod)
+	var mod_txt: String = ("modifier +%d" % mod) if mod >= 0 else ("modifier %d" % mod)
 	var mod_l := KQUi.label(mod_txt, 11.5, KQUiV4.C_OCHRE_LIGHT, false, true)
 	mod_l.custom_minimum_size.x = 54
 	mod_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -7102,7 +7187,7 @@ func _char_build_attr_row(attr_id: String, adef: Dictionary, val: int, max_attr:
 	plus.name = "AttrPlus_" + attr_id
 	plus.custom_minimum_size = Vector2(30, 30)
 	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	plus.tooltip_text = "分配 1 点属性点（当前 %d/%d）" % [val, max_attr]
+	plus.tooltip_text = "Spend 1 attribute point (now %d/%d)" % [val, max_attr]
 	plus.visible = attr_points > 0
 	plus.disabled = not (attr_points > 0 and val < max_attr)
 	plus.pressed.connect(_char_spend_attr.bind(attr_id))
@@ -7194,10 +7279,10 @@ func _render_character_panel() -> void:
 
 	# ---- top pills + close hint
 	var top := KQUi.hbox(8)
-	top.add_child(_crpg_paper_pill("角色面板 · CHARACTER SHEET", c_ochre, 11))
-	top.add_child(_crpg_paper_pill("等级 Lv.%d" % int(prog.get("level", 1)), c_green, 11))
+	top.add_child(_crpg_paper_pill("CHARACTER SHEET", c_ochre, 11))
+	top.add_child(_crpg_paper_pill("Level Lv.%d" % int(prog.get("level", 1)), c_green, 11))
 	top.add_child(KQUi.spacer(true))
-	top.add_child(KQUi.label("ESC 关闭", 10.5, c_soft, false))
+	top.add_child(KQUi.label("ESC to close", 10.5, c_soft, false))
 	vb.add_child(top)
 
 	# ---- identity row
@@ -7215,7 +7300,7 @@ func _render_character_panel() -> void:
 	head.add_child(hv)
 	hv.add_child(KQUi.label(str(save.get("user", "u/quill_novice")), 25, c_ink, false, true, true))
 	var clue_n: int = RpgSystem.clue_count(save, "", content)
-	var sub_txt: String = "Karma %d  ·  墨币 %d  ·  灵感 %d  ·  线索 %d/%d" % [
+	var sub_txt: String = "Karma %d  ·  Coins %d  ·  Inspiration %d  ·  Clues %d/%d" % [
 		int(save.get("karma", 0)), int(save.get("coins", 0)), int(save.get("inspiration", 0)),
 		clue_n, ds.rpg_clues().size()
 	]
@@ -7226,10 +7311,10 @@ func _render_character_panel() -> void:
 	pts_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pts_v.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.add_child(pts_v)
-	char_skill_points_lbl = KQUi.label("技能点 %d" % sp, 14.0, (c_green if sp > 0 else c_soft), false, true)
+	char_skill_points_lbl = KQUi.label("Skill points %d" % sp, 14.0, (c_green if sp > 0 else c_soft), false, true)
 	char_skill_points_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	pts_v.add_child(char_skill_points_lbl)
-	char_attr_points_lbl = KQUi.label("属性点 %d" % ap, 14.0, (c_rust if ap > 0 else c_soft), false, true)
+	char_attr_points_lbl = KQUi.label("Attribute points %d" % ap, 14.0, (c_rust if ap > 0 else c_soft), false, true)
 	char_attr_points_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	pts_v.add_child(char_attr_points_lbl)
 
@@ -7246,7 +7331,7 @@ func _render_character_panel() -> void:
 	char_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	char_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	xh.add_child(char_xp_bar)
-	var xinfo: String = "已满级 Lv.%d" % int(prog.get("level", 1)) if int(prog.get("need", 0)) <= 0 else "距下一级 %d XP  ·  总 XP %d" % [int(prog.get("to_next", 0)), int(prog.get("xp", 0))]
+	var xinfo: String = "Max level Lv.%d" % int(prog.get("level", 1)) if int(prog.get("need", 0)) <= 0 else "%d XP to next level  ·  total XP %d" % [int(prog.get("to_next", 0)), int(prog.get("xp", 0))]
 	char_xp_info_lbl = KQUi.label(xinfo, 12.5, KQUiV4.C_PAPER_LIGHT, false, true)
 	char_xp_info_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	xh.add_child(char_xp_info_lbl)
@@ -7260,9 +7345,9 @@ func _render_character_panel() -> void:
 	body.add_child(left)
 
 	var ah := KQUi.hbox(6)
-	ah.add_child(KQUi.label("◆ 属性 · ATTRIBUTES", 15.0, c_ink, false, true, true))
+	ah.add_child(KQUi.label("◆ ATTRIBUTES", 15.0, c_ink, false, true, true))
 	ah.add_child(KQUi.spacer(true))
-	ah.add_child(KQUi.label("每点 +1 修正", 10.5, c_soft, false, true))
+	ah.add_child(KQUi.label("+1 modifier per point", 10.5, c_soft, false, true))
 	left.add_child(ah)
 	var max_attr: int = int(rules.get("attribute_rules", {}).get("max", 3))
 	var attr_order: Array = rules.get("attribute_order", KQUiV4.ATTRIBUTE_ORDER)
@@ -7274,9 +7359,9 @@ func _render_character_panel() -> void:
 		left.add_child(_char_build_attr_row(attr_id, adef, aval, max_attr, ap, rules, acol))
 
 	var rhead := KQUi.hbox(6)
-	rhead.add_child(KQUi.label("◆ 声望 · REPUTATION", 15.0, c_ink, false, true, true))
+	rhead.add_child(KQUi.label("◆ REPUTATION", 15.0, c_ink, false, true, true))
 	rhead.add_child(KQUi.spacer(true))
-	rhead.add_child(KQUi.label("结案 +10 · 85+ 首通 +5 · 双 6 +3", 10.0, c_soft, false, true))
+	rhead.add_child(KQUi.label("Case closed +10 · first 85+ +5 · double 6 +3", 10.0, c_soft, false, true))
 	left.add_child(rhead)
 	for stage_v in RpgSystem.STAGE_ORDER:
 		var stage_id: String = str(stage_v)
@@ -7285,21 +7370,21 @@ func _render_character_panel() -> void:
 			info = {"name": stage_id}
 		var rcol: Color = _char_color(str(info.get("color", "#6f8f9a")), KQUiV4.C_OCHRE_DARK)
 		var rep_val: int = RpgSystem.get_reputation(save, stage_id)
-		var tier_lbl: String = str(RpgSystem.reputation_tier(rep_val, content).get("label", "陌生访客"))
+		var tier_lbl: String = str(RpgSystem.reputation_tier(rep_val, content).get("label", "Curious Stranger"))
 		left.add_child(_char_build_rep_row(stage_id, info, rep_val, tier_lbl, rcol))
 
 	var right := KQUi.vbox(6)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
 	var sh := KQUi.hbox(8)
-	sh.add_child(KQUi.label("◆ 技能 · SKILLS", 15.0, c_ink, false, true, true))
+	sh.add_child(KQUi.label("◆ SKILLS", 15.0, c_ink, false, true, true))
 	sh.add_child(KQUi.spacer(true))
 	var spent: int = int(rpg.get("skill_points_spent", 0))
 	var reset_cost: int = int(rules.get("skill_rules", {}).get("reset_coins", 20))
-	char_reset_btn = KQUiV4.ink_button("重置技能 · %d 墨币" % reset_cost, "ghost", true)
+	char_reset_btn = KQUiV4.ink_button("Reset skills · %d coins" % reset_cost, "ghost", true)
 	char_reset_btn.name = "ResetSkillsBtn"
 	char_reset_btn.disabled = spent <= 0 or int(save.get("coins", 0)) < reset_cost
-	char_reset_btn.tooltip_text = "花费 %d 墨币，返还全部已花技能点（当前已花 %d 点）" % [reset_cost, spent]
+	char_reset_btn.tooltip_text = "Spend %d coins to refund every skill point spent (currently %d spent)" % [reset_cost, spent]
 	char_reset_btn.pressed.connect(_char_reset_skills)
 	sh.add_child(char_reset_btn)
 	right.add_child(sh)
@@ -7327,30 +7412,30 @@ func _render_character_panel() -> void:
 	hint_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(hint_p)
 	if sp > 0 or ap > 0:
-		char_hint_lbl = KQUi.label("可分配：%d 技能点 / %d 属性点。点对应行的「+」即时加点并保存；技能点每级 +1，属性点每 4 级 +1。" % [sp, ap], 11.5, c_ochre, true, true)
+		char_hint_lbl = KQUi.label("Available: %d skill points / %d attribute points. Click \"+\" on a row to spend and save instantly; +1 skill point per level, +1 attribute point every 4 levels." % [sp, ap], 11.5, c_ochre, true, true)
 	else:
-		char_hint_lbl = KQUi.label("升级 +1 技能点，每 4 级 +1 属性点；属性高于 1 时，其统辖技能上限 6 → 7。重置技能花费 %d 墨币并返还已花技能点。" % reset_cost, 11.5, c_soft, true)
+		char_hint_lbl = KQUi.label("+1 skill point per level, +1 attribute point every 4 levels; an attribute above 1 raises the cap of the skills it governs from 6 to 7. Resetting skills costs %d coins and refunds every point spent." % reset_cost, 11.5, c_soft, true)
 	hint_p.add_child(char_hint_lbl)
 
 	# ---- footer
 	var foot := KQUi.hbox(10)
 	vb.add_child(foot)
-	var fl := KQUi.label("加点即时写入存档 · 旧存档迁移后技能点会显示在这里", 11.0, c_soft, false, true)
+	var fl := KQUi.label("Points save instantly · migrated old saves show their skill points here", 11.0, c_soft, false, true)
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(fl)
 	var shop_n: int = int(RpgSystem.stationery_summary(save, rules, content).get("equipped_count", 0))
-	var sh_btn: KQInkButton = KQUiV4.ink_button("书报亭 · 文具 %d/4" % shop_n, "secondary", true)
+	var sh_btn: KQInkButton = KQUiV4.ink_button("Bookstall · stationery %d/4" % shop_n, "secondary", true)
 	sh_btn.name = "CharShopBtn"
-	sh_btn.tooltip_text = "打开五门镇书报亭：墨币购买与装备 4 槽文具（笔 / 墨 / 纸 / 灯）"
+	sh_btn.tooltip_text = "Open the Five Gates Bookstall: buy and equip 4 stationery slots (nib / ink / paper / lamp) with coins"
 	sh_btn.pressed.connect(show_stationery_shop)
 	foot.add_child(sh_btn)
-	var th_btn: KQInkButton = KQUiV4.ink_button("思维阁 · %d/%d" % [(rpg.get("thoughts_equipped", []) as Array).size(), RpgSystem.thought_slots_unlocked(save, rules)], "secondary", true)
+	var th_btn: KQInkButton = KQUiV4.ink_button("Thought Cabinet · %d/%d" % [(rpg.get("thoughts_equipped", []) as Array).size(), RpgSystem.thought_slots_unlocked(save, rules)], "secondary", true)
 	th_btn.name = "CharThoughtBtn"
-	th_btn.tooltip_text = "打开思维阁：装备 / 卸下思绪（按等级解锁 1/2/3 槽）"
+	th_btn.tooltip_text = "Open the Thought Cabinet: equip / unequip thoughts (1/2/3 slots unlocked by level)"
 	th_btn.pressed.connect(show_thought_cabinet)
 	foot.add_child(th_btn)
-	char_close_btn = KQUiV4.ink_button("关闭 ×", "secondary")
+	char_close_btn = KQUiV4.ink_button("Close ×", "secondary")
 	char_close_btn.name = "CharCloseBtn"
 	char_close_btn.pressed.connect(close_character_panel)
 	foot.add_child(char_close_btn)
@@ -7364,18 +7449,18 @@ func _char_spend_skill(skill_id: String) -> void:
 	if not bool(res.get("ok", false)):
 		var why: String = str(res.get("reason", ""))
 		if why == "no_points":
-			show_toast("没有可分配的技能点：每升 1 级获得 1 点。")
+			show_toast("No skill points to spend: you gain 1 per level.")
 		elif why == "cap":
-			show_toast("该技能已达当前上限 %d：提升统辖属性后上限 6 → 7。" % int(res.get("cap", 6)))
+			show_toast("This skill is at its current cap %d: raise the governing attribute to lift the cap from 6 to 7." % int(res.get("cap", 6)))
 		else:
-			show_toast("无法分配技能点。")
+			show_toast("Can't spend a skill point.")
 		return
 	write_save()
 	refresh_header()
 	_crpg_refresh_all()
 	_render_character_panel()
 	var sname: String = str(rules.get("skills", {}).get(skill_id, {}).get("name", skill_id))
-	show_toast("技能点已分配：%s → %d（剩余 %d 点）" % [sname, int(res.get("value", 0)), int(res.get("points_left", 0))])
+	show_toast("Skill point spent: %s → %d (%d left)" % [sname, int(res.get("value", 0)), int(res.get("points_left", 0))])
 
 func _char_spend_attr(attr_id: String) -> void:
 	if not char_panel_open:
@@ -7386,11 +7471,11 @@ func _char_spend_attr(attr_id: String) -> void:
 	if not bool(res.get("ok", false)):
 		var why: String = str(res.get("reason", ""))
 		if why == "no_points":
-			show_toast("没有可分配的属性点：每 4 级获得 1 点。")
+			show_toast("No attribute points to spend: you gain 1 every 4 levels.")
 		elif why == "cap":
-			show_toast("该属性已达上限 %d。" % int(res.get("cap", 3)))
+			show_toast("This attribute is at its cap %d." % int(res.get("cap", 3)))
 		else:
-			show_toast("无法分配属性点。")
+			show_toast("Can't spend an attribute point.")
 		return
 	write_save()
 	refresh_header()
@@ -7400,7 +7485,7 @@ func _char_spend_attr(attr_id: String) -> void:
 	var aname: String = str(adef.get("name", attr_id))
 	var mod: int = RpgSystem.attribute_modifier(int(res.get("value", 1)), rules)
 	var mod_txt: String = ("+%d" % mod) if mod >= 0 else str(mod)
-	show_toast("属性提升：%s → %d（修正 %s · 统辖技能上限 7）" % [aname, int(res.get("value", 1)), mod_txt])
+	show_toast("Attribute raised: %s → %d (modifier %s · governed skills cap 7)" % [aname, int(res.get("value", 1)), mod_txt])
 
 func _char_reset_skills() -> void:
 	if not char_panel_open:
@@ -7409,20 +7494,20 @@ func _char_reset_skills() -> void:
 	var rules: Dictionary = ds.rpg_rules() if ds != null else {}
 	var rpg: Dictionary = save.get("rpg", {})
 	if int(rpg.get("skill_points_spent", 0)) <= 0:
-		show_toast("还没有花过技能点，无需重置。")
+		show_toast("No skill points spent yet — nothing to reset.")
 		return
 	var res: Dictionary = RpgSystem.reset_skills(save, rules)
 	if not bool(res.get("ok", false)):
 		if str(res.get("reason", "")) == "coins":
-			show_toast("墨币不足：重置技能需要 %d 墨币（当前 %d）。" % [int(res.get("cost", 20)), int(res.get("coins", 0))])
+			show_toast("Not enough coins: resetting skills needs %d coins (you have %d)." % [int(res.get("cost", 20)), int(res.get("coins", 0))])
 		else:
-			show_toast("暂时无法重置技能。")
+			show_toast("Can't reset skills right now.")
 		return
 	write_save()
 	refresh_header()
 	_crpg_refresh_all()
 	_render_character_panel()
-	show_toast("已重置技能：返还 %d 技能点，花费 %d 墨币。" % [int(res.get("refunded", 0)), int(res.get("cost", 20))])
+	show_toast("Skills reset: %d skill points refunded, %d coins spent." % [int(res.get("refunded", 0)), int(res.get("cost", 20))])
 
 # ============================================================ R15 thought cabinet (8 thoughts / slots by level / equip-unequip)
 func _thought_panel_reset_state() -> void:
@@ -7546,15 +7631,15 @@ func _render_thought_cabinet() -> void:
 
 	# ---- top pills + ESC hint
 	var top := KQUi.hbox(8)
-	_thought_add_pill(top, "思维阁 · THOUGHT CABINET", c_ochre, 11)
-	_thought_add_pill(top, "等级 Lv.%d" % level, c_green, 11)
-	thought_slots_pill_lbl = _thought_add_pill(top, "槽位 %d/%d" % [equipped.size(), slots], (c_rust if slots_full else c_ochre), 11)
-	thought_unlocked_pill_lbl = _thought_add_pill(top, "已解锁 %d/%d" % [unlocked.size(), thoughts.size()], (c_green if unlocked.size() >= thoughts.size() else c_soft), 11)
+	_thought_add_pill(top, "THOUGHT CABINET", c_ochre, 11)
+	_thought_add_pill(top, "Level Lv.%d" % level, c_green, 11)
+	thought_slots_pill_lbl = _thought_add_pill(top, "Slots %d/%d" % [equipped.size(), slots], (c_rust if slots_full else c_ochre), 11)
+	thought_unlocked_pill_lbl = _thought_add_pill(top, "Unlocked %d/%d" % [unlocked.size(), thoughts.size()], (c_green if unlocked.size() >= thoughts.size() else c_soft), 11)
 	top.add_child(KQUi.spacer(true))
-	top.add_child(KQUi.label("ESC 关闭", 10.5, c_soft, false))
+	top.add_child(KQUi.label("ESC to close", 10.5, c_soft, false))
 	vb.add_child(top)
 
-	vb.add_child(KQUi.label("把念头请进阁楼：装备的思绪会改造检定、奖励与写作/现场提示。槽位按等级解锁（Lv.1 1 槽 · Lv.2 2 槽 · Lv.4 3 槽），可随时卸下。", 11.0, c_soft, true))
+	vb.add_child(KQUi.label("Invite ideas into the cabinet: equipped thoughts reshape checks, rewards and writing/scene hints. Slots unlock by level (Lv.1: 1 slot · Lv.2: 2 slots · Lv.4: 3 slots); unequip any time.", 11.0, c_soft, true))
 
 	# ---- slots strip (dark ink-green plate; 3 slot cards)
 	var strip: KQPaperPanel = KQUiV4.paper_panel("dark", 14.0, 6.0)
@@ -7588,20 +7673,20 @@ func _render_thought_cabinet() -> void:
 		var sv := KQUi.vbox(0)
 		sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sc.add_child(sv)
-		var title_txt: String = ("槽位 %d · 已开启" % slot_no) if slot_on else ("槽位 %d · Lv.%d 解锁" % [slot_no, int(slot_unlock_levels[si])])
+		var title_txt: String = ("Slot %d · open" % slot_no) if slot_on else ("Slot %d · unlocks at Lv.%d" % [slot_no, int(slot_unlock_levels[si])])
 		var tl := KQUi.label(title_txt, 9.5, (Color("#ffcf87") if filled_id != "" else Color(0.85, 0.80, 0.72, 0.62 if slot_on else 0.36)), false, true)
 		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sv.add_child(tl)
 		var main_txt: String = ""
 		var main_col: Color = KQUiV4.C_PAPER_LIGHT
 		if filled_id != "":
-			main_txt = "「%s」 · 已装备" % str(filled_def.get("name", filled_id))
+			main_txt = "\"%s\" · equipped" % str(filled_def.get("name", filled_id))
 			main_col = KQUiV4.C_PAPER_LIGHT
 		elif slot_on:
-			main_txt = "空槽 · 从下方选一条装备"
+			main_txt = "Empty slot · pick a thought below to equip"
 			main_col = Color(0.88, 0.84, 0.76, 0.72)
 		else:
-			main_txt = "未开启 · 达到 Lv.%d 解锁" % int(slot_unlock_levels[si])
+			main_txt = "Not open · unlocks at Lv.%d" % int(slot_unlock_levels[si])
 			main_col = Color(0.78, 0.78, 0.76, 0.42)
 		var ml := KQUi.label(main_txt, 12.0, main_col, false, true)
 		ml.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -7621,7 +7706,7 @@ func _render_thought_cabinet() -> void:
 	var sum_h := KQUi.hbox(8)
 	sum_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sum_p.add_child(sum_h)
-	var sum_tag := KQUi.label("当前生效", 11.0, c_ochre, false, true)
+	var sum_tag := KQUi.label("Active now", 11.0, c_ochre, false, true)
 	sum_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sum_h.add_child(sum_tag)
 	var active_lines: Array = []
@@ -7633,7 +7718,7 @@ func _render_thought_cabinet() -> void:
 			var lns: String = str(ln_v)
 			if lns != "" and not active_lines.has(lns):
 				active_lines.append(lns)
-	var sum_txt: String = "尚未装备思绪 · 检定、奖励与提示保持原样。" if active_lines.is_empty() else "  ｜  ".join(active_lines)
+	var sum_txt: String = "No thought equipped · checks, rewards and hints stay as they are." if active_lines.is_empty() else "  |  ".join(active_lines)
 	thought_summary_lbl = KQUi.label(sum_txt, 11.2, (c_soft if active_lines.is_empty() else c_ink), true, active_lines.size() > 0)
 	thought_summary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	thought_summary_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -7691,7 +7776,7 @@ func _render_thought_cabinet() -> void:
 		name_l.clip_text = true
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ch.add_child(name_l)
-		var st_txt: String = "已装备" if is_eq else ("可装备" if is_un else "未解锁")
+		var st_txt: String = "Equipped" if is_eq else ("Equip" if is_un else "Locked")
 		var st_col: Color = (c_green if is_eq else (c_ochre if is_un else c_locked))
 		var st_pill: PanelContainer = _crpg_paper_pill(st_txt, st_col, 9)
 		st_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -7711,7 +7796,9 @@ func _render_thought_cabinet() -> void:
 			cv.add_child(el)
 		var cond_l: Label = null
 		if not is_un:
-			cond_l = KQUi.label("锁定条件 · " + str(td.get("unlock", {}).get("label", "")), 9.8, Color("#7a4c3e"), false, true)
+			cond_l = KQUi.label("Unlock condition · " + str(td.get("unlock", {}).get("label", "")), 9.8, Color("#7a4c3e"), false, true)
+			cond_l.clip_text = true
+			cond_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			cond_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cv.add_child(cond_l)
 		var vsp := Control.new()
@@ -7725,41 +7812,42 @@ func _render_thought_cabinet() -> void:
 		var hint_col: Color = c_soft
 		if is_eq:
 			var eidx: int = equipped.find(tid)
-			hint_txt = ("生效中 · 槽位 %d" % (eidx + 1)) if eidx >= 0 and eidx < slots else "生效中"
+			hint_txt = ("Active · slot %d" % (eidx + 1)) if eidx >= 0 and eidx < slots else "Active"
 			hint_col = c_green
 		elif is_un:
 			if slots_full:
-				hint_txt = "槽位已满 · 先卸下"
+				hint_txt = "Slots full · unequip one first"
 				hint_col = c_rust
 			else:
-				hint_txt = "可装备 · 空闲 %d 槽" % maxi(0, slots - equipped.size())
+				hint_txt = "Equip · %d slot(s) free" % maxi(0, slots - equipped.size())
 				hint_col = c_green
 		else:
-			hint_txt = "满足条件后自动解锁"
+			hint_txt = "Unlocks automatically once the condition is met"
 			hint_col = c_locked
 		var hint_l := KQUi.label(hint_txt, 9.8, hint_col, false, true)
 		hint_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hint_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hint_l.clip_text = true
+		hint_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		hint_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		brow.add_child(hint_l)
 		var btn: KQInkButton
 		if not is_un:
-			btn = KQUiV4.ink_button("未解锁", "ghost", true)
+			btn = KQUiV4.ink_button("Locked", "ghost", true)
 			btn.disabled = true
-			btn.tooltip_text = "锁定条件 · " + str(td.get("unlock", {}).get("label", ""))
+			btn.tooltip_text = "Unlock condition · " + str(td.get("unlock", {}).get("label", ""))
 		elif is_eq:
-			btn = KQUiV4.ink_button("卸下", "secondary", true)
+			btn = KQUiV4.ink_button("Unequip", "secondary", true)
 			btn.pressed.connect(_thought_unequip.bind(tid))
-			btn.tooltip_text = "卸下「%s」，空出 1 个思维槽" % tname
+			btn.tooltip_text = "Unequip \"%s\" to free up 1 thought slot" % tname
 		elif slots_full:
-			btn = KQUiV4.ink_button("槽位已满", "ghost", true)
+			btn = KQUiV4.ink_button("Slots are full", "ghost", true)
 			btn.disabled = true
-			btn.tooltip_text = "思维槽已满（%d/%d）：先卸下一条已装备的思绪" % [equipped.size(), slots]
+			btn.tooltip_text = "Thought slots are full (%d/%d): unequip an equipped thought first" % [equipped.size(), slots]
 		else:
-			btn = KQUiV4.ink_button("装备", "primary", true)
+			btn = KQUiV4.ink_button("Equip", "primary", true)
 			btn.pressed.connect(_thought_equip.bind(tid))
-			btn.tooltip_text = "装备「%s」，占用 1 个思维槽" % tname
+			btn.tooltip_text = "Equip \"%s\"; uses 1 thought slot" % tname
 		btn.name = "ThoughtEquip_" + tid
 		btn.custom_minimum_size = Vector2(78, 28)
 		btn.add_theme_font_size_override("font_size", 10.8)
@@ -7770,16 +7858,16 @@ func _render_thought_cabinet() -> void:
 	# ---- footer
 	var foot := KQUi.hbox(10)
 	vb.add_child(foot)
-	var fl := KQUi.label("装备 / 卸下即时生效并写入存档 · 检定、奖励、写作与现场提示都会随思绪改变", 10.8, c_soft, false, true)
+	var fl := KQUi.label("Equip / unequip applies and saves instantly · checks, rewards, writing and scene hints all change with your thoughts", 10.8, c_soft, false, true)
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(fl)
-	var char_b: KQInkButton = KQUiV4.ink_button("角色面板 →", "secondary", true)
+	var char_b: KQInkButton = KQUiV4.ink_button("Character Sheet →", "secondary", true)
 	char_b.name = "ThoughtCharBtn"
-	char_b.tooltip_text = "切回角色面板（4 属性 / 6 技能 / 声望）"
+	char_b.tooltip_text = "Back to the Character Sheet (4 attributes / 6 skills / reputation)"
 	char_b.pressed.connect(show_character_panel)
 	foot.add_child(char_b)
-	thought_close_btn = KQUiV4.ink_button("关闭 ×", "secondary", true)
+	thought_close_btn = KQUiV4.ink_button("Close ×", "secondary", true)
 	thought_close_btn.name = "ThoughtCloseBtn"
 	thought_close_btn.pressed.connect(close_thought_cabinet)
 	foot.add_child(thought_close_btn)
@@ -7791,7 +7879,7 @@ func _render_thought_cabinet() -> void:
 			nnames.append(str(ntd.get("name", ntid_v)))
 		var show_n: Array = nnames.slice(0, mini(3, nnames.size()))
 		var tail: String = "…" if nnames.size() > 3 else ""
-		show_toast("解锁新思绪 ×%d：%s%s" % [newly.size(), "、".join(show_n), tail], 3.2)
+		show_toast("New thought unlocked ×%d: %s%s" % [newly.size(), ", ".join(show_n), tail], 3.2)
 
 func _thought_equip(thought_id: String) -> void:
 	if not thought_panel_open:
@@ -7806,11 +7894,11 @@ func _thought_equip(thought_id: String) -> void:
 		var why: String = str(res.get("reason", ""))
 		var td0: Dictionary = RpgSystem.thought_def(thought_id, content)
 		if why == "no_slot":
-			show_toast("思维槽已满（%d/%d）：先卸下一条已装备的思绪。" % [int(res.get("slots_used", 0)), int(res.get("slots", 1))])
+			show_toast("Thought slots are full (%d/%d): unequip an equipped thought first." % [int(res.get("slots_used", 0)), int(res.get("slots", 1))])
 		elif why == "locked":
-			show_toast("这条思绪尚未解锁：%s。" % str(td0.get("unlock", {}).get("label", "")))
+			show_toast("This thought isn't unlocked yet: %s." % str(td0.get("unlock", {}).get("label", "")))
 		else:
-			show_toast("无法装备这条思绪。")
+			show_toast("Can't equip this thought.")
 		return
 	write_save()
 	refresh_header()
@@ -7819,7 +7907,7 @@ func _thought_equip(thought_id: String) -> void:
 	var td: Dictionary = RpgSystem.thought_def(thought_id, content)
 	var el: Array = td.get("effect_lines", [])
 	var eff_txt: String = (" · " + str(el[0])) if not el.is_empty() else ""
-	show_toast("已装备思绪「%s」 · 槽位 %d/%d%s" % [str(td.get("name", thought_id)), int(res.get("slots_used", 0)), int(res.get("slots", 1)), eff_txt], 2.8)
+	show_toast("Equipped thought \"%s\" · slots %d/%d%s" % [str(td.get("name", thought_id)), int(res.get("slots_used", 0)), int(res.get("slots", 1)), eff_txt], 2.8)
 
 func _thought_unequip(thought_id: String) -> void:
 	if not thought_panel_open:
@@ -7835,7 +7923,7 @@ func _thought_unequip(thought_id: String) -> void:
 	_render_thought_cabinet()
 	var td: Dictionary = RpgSystem.thought_def(thought_id, content)
 	var equipped: Array = save.get("rpg", {}).get("thoughts_equipped", [])
-	show_toast("已卸下思绪「%s」 · 槽位 %d/%d" % [str(td.get("name", thought_id)), equipped.size(), RpgSystem.thought_slots_unlocked(save, rules)], 2.8)
+	show_toast("Unequipped thought \"%s\" · slots %d/%d" % [str(td.get("name", thought_id)), equipped.size(), RpgSystem.thought_slots_unlocked(save, rules)], 2.8)
 
 # ============================================================ R16 casebook panel (5 gates x 4 questions / 5 reputation bars / level rewards)
 func _casebook_data() -> Dictionary:
@@ -7931,7 +8019,7 @@ func _casebook_open_question(gate_idx: int, q_idx: int) -> void:
 		return
 	var st: Dictionary = camp[gate_idx]
 	if not _stage_unlocked(st):
-		show_toast("这道门尚未解锁：需要 Karma ≥ %d（当前 %d）。" % [int(st.get("unlockAt", 0)), int(save.get("karma", 0))])
+		show_toast("This gate isn't unlocked yet: Karma ≥ %d needed (now %d)." % [int(st.get("unlockAt", 0)), int(save.get("karma", 0))])
 		return
 	if casebook_panel_open:
 		close_casebook_panel()
@@ -8000,18 +8088,18 @@ func _render_casebook_panel() -> void:
 
 	# ---- top pills + ESC hint
 	var top := KQUi.hbox(7)
-	_thought_add_pill(top, "案件簿 · CASEBOOK", c_ochre, 11)
-	_thought_add_pill(top, "已读 %d/%d" % [int(totals.get("read", 0)), int(totals.get("questions", 0))], c_ink, 11)
-	_thought_add_pill(top, "已掌握 %d/%d" % [int(totals.get("mastered", 0)), int(totals.get("questions", 0))], c_green, 11)
-	_thought_add_pill(top, "可领奖 %d" % int(totals.get("claimable", 0)), (c_rust if int(totals.get("claimable", 0)) > 0 else c_soft), 11)
-	_thought_add_pill(top, "已领 %d" % int(totals.get("claimed", 0)), (c_green if int(totals.get("claimed", 0)) > 0 else c_soft), 11)
-	_thought_add_pill(top, "线索 %d/%d" % [int(totals.get("clues", 0)), int(totals.get("clue_cap", 15))], c_ochre, 11)
-	_thought_add_pill(top, "等级 Lv.%d" % level, c_green, 11)
+	_thought_add_pill(top, "CASEBOOK", c_ochre, 11)
+	_thought_add_pill(top, "Read %d/%d" % [int(totals.get("read", 0)), int(totals.get("questions", 0))], c_ink, 11)
+	_thought_add_pill(top, "Mastered %d/%d" % [int(totals.get("mastered", 0)), int(totals.get("questions", 0))], c_green, 11)
+	_thought_add_pill(top, "Reward ready %d" % int(totals.get("claimable", 0)), (c_rust if int(totals.get("claimable", 0)) > 0 else c_soft), 11)
+	_thought_add_pill(top, "Claimed %d" % int(totals.get("claimed", 0)), (c_green if int(totals.get("claimed", 0)) > 0 else c_soft), 11)
+	_thought_add_pill(top, "Clues %d/%d" % [int(totals.get("clues", 0)), int(totals.get("clue_cap", 15))], c_ochre, 11)
+	_thought_add_pill(top, "Level Lv.%d" % level, c_green, 11)
 	top.add_child(KQUi.spacer(true))
-	top.add_child(KQUi.label("ESC 关闭", 10.5, c_soft, false))
+	top.add_child(KQUi.label("ESC to close", 10.5, c_soft, false))
 	vb.add_child(top)
 
-	vb.add_child(KQUi.label("冒险手册升级为案件簿：五门 × 四题（20 题）。每题记录「已读 / 线索 n/3 / 最佳分 / 状态」；结案领奖转「已领」，85+ 分题目标记「已掌握」，五门声望独立累计。点击题目可直达写作台。", 10.8, c_soft, true))
+	vb.add_child(KQUi.label("The Adventure Handbook grows into the Casebook: five gates × four questions (20). Each question tracks read / clues n/3 / best score / status; claiming a case-closed reward turns it Claimed, 85+ marks a question Mastered, and each gate keeps its own reputation. Click a question to jump straight to the Writing Studio.", 10.8, c_soft, true))
 
 	# ---- 5 gate columns (each: header + rep bar + 4 question rows)
 	var grid := GridContainer.new()
@@ -8066,11 +8154,11 @@ func _render_casebook_panel() -> void:
 		gname.clip_text = true
 		gname.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		gh.add_child(gname)
-		var gpill: PanelContainer = _crpg_paper_pill(str(g.get("status_label", "未读")), st_col, 8.6)
+		var gpill: PanelContainer = _crpg_paper_pill(str(g.get("status_label", "Unread")), st_col, 8.6)
 		gh.add_child(gpill)
 		var gsub_txt: String = sub_name
 		if not g_unlocked:
-			gsub_txt = "未解锁 · 需要 Karma %d" % int(g.get("lock_karma", 0))
+			gsub_txt = "Locked · needs %d Karma" % int(g.get("lock_karma", 0))
 		var gsub := KQUi.label(gsub_txt, 9.0, (c_soft if g_unlocked else c_locked), false)
 		gsub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(gsub)
@@ -8082,11 +8170,11 @@ func _render_casebook_panel() -> void:
 		var clue_col: Color = (c_rust if bool(g.get("clue_complete", false)) else (c_green if int(g.get("clues_found", 0)) > 0 else c_locked))
 		if not g_unlocked:
 			clue_col = c_locked
-		var clbl := KQUi.label(str(g.get("clues_text", "线索 0/3")), 9.4, clue_col, false, true)
+		var clbl := KQUi.label(str(g.get("clues_text", "Clues 0/3")), 9.4, clue_col, false, true)
 		clbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		info.add_child(clbl)
-		var rst := KQUi.label("已读 %d/4" % int(g.get("read_count", 0)), 9.0, (c_soft if g_unlocked else c_locked), false)
+		var rst := KQUi.label("Read %d/4" % int(g.get("read_count", 0)), 9.0, (c_soft if g_unlocked else c_locked), false)
 		rst.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		info.add_child(rst)
 
@@ -8096,7 +8184,7 @@ func _render_casebook_panel() -> void:
 		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rh.custom_minimum_size.y = 18
 		cv.add_child(rh)
-		var rtag := KQUi.label("声望", 8.8, (c_soft if g_unlocked else c_locked), false, true)
+		var rtag := KQUi.label("Reputation", 8.8, (c_soft if g_unlocked else c_locked), false, true)
 		rtag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		rtag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rh.add_child(rtag)
@@ -8114,7 +8202,7 @@ func _render_casebook_panel() -> void:
 		rval.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		rval.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rh.add_child(rval)
-		var rtier := KQUi.label(str(g.get("rep_tier", "陌生访客")), 8.4, (c_soft if g_unlocked else c_locked), false, true)
+		var rtier := KQUi.label(str(g.get("rep_tier", "Curious Stranger")), 8.4, (c_soft if g_unlocked else c_locked), false, true)
 		rtier.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		rtier.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rh.add_child(rtier)
@@ -8140,7 +8228,7 @@ func _render_casebook_panel() -> void:
 			qrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			qrow.mouse_filter = Control.MOUSE_FILTER_STOP
 			qrow.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if g_unlocked else Control.CURSOR_ARROW
-			qrow.tooltip_text = ("点击直达写作台：第 %d 题 · %s" % [int(q.get("q_no", qi + 1)), str(q.get("title", pid))]) if g_unlocked else ("未解锁：需要 Karma ≥ %d" % int(g.get("lock_karma", 0)))
+			qrow.tooltip_text = ("Click to open the Writing Studio: question %d · %s" % [int(q.get("q_no", qi + 1)), str(q.get("title", pid))]) if g_unlocked else ("Locked: Karma ≥ %d needed" % int(g.get("lock_karma", 0)))
 			qrow.set_meta("v4_skip_subtree", true)
 			var qbg: Color = Color(0.16, 0.12, 0.08, 0.035)
 			if q_status == "mastered":
@@ -8175,9 +8263,9 @@ func _render_casebook_panel() -> void:
 			qt.clip_text = true
 			qt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			qh.add_child(qt)
-			var qpill: PanelContainer = _crpg_paper_pill(str(q.get("status_label", "未读")), q_col, 8.4)
+			var qpill: PanelContainer = _crpg_paper_pill(str(q.get("status_label", "Unread")), q_col, 8.4)
 			qh.add_child(qpill)
-			var meta := KQUi.label("%s · %s · %s" % [str(q.get("read_label", "未读")), str(q.get("clues_text", "线索 0/3")), str(q.get("best_text", "最佳 —"))], 8.8, (c_soft if g_unlocked else c_locked), false)
+			var meta := KQUi.label("%s · %s · %s" % [str(q.get("read_label", "Unread")), str(q.get("clues_text", "Clues 0/3")), str(q.get("best_text", "Best —"))], 8.8, (c_soft if g_unlocked else c_locked), false)
 			meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			meta.clip_text = true
 			qv.add_child(meta)
@@ -8187,7 +8275,7 @@ func _render_casebook_panel() -> void:
 				"row": qrow, "q_no": int(q.get("q_no", qi + 1)), "post_id": pid,
 				"gate_idx": gi, "q_idx": qi, "gate_id": stage_id,
 				"title_lbl": qt, "meta_lbl": meta, "status_lbl": qpill.get_child(0) as Label,
-				"status": q_status, "status_label": str(q.get("status_label", "未读")),
+				"status": q_status, "status_label": str(q.get("status_label", "Unread")),
 				"read": bool(q.get("read", false)), "best": int(q.get("best", 0)), "clues_text": str(q.get("clues_text", ""))
 			}
 		casebook_gate_cards[stage_id] = {
@@ -8199,21 +8287,21 @@ func _render_casebook_panel() -> void:
 	# ---- footer
 	var foot := KQUi.hbox(8)
 	vb.add_child(foot)
-	var fl := KQUi.label("点击题目直达写作台 · 打开原帖即记录「已读」· 85+ 分标记「已掌握」· 结案领奖 +10 声望并结算等级奖励", 10.2, c_soft, false, true)
+	var fl := KQUi.label("Click a question for the Writing Studio · opening the thread marks it \"Read\" · 85+ marks it \"Mastered\" · claiming a case-closed reward gives +10 reputation and settles level rewards", 10.2, c_soft, false, true)
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(fl)
-	casebook_char_btn = KQUiV4.ink_button("角色面板 →", "secondary", true)
+	casebook_char_btn = KQUiV4.ink_button("Character Sheet →", "secondary", true)
 	casebook_char_btn.name = "CasebookCharBtn"
-	casebook_char_btn.tooltip_text = "切到角色面板（4 属性 / 6 技能 / 经验条 / 五门声望）"
+	casebook_char_btn.tooltip_text = "Switch to the Character Sheet (4 attributes / 6 skills / XP bar / five gate reputations)"
 	casebook_char_btn.pressed.connect(_casebook_switch_to.bind("char"))
 	foot.add_child(casebook_char_btn)
-	casebook_thought_btn = KQUiV4.ink_button("思维阁 →", "secondary", true)
+	casebook_thought_btn = KQUiV4.ink_button("Thought Cabinet →", "secondary", true)
 	casebook_thought_btn.name = "CasebookThoughtBtn"
-	casebook_thought_btn.tooltip_text = "切到思维阁（8 条思绪 · 按等级解锁槽位）"
+	casebook_thought_btn.tooltip_text = "Switch to the Thought Cabinet (8 thoughts · slots unlock by level)"
 	casebook_thought_btn.pressed.connect(_casebook_switch_to.bind("thought"))
 	foot.add_child(casebook_thought_btn)
-	casebook_close_btn = KQUiV4.ink_button("关闭 ×", "secondary", true)
+	casebook_close_btn = KQUiV4.ink_button("Close ×", "secondary", true)
 	casebook_close_btn.name = "CasebookCloseBtn"
 	casebook_close_btn.pressed.connect(close_casebook_panel)
 	foot.add_child(casebook_close_btn)
@@ -8293,18 +8381,18 @@ func _shop_buy(item_id: String) -> void:
 		var why: String = str(res.get("reason", ""))
 		var item0: Dictionary = RpgSystem.shop_item_def(item_id, content)
 		if why == "coins":
-			show_toast("墨币不足：购买「%s」需要 %d 墨币，还差 %d。" % [str(item0.get("name", item_id)), int(res.get("price", 0)), maxi(0, int(res.get("price", 0)) - int(res.get("coins", 0)))])
+			show_toast("Not enough coins: \"%s\" costs %d coins, %d short." % [str(item0.get("name", item_id)), int(res.get("price", 0)), maxi(0, int(res.get("price", 0)) - int(res.get("coins", 0)))])
 		elif why == "owned":
-			show_toast("已经拥有「%s」，无需重复购买。" % str(item0.get("name", item_id)))
+			show_toast("You already own \"%s\" — no need to buy it again." % str(item0.get("name", item_id)))
 		else:
-			show_toast("无法购买这件文具。")
+			show_toast("Can't buy this item.")
 		return
 	write_save()
 	refresh_header()
 	_crpg_refresh_all()
 	_render_stationery_shop()
 	var item: Dictionary = res.get("item", {})
-	show_toast("已购买文具「%s」 · -%d 墨币（剩 %d） · 点击「装备」上身" % [str(item.get("name", item_id)), int(res.get("price", 0)), int(res.get("coins", 0))], 3.0)
+	show_toast("Bought \"%s\" · -%d coins (%d left) · hit \"Equip\" to use it" % [str(item.get("name", item_id)), int(res.get("price", 0)), int(res.get("coins", 0))], 3.0)
 
 func _shop_equip(item_id: String) -> void:
 	if not shop_panel_open:
@@ -8322,11 +8410,11 @@ func _shop_equip(item_id: String) -> void:
 		var labels: Dictionary = RpgSystem.stationery_slot_labels(rules)
 		if why == "slot_locked":
 			var need_lv: int = RpgSystem.stationery_slot_unlock_level(slot, rules)
-			show_toast("槽位未解锁：「%s」需要 Lv.%d（当前 Lv.%d）。" % [str(item.get("name", item_id)), need_lv, int(RpgSystem.xp_progress(save, rules).get("level", 1))])
+			show_toast("Slot locked: \"%s\" needs Lv.%d (you are Lv.%d)." % [str(item.get("name", item_id)), need_lv, int(RpgSystem.xp_progress(save, rules).get("level", 1))])
 		elif why == "not_owned":
-			show_toast("还没有「%s」：先在书报亭购买。" % str(item.get("name", item_id)))
+			show_toast("You don't have \"%s\" yet: buy it in the Bookstall first." % str(item.get("name", item_id)))
 		else:
-			show_toast("无法装备这件文具。")
+			show_toast("Can't equip this item.")
 		return
 	write_save()
 	refresh_header()
@@ -8336,7 +8424,7 @@ func _shop_equip(item_id: String) -> void:
 	var slot_name: String = str(RpgSystem.stationery_slot_labels(rules).get(slot2, slot2))
 	var eff: Array = item.get("effect_lines", [])
 	var eff_txt: String = (" · " + str(eff[0])) if not eff.is_empty() else ""
-	show_toast("已装备文具「%s」 · %s槽%s" % [str(item.get("name", item_id)), slot_name, eff_txt], 2.8)
+	show_toast("Equipped \"%s\" · %s slot%s" % [str(item.get("name", item_id)), slot_name, eff_txt], 2.8)
 
 func _shop_unequip(slot: String) -> void:
 	if not shop_panel_open:
@@ -8346,17 +8434,17 @@ func _shop_unequip(slot: String) -> void:
 		return
 	var rules: Dictionary = ds.rpg_rules()
 	var content: Dictionary = ds.rpg_content
-	var prev_name: String = str(RpgSystem.stationery_equipped_item(save, slot, content).get("name", "文具"))
+	var prev_name: String = str(RpgSystem.stationery_equipped_item(save, slot, content).get("name", "Stationery"))
 	var res: Dictionary = RpgSystem.unequip_stationery(save, slot, rules)
 	if not bool(res.get("ok", false)):
-		show_toast("这个槽位没有可卸下的文具。")
+		show_toast("Nothing equipped in this slot.")
 		return
 	write_save()
 	refresh_header()
 	_crpg_refresh_all()
 	_render_stationery_shop()
 	var slot_name: String = str(RpgSystem.stationery_slot_labels(rules).get(slot, slot))
-	show_toast("已卸下文具「%s」 · %s槽空出" % [prev_name, slot_name], 2.6)
+	show_toast("Unequipped \"%s\" · %s slot free" % [prev_name, slot_name], 2.6)
 
 func _render_stationery_shop() -> void:
 	if not shop_panel_open or overlay_host == null:
@@ -8427,17 +8515,17 @@ func _render_stationery_shop() -> void:
 
 	# ---- top pills + ESC hint
 	var top := KQUi.hbox(7)
-	shop_pills["title"] = _thought_add_pill(top, "书报亭 · STATIONERY & SHOP", c_ochre, 11)
-	shop_pills["coins"] = _thought_add_pill(top, "墨币 %d" % coins, (c_rust if coins < 30 else c_ochre), 11)
-	shop_pills["owned"] = _thought_add_pill(top, "已购 %d/%d" % [owned_count, total_items], c_ink, 11)
-	shop_pills["equipped"] = _thought_add_pill(top, "已装备 %d/4" % equipped_count, (c_green if equipped_count > 0 else c_soft), 11)
-	shop_pills["slots"] = _thought_add_pill(top, "槽位 %d/4" % slot_unlocked_count, (c_green if slot_unlocked_count >= 4 else c_ochre), 11)
-	shop_pills["level"] = _thought_add_pill(top, "等级 Lv.%d" % level, c_green, 11)
+	shop_pills["title"] = _thought_add_pill(top, "STATIONERY & SHOP", c_ochre, 11)
+	shop_pills["coins"] = _thought_add_pill(top, "Coins %d" % coins, (c_rust if coins < 30 else c_ochre), 11)
+	shop_pills["owned"] = _thought_add_pill(top, "Owned %d/%d" % [owned_count, total_items], c_ink, 11)
+	shop_pills["equipped"] = _thought_add_pill(top, "Equipped %d/4" % equipped_count, (c_green if equipped_count > 0 else c_soft), 11)
+	shop_pills["slots"] = _thought_add_pill(top, "Slots %d/4" % slot_unlocked_count, (c_green if slot_unlocked_count >= 4 else c_ochre), 11)
+	shop_pills["level"] = _thought_add_pill(top, "Level Lv.%d" % level, c_green, 11)
 	top.add_child(KQUi.spacer(true))
-	top.add_child(KQUi.label("ESC 关闭", 10.5, c_soft, false))
+	top.add_child(KQUi.label("ESC to close", 10.5, c_soft, false))
 	vb.add_child(top)
 
-	shop_desc_lbl = KQUi.label("五门镇书报亭：用墨币购买 12 件文具（笔 / 墨 / 纸 / 灯），在下方直接装备或卸下。4 槽按等级解锁：Lv.1 笔 · Lv.2 墨 · Lv.3 纸 + 灯。装备后即时改写检定修正、墨币奖励、经验、线索经验与热点高亮半径，并与思维阁效果叠加。", 10.8, c_soft, true)
+	shop_desc_lbl = KQUi.label("Five Gates Bookstall: buy 12 stationery items (nib / ink / paper / lamp) with coins and equip or unequip them below. The 4 slots unlock by level: Lv.1 nib · Lv.2 ink · Lv.3 paper + lamp. Equipped items immediately change check modifiers, coin rewards, XP, clue XP and hotspot highlight radius, and stack with Thought Cabinet effects.", 10.8, c_soft, true)
 	vb.add_child(shop_desc_lbl)
 
 	# ---- 4-slot strip (dark ink-green plate matching thought cabinet)
@@ -8483,13 +8571,13 @@ func _render_stationery_shop() -> void:
 		sl1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sl1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		s1.add_child(sl1)
-		var st_txt: String = "已装备" if filled else ("空槽 · 已开启" if unlocked else "Lv.%d 解锁" % unlock_level)
+		var st_txt: String = "Equipped" if filled else ("Empty slot · open" if unlocked else "Unlocks at Lv.%d" % unlock_level)
 		var st_col: Color = (Color("#9fe8c8") if filled else (Color(0.85, 0.80, 0.72, 0.66) if unlocked else Color(0.78, 0.78, 0.76, 0.42)))
 		var sl2 := KQUi.label(st_txt, 9.0, st_col, false, true)
 		sl2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sl2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		s1.add_child(sl2)
-		var sl3_txt: String = ("「%s」" % item_name) if filled else ("空槽 · 从下方选择" if unlocked else "未开启 · 达到 Lv.%d" % unlock_level)
+		var sl3_txt: String = ("\"%s\"" % item_name) if filled else ("Empty slot · pick below" if unlocked else "Not open · reach Lv.%d" % unlock_level)
 		var sl3 := KQUi.label(sl3_txt, 12.0, (KQUiV4.C_PAPER_LIGHT if filled else Color(0.88, 0.84, 0.76, 0.72 if unlocked else 0.42)), false, true, true)
 		sl3.clip_text = true
 		sl3.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -8499,9 +8587,9 @@ func _render_stationery_shop() -> void:
 		if filled:
 			eff_txt = " · ".join(eff_lines)
 		elif unlocked:
-			eff_txt = "未装备 · 无加成"
+			eff_txt = "Not equipped · no bonus"
 		else:
-			eff_txt = "解锁后可装备%s槽文具" % slot_name
+			eff_txt = "Unlocks the %s slot for stationery" % slot_name
 		var sl4 := KQUi.label(eff_txt, 9.2, (Color("#ffcf87") if filled else Color(0.82, 0.78, 0.70, 0.58 if unlocked else 0.34)), false, true)
 		sl4.clip_text = true
 		sl4.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -8520,7 +8608,7 @@ func _render_stationery_shop() -> void:
 	var sum_h := KQUi.hbox(8)
 	sum_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sum_p.add_child(sum_h)
-	var sum_tag := KQUi.label("文具生效", 11.0, c_ochre, false, true)
+	var sum_tag := KQUi.label("Stationery active", 11.0, c_ochre, false, true)
 	sum_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sum_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sum_h.add_child(sum_tag)
@@ -8530,7 +8618,7 @@ func _render_stationery_shop() -> void:
 	shop_summary_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shop_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sum_h.add_child(shop_summary_lbl)
-	var sum_stack := KQUi.label("与思维阁叠加", 9.6, c_soft, false, true)
+	var sum_stack := KQUi.label("Stacks with thoughts", 9.6, c_soft, false, true)
 	sum_stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sum_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sum_h.add_child(sum_stack)
@@ -8557,7 +8645,7 @@ func _render_stationery_shop() -> void:
 		var slot: String = str(st.get("slot", ""))
 		var slot_name: String = str(st.get("slot_name", slot))
 		var state: String = str(st.get("state", "buyable"))
-		var state_label: String = str(st.get("state_label", "可购买"))
+		var state_label: String = str(st.get("state_label", "Buy"))
 		var price: int = int(st.get("price", 0))
 		var unlock_level: int = int(st.get("unlock_level", 1))
 		var accent: Color = slot_colors.get(slot, c_ochre)
@@ -8602,7 +8690,8 @@ func _render_stationery_shop() -> void:
 		var name_l: Label = KQUi.label(item_name, 13.6, (c_ink if state != "slot_locked" else c_locked), false, true, true)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.clip_text = true
-		name_l.tooltip_text = "%s · %s槽 · %s" % [item_name, slot_name, str(item.get("desc", ""))]
+		name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_l.tooltip_text = "%s · %s slot · %s" % [item_name, slot_name, str(item.get("desc", ""))]
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ch.add_child(name_l)
 		var st_pill: PanelContainer = _crpg_paper_pill(state_label, st_col, 8.2)
@@ -8623,7 +8712,7 @@ func _render_stationery_shop() -> void:
 		var brow := KQUi.hbox(4)
 		brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(brow)
-		var price_txt: String = ("已购 · %d 墨币" % price) if bool(st.get("owned", false)) else ("价 %d 墨币" % price)
+		var price_txt: String = ("Owned · %d coins" % price) if bool(st.get("owned", false)) else ("%d coins" % price)
 		var price_col: Color = (c_soft if bool(st.get("owned", false)) else (c_rust if not bool(st.get("affordable", true)) else c_ink))
 		var price_lbl: Label = KQUi.label(price_txt, 10.0, price_col, false, true)
 		price_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -8632,25 +8721,25 @@ func _render_stationery_shop() -> void:
 		brow.add_child(price_lbl)
 		var btn: KQInkButton
 		if state == "equipped":
-			btn = KQUiV4.ink_button("卸下", "secondary", true)
+			btn = KQUiV4.ink_button("Unequip", "secondary", true)
 			btn.pressed.connect(_shop_unequip.bind(slot))
-			btn.tooltip_text = "卸下%s槽的「%s」，空出槽位" % [slot_name, item_name]
+			btn.tooltip_text = "Unequip \"%s\" from the %s slot to free it" % [item_name, slot_name]
 		elif state == "owned":
-			btn = KQUiV4.ink_button("装备", "primary", true)
+			btn = KQUiV4.ink_button("Equip", "primary", true)
 			btn.pressed.connect(_shop_equip.bind(iid))
-			btn.tooltip_text = "把「%s」装入%s槽（立即生效并写入存档）" % [item_name, slot_name]
+			btn.tooltip_text = "Equip \"%s\" in the %s slot (applies and saves instantly)" % [item_name, slot_name]
 		elif state == "slot_locked":
-			btn = KQUiV4.ink_button("Lv.%d 解锁" % unlock_level, "ghost", true)
+			btn = KQUiV4.ink_button("Unlocks at Lv.%d" % unlock_level, "ghost", true)
 			btn.disabled = true
-			btn.tooltip_text = "%s槽在 Lv.%d 解锁（当前 Lv.%d）" % [slot_name, unlock_level, level]
+			btn.tooltip_text = "The %s slot unlocks at Lv.%d (you are Lv.%d)" % [slot_name, unlock_level, level]
 		elif state == "coins_low":
-			btn = KQUiV4.ink_button("墨币不足", "ghost", true)
+			btn = KQUiV4.ink_button("Not enough coins", "ghost", true)
 			btn.disabled = true
-			btn.tooltip_text = "还差 %d 墨币（售价 %d，当前 %d）" % [maxi(0, price - coins), price, coins]
+			btn.tooltip_text = "%d coins short (price %d, you have %d)" % [maxi(0, price - coins), price, coins]
 		else:
-			btn = KQUiV4.ink_button("购买", "primary", true)
+			btn = KQUiV4.ink_button("Buy", "primary", true)
 			btn.pressed.connect(_shop_buy.bind(iid))
-			btn.tooltip_text = "花 %d 墨币购买「%s」" % [price, item_name]
+			btn.tooltip_text = "Buy \"%s\" for %d coins" % [item_name, price]
 		btn.name = "ShopBtn_" + iid
 		btn.custom_minimum_size = Vector2(76, 26)
 		btn.add_theme_font_size_override("font_size", 10.4)
@@ -8669,21 +8758,21 @@ func _render_stationery_shop() -> void:
 	# ---- footer
 	var foot := KQUi.hbox(8)
 	vb.add_child(foot)
-	var fl := KQUi.label("价格以墨币结算 · 购买 / 装备 / 卸下即时写入存档 · 检定、墨币奖励、经验、线索经验与热点半径全部生效", 10.2, c_soft, false, true)
+	var fl := KQUi.label("Prices are paid in coins · buying / equipping / unequipping saves instantly · checks, coin rewards, XP, clue XP and hotspot radius all take effect", 10.2, c_soft, false, true)
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(fl)
-	shop_char_btn = KQUiV4.ink_button("角色面板 →", "secondary", true)
+	shop_char_btn = KQUiV4.ink_button("Character Sheet →", "secondary", true)
 	shop_char_btn.name = "ShopCharBtn"
-	shop_char_btn.tooltip_text = "切到角色面板（4 属性 / 6 技能 / 经验条 / 五门声望）"
+	shop_char_btn.tooltip_text = "Switch to the Character Sheet (4 attributes / 6 skills / XP bar / five gate reputations)"
 	shop_char_btn.pressed.connect(_shop_switch_to.bind("char"))
 	foot.add_child(shop_char_btn)
-	shop_thought_btn = KQUiV4.ink_button("思维阁 →", "secondary", true)
+	shop_thought_btn = KQUiV4.ink_button("Thought Cabinet →", "secondary", true)
 	shop_thought_btn.name = "ShopThoughtBtn"
-	shop_thought_btn.tooltip_text = "切到思维阁（8 条思绪 · 按等级解锁槽位）"
+	shop_thought_btn.tooltip_text = "Switch to the Thought Cabinet (8 thoughts · slots unlock by level)"
 	shop_thought_btn.pressed.connect(_shop_switch_to.bind("thought"))
 	foot.add_child(shop_thought_btn)
-	shop_close_btn = KQUiV4.ink_button("关闭 ×", "secondary", true)
+	shop_close_btn = KQUiV4.ink_button("Close ×", "secondary", true)
 	shop_close_btn.name = "ShopCloseBtn"
 	shop_close_btn.pressed.connect(close_stationery_shop)
 	foot.add_child(shop_close_btn)

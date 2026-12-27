@@ -21,7 +21,7 @@ func _init() -> void:
 	_apply_theme()
 
 
-## Chainable setup: button.setup("提交评分", "primary")
+## Chainable setup: button.setup("Submit for a score", "primary")
 func setup(p_text: String, p_kind: String = "primary", p_small: bool = false) -> KQInkButton:
 	text = p_text
 	kind = p_kind

@@ -50,7 +50,7 @@ class Pips extends Control:
 
 
 var skill_id: String = "evidence"
-var title_cn: String = "考据"
+var title_cn: String = "Evidence"
 var title_en: String = "EVIDENCE"
 var accent: Color = Color("#6f8f9a")
 var value: int = 2
@@ -112,7 +112,7 @@ func _init() -> void:
 	_plus_btn = KQInkButton.new()
 	_plus_btn.setup("+", "primary", true)
 	_plus_btn.custom_minimum_size = Vector2(30, 30)
-	_plus_btn.tooltip_text = "分配 1 点技能点"
+	_plus_btn.tooltip_text = "Spend 1 skill point"
 	_plus_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_plus_btn.pressed.connect(func() -> void: plus_pressed.emit(skill_id))
 	_plus_btn.visible = false
@@ -121,7 +121,7 @@ func _init() -> void:
 	_refresh()
 
 
-## Chainable setup: row.setup("evidence", "考据", "EVIDENCE", Color("#6f8f9a"), 2, 6, true)
+## Chainable setup: row.setup("evidence", "Evidence", "EVIDENCE", Color("#6f8f9a"), 2, 6, true)
 func setup(p_id: String, p_cn: String, p_en: String, p_color: Color, p_value: int = 2,
 		p_max: int = 6, p_can_add: bool = false) -> KQSkillRow:
 	skill_id = p_id

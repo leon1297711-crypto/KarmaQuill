@@ -2,45 +2,45 @@
   "meta": {
     "version": "4.0-r10",
     "revision": "4.0-r18",
-    "title": "五门镇 RPG 规则",
-    "note": "4 属性 / 6 技能 / 5 档难度 / 2d6 白红检定 / XP 曲线与等级奖励（R18 逐题掌握 +30、结案 +25 入表、徽章首获 +25、20 题节奏校准）/ 思维阁与文具槽 / 声望规则。所有数值由 RpgSystem.gd 读取，不散落硬编码。",
+    "title": "Five Gates RPG Rules",
+    "note": "4 attributes / 6 skills / 5 difficulty tiers / 2d6 white & red checks / XP curve and level rewards (R18: +30 per-question mastery, +25 case-closed and +25 first-badge in the table, 20-question pacing calibration) / Thought Cabinet and stationery slots / reputation rules. Every number is read by RpgSystem.gd; nothing is hard-coded.",
     "updated": "2026-12-26"
   },
   "attributes": {
     "intellect": {
-      "name": "智识",
+      "name": "Intellect",
       "en": "INTELLECT",
       "color": "#6f8f9a",
-      "desc": "读史料、辨真伪、把因果理顺的眼力。统辖考据与逻辑。",
+      "desc": "The eye for reading sources, telling fact from hearsay and putting cause and effect in order. Governs Evidence and Logic.",
       "skills": [
         "evidence",
         "logic"
       ]
     },
     "psyche": {
-      "name": "共情",
+      "name": "Psyche",
       "en": "PSYCHE",
       "color": "#42d9a5",
-      "desc": "听懂别人没说出口的话，也把话说得有温度。统辖修辞与共情。",
+      "desc": "Hearing what people do not quite say, and speaking with warmth. Governs Rhetoric and Empathy.",
       "skills": [
         "rhetoric",
         "empathy"
       ]
     },
     "expression": {
-      "name": "表达",
+      "name": "Expression",
       "en": "EXPRESSION",
       "color": "#ff8a3d",
-      "desc": "把立场说清、说响亮、说得让人点头。统辖辩才。",
+      "desc": "Stating a position clearly, loudly enough that people nod. Governs Oratory.",
       "skills": [
         "oratory"
       ]
     },
     "composure": {
-      "name": "定力",
+      "name": "Composure",
       "en": "COMPOSURE",
       "color": "#e6d8b8",
-      "desc": "在喧闹与挑衅里稳住笔尖。统辖淡定。",
+      "desc": "Keeping the nib steady amid noise and provocation. Governs Composure.",
       "skills": [
         "composure"
       ]
@@ -59,56 +59,56 @@
     "modifier_per_point": 1,
     "attr_point_every": 4,
     "unlock_skill_cap": 7,
-    "note": "属性初始 1，每点提供 +1 属性修正；属性高于 1 时，其统辖技能上限由 6 提到 7。"
+    "note": "Attributes start at 1; each point gives +1 attribute modifier; when an attribute is above 1, the cap of the skills it governs rises from 6 to 7."
   },
   "skills": {
     "evidence": {
-      "name": "考据",
+      "name": "Evidence",
       "en": "EVIDENCE",
       "attribute": "intellect",
       "color": "#6f8f9a",
-      "desc": "用年代、地点与出处坐实每一条断言。",
-      "check_desc": "核对史料、年代与来源。"
+      "desc": "Backs every claim with dates, places and sources.",
+      "check_desc": "Check sources, dates and provenance."
     },
     "logic": {
-      "name": "逻辑",
+      "name": "Logic",
       "en": "LOGIC",
       "attribute": "intellect",
       "color": "#b78445",
-      "desc": "把论证的每一步接起来，分清相关与因果。",
-      "check_desc": "拆解论证、辨认因果与前提。"
+      "desc": "Connects every step of the argument; tells correlation from cause.",
+      "check_desc": "Take arguments apart; spot causes and premises."
     },
     "rhetoric": {
-      "name": "修辞",
+      "name": "Rhetoric",
       "en": "RHETORIC",
       "attribute": "psyche",
       "color": "#9e3b2f",
-      "desc": "用准确的比喻与动词，让句子有体温。",
-      "check_desc": "把复杂的事讲得贴切、有力。"
+      "desc": "Finds the exact metaphor and verb that give a sentence a pulse.",
+      "check_desc": "Make a complicated thing land clearly and vividly."
     },
     "empathy": {
-      "name": "共情",
+      "name": "Empathy",
       "en": "EMPATHY",
       "attribute": "psyche",
       "color": "#42d9a5",
-      "desc": "先听懂提问者在怕什么，再回应。",
-      "check_desc": "读懂情绪、处境与边界。"
+      "desc": "Hears what the asker is afraid of before answering.",
+      "check_desc": "Read feelings, situations and boundaries."
     },
     "oratory": {
-      "name": "辩才",
+      "name": "Oratory",
       "en": "ORATORY",
       "attribute": "expression",
       "color": "#ff8a3d",
-      "desc": "亮明主张、承认对方合理处，再收住论证。",
-      "check_desc": "当众陈述立场并说服听众。"
+      "desc": "States the claim, concedes what is fair, then closes the argument.",
+      "check_desc": "Address a crowd and win them over."
     },
     "composure": {
-      "name": "淡定",
+      "name": "Composure",
       "en": "COMPOSURE",
       "attribute": "composure",
       "color": "#e6d8b8",
-      "desc": "不被音量带着走，在压力下把话说完。",
-      "check_desc": "稳住情绪、保持体面与清醒。"
+      "desc": "Not led by volume; finishes the sentence under pressure.",
+      "check_desc": "Stay calm, decent and clear-headed."
     }
   },
   "skill_order": [
@@ -125,7 +125,7 @@
     "attribute_unlocked_cap": 7,
     "point_cost": 1,
     "reset_coins": 20,
-    "note": "6 技能初始值 2；普通上限 6；对应属性提升后上限 7；重置技能花费 20 墨币并返还已花技能点。"
+    "note": "6 skills start at 2; normal cap 6; the governing attribute raises the cap to 7; resetting skills costs 20 coins and refunds every spent skill point."
   },
   "difficulties": {
     "easy": 6,
@@ -142,15 +142,15 @@
     "impossible"
   ],
   "difficulty_labels": {
-    "easy": "容易",
-    "medium": "中等",
-    "hard": "困难",
-    "very_hard": "极难",
-    "impossible": "近乎不可能"
+    "easy": "Easy",
+    "medium": "Medium",
+    "hard": "Hard",
+    "very_hard": "Very Hard",
+    "impossible": "Near Impossible"
   },
   "check_rules": {
     "dice": "2d6",
-    "formula": "2d6 + 技能值 + 属性修正 + 装备/思维修正",
+    "formula": "2d6 + skill + attribute modifier + gear/thought modifiers",
     "crit_success_dice": [
       6,
       6
@@ -162,18 +162,18 @@
     "crit_success_inspiration": 1,
     "crit_fail_inspiration": 1,
     "white": {
-      "label": "白检定",
+      "label": "White check",
       "xp": 10,
       "retry_on_fail": true,
       "once_per_case": false,
-      "desc": "失败后可重试或换线索路线。"
+      "desc": "On failure you can retry or take another clue route."
     },
     "red": {
-      "label": "红检定",
+      "label": "Red check",
       "xp": 20,
       "retry_on_fail": false,
       "once_per_case": true,
-      "desc": "一案一次，失败走另一条线索路线。"
+      "desc": "Once per case; on failure take the other clue route."
     }
   },
   "xp_rules": {
@@ -186,44 +186,44 @@
         "base": 20,
         "score_divisor": 5,
         "per_question": true,
-        "desc": "每题首次提交 20 + floor(score / 5)（逐题一次）"
+        "desc": "First submission on each question: 20 + floor(score / 5) (once per question)"
       },
       "first_mastered": {
         "bonus": 30,
         "threshold": 85,
-        "desc": "每题首次达到 85 分 +30（逐题一次）"
+        "desc": "First time a question reaches 85: +30 (once per question)"
       },
       "retry_submit": {
         "bonus": 5,
-        "desc": "重复提交保底 +5"
+        "desc": "Repeat submission: +5 minimum"
       },
       "check_white": {
         "xp": 10,
-        "desc": "白检定成功 +10"
+        "desc": "White check passed: +10"
       },
       "check_red": {
         "xp": 20,
-        "desc": "红检定成功 +20"
+        "desc": "Red check passed: +20"
       },
       "clue_discover": {
         "xp": 8,
-        "desc": "线索首次发现 +8"
+        "desc": "First time a clue is found: +8"
       },
       "meet_npc": {
         "xp": 5,
-        "desc": "初识学者猫 +5"
+        "desc": "First meeting with a scholar cat: +5"
       },
       "pickup_page": {
         "xp": 5,
-        "desc": "拾取书页 +5"
+        "desc": "Loose page picked up: +5"
       },
       "new_badge": {
         "xp": 25,
-        "desc": "首次获得徽章 +25（每枚一次）"
+        "desc": "First time earning a badge: +25 (once per badge)"
       },
       "case_closed": {
         "xp": 25,
-        "desc": "结案领奖 +25"
+        "desc": "Case-closed reward claimed: +25"
       }
     },
     "pacing": {
@@ -268,7 +268,7 @@
           "max_level": 10
         }
       ],
-      "note": "R18 数值调平：+30 掌握奖逐题一次（每题首个 85+），结案 +25 与徽章首获 +25 入表；tools/sim_progress_r18.py 三档 20 题模型：休闲首写 Lv.7、稳健精修 Lv.9、全首写 Lv.9，每 5 题约跨 1–2 级，Lv.5 核心系统全开。"
+      "note": "R18 pacing: the +30 mastery bonus is once per question (first 85+ on each question); case-closed +25 and first-badge +25 are in the table. tools/sim_progress_r18.py models three 20-question play styles: casual first drafts end at Lv.7, steady revisers at Lv.9, first-draft 85+ at Lv.9 — roughly 1–2 levels every 5 questions, and Lv.5 opens every core system."
     }
   },
   "level_rewards": {
@@ -284,7 +284,7 @@
         "coins": 5,
         "inspiration": 1,
         "thought_slots": 2,
-        "note": "思维阁第二槽"
+        "note": "Second Thought Cabinet slot"
       },
       "3": {
         "skill_points": 1,
@@ -296,7 +296,7 @@
           "paper",
           "lamp"
         ],
-        "note": "文具四槽全开"
+        "note": "All four stationery slots open"
       },
       "4": {
         "skill_points": 1,
@@ -304,114 +304,114 @@
         "inspiration": 1,
         "attr_points": 1,
         "thought_slots": 3,
-        "note": "属性点 +1；思维阁第三槽"
+        "note": "+1 attribute point; third Thought Cabinet slot"
       },
       "5": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
         "quality_hint": true,
-        "note": "极致画质默认开启提示"
+        "note": "Hint that Epic graphics is available"
       },
       "6": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "7": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "8": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
         "attr_points": 1,
-        "note": "属性点 +1"
+        "note": "+1 attribute point"
       },
       "9": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "10": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "11": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "12": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
         "attr_points": 1,
-        "note": "属性点 +1"
+        "note": "+1 attribute point"
       },
       "13": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "14": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "15": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "16": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
         "attr_points": 1,
-        "note": "属性点 +1"
+        "note": "+1 attribute point"
       },
       "17": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "18": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "19": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
-        "note": "技能点 +1、墨币 +5、灵感 +1"
+        "note": "Skill point +1, coins +5, inspiration +1"
       },
       "20": {
         "skill_points": 1,
         "coins": 5,
         "inspiration": 1,
         "attr_points": 1,
-        "note": "属性点 +1"
+        "note": "+1 attribute point"
       }
     },
     "milestones": {
       "2": {
         "thought_slots": 2,
-        "label": "思维阁第二槽"
+        "label": "Second Thought Cabinet slot"
       },
       "3": {
         "stationery_slots": [
@@ -420,21 +420,21 @@
           "paper",
           "lamp"
         ],
-        "label": "文具四槽全开"
+        "label": "All four stationery slots open"
       },
       "4": {
         "thought_slots": 3,
-        "label": "思维阁第三槽"
+        "label": "Third Thought Cabinet slot"
       },
       "5": {
         "quality_hint": true,
-        "label": "极致画质默认开启提示"
+        "label": "Hint that Epic graphics is available"
       }
     }
   },
   "slots": {
     "thought": {
-      "label": "思维阁",
+      "label": "Thought Cabinet",
       "base_slots": 1,
       "max_slots": 3,
       "unlock_by_level": {
@@ -444,7 +444,7 @@
       }
     },
     "stationery": {
-      "label": "文具",
+      "label": "Stationery",
       "order": [
         "nib",
         "ink",
@@ -452,10 +452,10 @@
         "lamp"
       ],
       "labels": {
-        "nib": "笔",
-        "ink": "墨",
-        "paper": "纸",
-        "lamp": "灯"
+        "nib": "Nib",
+        "ink": "Ink",
+        "paper": "Paper",
+        "lamp": "Lamp"
       },
       "items_per_slot": 3,
       "unlock_by_level": {
@@ -483,7 +483,7 @@
       "first_mastered": 5,
       "crit_success": 3
     },
-    "note": "5 社区声望只做展示与思维解锁条件，不卡关卡解锁。"
+    "note": "The 5 community reputations are display-only and gate thought unlocks; they never block stage unlocks."
   },
   "legacy_levels": [
     0,
@@ -501,6 +501,6 @@
   "save_rules": {
     "save_version": 4,
     "legacy_migrated_from": "v3.1",
-    "note": "旧存档按 Karma 的 LEVELS 推导等级，一次性补发 2..level 的累计奖励（记在 rewards_claimed_level，重复迁移不重复补发）；旧字段一个不删。"
+    "note": "Old saves derive their level from Karma's LEVELS table and receive the cumulative rewards for levels 2..level once (recorded in rewards_claimed_level, so re-migrating never pays twice); no old field is ever deleted."
   }
 }
